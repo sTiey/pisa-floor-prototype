@@ -122,3 +122,39 @@ export function enterDetail(room: Room): Room {
   const startDeg = (Math.atan2(outer[1].y - outer[0].y, outer[1].x - outer[0].x) * 180) / Math.PI;
   return { ...room, shape: { mode: 'walls', walls: wallsOf(outer), origin: outer[0], startDeg } };
 }
+
+/** Switching away from walls (or from parts to an area) throws the measurements away: ask first. */
+export function discardsWork(room: Room, to: RoomShape['mode']): boolean {
+  if (to === room.shape.mode) return false;
+  return room.shape.mode === 'walls' || (room.shape.mode === 'parts' && to !== 'parts');
+}
+
+/** New template sizes; each added part stays on the same wall of the template, wherever that wall moves. */
+export function resizeTemplate(room: Room, dims: TemplateDims): Room {
+  if (room.shape.mode !== 'parts') return room;
+  const before = unionParts(templateParts(room.shape.template, room.shape.dims));
+  const after = unionParts(templateParts(room.shape.template, dims));
+  let extra = room.shape.extra;
+  if (!('error' in before) && !('error' in after) && before.outer.length === after.outer.length) {
+    const n = before.outer.length;
+    extra = extra.map((e) => {
+      for (let i = 0; i < n; i++) {
+        const a = before.outer[i], b = before.outer[(i + 1) % n];
+        const horizontal = Math.abs(a.y - b.y) < 0.5;
+        if ((e.along === 'x') !== horizontal) continue;
+        if (Math.abs((horizontal ? a.y : a.x) - e.wallAt) > 0.5) continue;
+        const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+        if (Math.abs(lo - e.wallMin) > 0.5) continue;
+        const na = after.outer[i], nb = after.outer[(i + 1) % n];
+        return {
+          ...e,
+          wallAt: horizontal ? na.y : na.x,
+          wallMin: horizontal ? Math.min(na.x, nb.x) : Math.min(na.y, nb.y),
+          wallLen: horizontal ? Math.abs(nb.x - na.x) : Math.abs(nb.y - na.y),
+        };
+      }
+      return e;
+    });
+  }
+  return { ...room, shape: { ...room.shape, dims, extra } };
+}

@@ -42,7 +42,8 @@ vault: `D:\Super Vaults\sp-empire\pisa-floor-wall\_project.md` · ของค�
 - ภาพ 3D และตัวเลขต้องมาจาก layout ชุดเดียวกัน (`layoutRoom` → ทั้ง `FloorScene.setFloor` และ `estimate`)
 
 ## โครง
-- `src/engine/` — ไม่มี DOM ย้ายเข้า Pisa ได้ตรง ๆ · `layout.ts` (วางแผ่น/ตัด/หาจุดเริ่ม) · `quantity.ts` (ใช้เศษซ้ำ เผื่อแตก กล่อง กาว ยาแนว) · `estimate.ts` (รวมเป็นใบสรุป)
+- `src/engine/` — ไม่มี DOM ย้ายเข้า Pisa ได้ตรง ๆ · `region.ts` (ห้องจากสี่เหลี่ยม/ผนัง/ทแยง + เสา ตู้ ประตู → FloorRegion) · `layout.ts` (วางแผ่น/ตัด/รอบรู/หาจุดเริ่ม) · `quantity.ts` (ใช้เศษซ้ำ เผื่อแตก กล่อง กาว ยาแนว) · `labor.ts` (ค่าแรงประมาณพร้อมแหล่ง) · `estimate.ts` (ใบสรุป 3 ก้อน + โหมดพื้นที่)
+- `src/project/` — โครงโปรเจกต์หลายห้อง + บันทึกในเบราว์เซอร์
 - `src/catalog/` — type สินค้า/แบรนด์ · ตัวตรวจข้อมูลขาเข้า `validate.ts` · ข้อมูลตัวอย่าง
 - `src/render/` — `textures.ts` วาดลายตัวอย่างด้วยโค้ด (แบรนด์จริงจะส่งไฟล์ภาพต่อลายแทน) · `scene.ts` ห้อง three.js
 - `src/ui/` + `App.tsx` — หน้าจอ 4 ขั้น (ห้อง · กระเบื้อง · วิธีปู · สรุปราคา)

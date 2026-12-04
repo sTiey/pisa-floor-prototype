@@ -5,17 +5,23 @@ import { bbox } from '../engine/geometry';
 import type { Layout, Polygon } from '../engine/types';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
+import { seenDate } from './SummaryStep';
 
 /** Top view of the laid floor, cut pieces in amber: the same pieces the quote counted. */
-function PlanSvg(props: { outline: Polygon; layout: Layout; fill: string }) {
+function PlanSvg(props: { outline: Polygon; holes: Polygon[]; layout: Layout; fill: string }) {
   const b = bbox(props.outline);
   const pad = 200;
   const w = b.maxX - b.minX + pad * 2, h = b.maxY - b.minY + pad * 2;
   const pt = (p: { x: number; y: number }) => `${p.x - b.minX + pad},${b.maxY - p.y + pad}`;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="plan" role="img" aria-label={T.planTitle}>
-      {props.layout.pieces.map((p, i) => (
-        <polygon key={i} points={p.poly.map(pt).join(' ')} fill={p.kind === 'cut' ? '#f59e0b' : props.fill} stroke="#8d8a84" strokeWidth={8} />
+      {props.layout.pieces.flatMap((p, i) =>
+        [p.poly, ...(p.extra ?? [])].map((poly, j) => (
+          <polygon key={`${i}-${j}`} points={poly.map(pt).join(' ')} fill={p.kind === 'cut' ? '#f59e0b' : props.fill} stroke="#8d8a84" strokeWidth={8} />
+        )),
+      )}
+      {props.holes.map((h, i) => (
+        <polygon key={`h${i}`} points={h.map(pt).join(' ')} fill="#cfcac0" stroke="#0f172a" strokeWidth={12} />
       ))}
       <polygon points={props.outline.map(pt).join(' ')} fill="none" stroke="#0f172a" strokeWidth={30} />
     </svg>
@@ -28,6 +34,7 @@ export function QuotePage(props: {
   brand: Brand;
   grout: GroutColor;
   outline: Polygon;
+  holes: Polygon[];
   layout: Layout | null;
   snapshot: string | null;
   onClose: () => void;
@@ -57,7 +64,7 @@ export function QuotePage(props: {
           </div>
         </header>
         {props.snapshot && <img src={props.snapshot} alt={T.viewRoom} className="quote-img" />}
-        {props.layout && <PlanSvg outline={props.outline} layout={props.layout} fill={fill} />}
+        {props.layout && <PlanSvg outline={props.outline} holes={props.holes} layout={props.layout} fill={fill} />}
         <p className="hint">
           {product.name} {T.sizeCm(product.tile.lengthMm, product.tile.widthMm)}, {T.area(fmt(q.areaM2))}
         </p>
@@ -78,7 +85,10 @@ export function QuotePage(props: {
             </tr>
             {q.supplies.map((s) => (
               <tr key={s.id}>
-                <td>{s.id === 'grout' ? T.groutLine(s.qty, props.grout.name) : accName(s.id)}</td>
+                <td>
+                  {s.id === 'grout' ? T.groutLine(s.qty, props.grout.name) : accName(s.id)}
+                  {s.estimate && <em className="tag">{T.estimateTag}</em>}
+                </td>
                 <td className="num">
                   {s.qty} {T.units[s.unit]}
                 </td>
@@ -92,6 +102,7 @@ export function QuotePage(props: {
               <tr key={l.id}>
                 <td>
                   {T.labor[l.id]}
+                  <em className="tag">{T.estimateTag}</em>
                   {l.source === 'none' && <small> ({T.noSource})</small>}
                 </td>
                 <td className="num">
@@ -108,6 +119,10 @@ export function QuotePage(props: {
         </table>
         <p className="hint">{T.vat(q.vatIncluded)}</p>
         <p className="hint">{T.priceNote}</p>
+        <p className="hint">
+          {T.sourcesTitle}{' '}
+          {[...new Set(q.labor.filter((l) => l.source !== 'none').map((l) => `${l.source.split(':')[0]} (${T.rateSeen(seenDate(l.seen))})`))].join(', ')}
+        </p>
         {!q.byLayout && <p className="hint">{T.byFormula}</p>}
         <p className="hint">{T.simulatedNote}</p>
       </div>

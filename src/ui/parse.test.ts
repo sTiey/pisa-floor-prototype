@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseLength } from './parse';
+import { parseLength, parseShort } from './parse';
 
 describe('parseLength (mm from what a person types)', () => {
   test('420 is centimetres', () => expect(parseLength('420')).toBe(4200));
@@ -13,5 +13,19 @@ describe('parseLength (mm from what a person types)', () => {
     expect(parseLength('-5')).toBeNull();
     expect(parseLength('abc')).toBeNull();
     expect(parseLength('')).toBeNull();
+  });
+});
+
+describe('parseShort (offsets and small sizes: whole numbers are cm)', () => {
+  test('20 is 20 cm and 150 is 150 cm', () => {
+    expect(parseShort('20')).toBe(200);
+    expect(parseShort('150')).toBe(1500);
+  });
+  test('a decimal is metres', () => expect(parseShort('1.5')).toBe(1500));
+  test('zero is allowed, negative and words are not', () => {
+    expect(parseShort('0')).toBe(0);
+    expect(parseShort('0.00')).toBe(0);
+    expect(parseShort('-5')).toBeNull();
+    expect(parseShort('abc')).toBeNull();
   });
 });

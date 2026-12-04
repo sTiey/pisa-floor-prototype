@@ -49,10 +49,10 @@ export function ObstacleList(props: {
               </button>
             </div>
             <div className="dims">
-              <NumField label={o.kind === 'column-round' ? T.diameter : T.width} unit={T.metre} valueMm={o.w} minMm={50} maxMm={20000} onChange={(w) => setO(i, o.kind === 'column-round' ? { w, d: w } : { w })} />
-              {o.kind !== 'column-round' && <NumField label={T.depth} unit={T.metre} valueMm={o.d} minMm={50} maxMm={20000} onChange={(d) => setO(i, { d })} />}
-              <NumField label={T.fromLeft} unit={T.metre} valueMm={Math.max(1, o.x - b.minX)} minMm={0} maxMm={30000} onChange={(x) => setO(i, { x: x + b.minX })} />
-              <NumField label={T.fromFront} unit={T.metre} valueMm={Math.max(1, o.y - b.minY)} minMm={0} maxMm={30000} onChange={(y) => setO(i, { y: y + b.minY })} />
+              <NumField label={o.kind === 'column-round' ? T.diameter : T.width} unit={T.metre} valueMm={o.w} minMm={50} maxMm={20000} onChange={(w) => setO(i, o.kind === 'column-round' ? { w, d: w } : { w })} short />
+              {o.kind !== 'column-round' && <NumField label={T.depth} unit={T.metre} valueMm={o.d} minMm={50} maxMm={20000} onChange={(d) => setO(i, { d })} short />}
+              <NumField label={T.fromLeft} unit={T.metre} valueMm={o.x - b.minX} minMm={0} maxMm={30000} onChange={(x) => setO(i, { x: x + b.minX })} short />
+              <NumField label={T.fromFront} unit={T.metre} valueMm={o.y - b.minY} minMm={0} maxMm={30000} onChange={(y) => setO(i, { y: y + b.minY })} short />
             </div>
             <Switch label={T.tiledUnder} checked={o.tiledUnder} onChange={(tiledUnder) => setO(i, { tiledUnder })} />
           </div>
@@ -81,8 +81,8 @@ export function ObstacleList(props: {
               ))}
             </div>
             <div className="dims">
-              <NumField label={T.fromWallStart} unit={T.metre} valueMm={Math.max(1, d.offsetMm)} minMm={0} maxMm={30000} onChange={(offsetMm) => setD(i, { offsetMm })} />
-              <NumField label={T.width} unit={T.metre} valueMm={d.widthMm} minMm={400} maxMm={6000} onChange={(widthMm) => setD(i, { widthMm })} />
+              <NumField label={T.fromWallStart} unit={T.metre} valueMm={d.offsetMm} minMm={0} maxMm={30000} onChange={(offsetMm) => setD(i, { offsetMm })} short />
+              <NumField label={T.width} unit={T.metre} valueMm={d.widthMm} minMm={400} maxMm={6000} onChange={(widthMm) => setD(i, { widthMm })} short />
             </div>
             <Switch label={T.otherFloor} checked={d.otherFloor} onChange={(otherFloor) => setD(i, { otherFloor })} />
           </div>

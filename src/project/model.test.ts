@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea } from '../engine/geometry';
-import { enterDetail, newProject, partOf, roomOutline, roomRegion, wallsGapMm, type Room } from './model';
+import { discardsWork, enterDetail, newProject, partOf, resizeTemplate, roomOutline, roomRegion, wallsGapMm, type Room } from './model';
 import { loadProject, saveProject } from './storage';
 
 const room = (): Room => newProject().rooms[0];
@@ -77,5 +77,38 @@ describe('local save', () => {
     const s = mem();
     s.setItem('pisa-floor:v1', '{not json');
     expect(loadProject(s)).toBeNull();
+  });
+});
+
+describe('review fixes', () => {
+  const mem = (raw: string) => ({ getItem: () => raw, setItem: () => {} });
+
+  test('saved data in an older shape loads as nothing instead of crashing', () => {
+    const p = newProject();
+    const old = { ...p, rooms: [{ ...p.rooms[0], shape: { mode: 'walls', corners: [{ x: 0, y: 0 }] } }] };
+    expect(loadProject(mem(JSON.stringify(old)))).toBeNull();
+    const noObstacles = { ...p, rooms: [{ ...p.rooms[0], obstacles: undefined }] };
+    expect(loadProject(mem(JSON.stringify(noObstacles)))).toBeNull();
+  });
+
+  test('leaving detail mode or switching parts to area needs a confirm', () => {
+    const parts = room();
+    const walls = enterDetail(parts);
+    expect(discardsWork(walls, 'parts')).toBe(true);
+    expect(discardsWork(walls, 'area')).toBe(true);
+    expect(discardsWork(parts, 'area')).toBe(true);
+    expect(discardsWork({ ...parts, shape: { mode: 'area', areaM2: 12 } }, 'parts')).toBe(false);
+  });
+
+  test('an added part follows its wall when the room gets wider or narrower', () => {
+    const rm = room();
+    if (rm.shape.mode !== 'parts') throw new Error();
+    rm.shape.extra.push({ along: 'y', wallAt: 4200, out: 1, wallMin: 0, wallLen: 3400, offset: 1000, len: 1000, depth: 1000 });
+    for (const w of [4500, 4000]) {
+      const next = resizeTemplate(rm, { ...rm.shape.dims, w });
+      const r = roomRegion(next);
+      if (!('region' in r)) throw new Error('lost the part at ' + w);
+      expect(r.region.areaMm2).toBeCloseTo(w * 3400 + 1e6, 0);
+    }
   });
 });

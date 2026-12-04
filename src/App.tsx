@@ -7,7 +7,7 @@ import { bbox, rectRoom } from './engine/geometry';
 import { layoutRoom } from './engine/layout';
 import { buildRegion, quadFromSides, templateParts, unionParts, wallsOf } from './engine/region';
 import type { FloorRegion, PatternId, Polygon } from './engine/types';
-import { enterDetail, newProject, newRoomShape, roomOutline, roomRegion, wallsPolygon, type Room } from './project/model';
+import { discardsWork, enterDetail, newProject, newRoomShape, resizeTemplate, roomOutline, roomRegion, wallsPolygon, type Room } from './project/model';
 import { loadProject, saveProject } from './project/storage';
 import type { FloorScene, ViewMode } from './render/scene';
 import { T } from './text';
@@ -67,7 +67,7 @@ export default function App() {
     const s = room.shape.mode === 'parts' ? room.shape : newRoomShape();
     const fallback = s.mode === 'parts' ? unionParts(templateParts(s.template, s.dims)) : { error: 'empty' as const };
     const o = 'outer' in fallback ? fallback.outer : rectRoom(4200, 3400);
-    return { region: buildRegion(o, [], []), outline: o, error: T.disjoint };
+    return { region: buildRegion(o, room.obstacles, room.doors), outline: o, error: T.disjoint };
   }, [regionRes, room]);
 
   const b = bbox(region.outer);
@@ -143,12 +143,12 @@ export default function App() {
         const extra = r.shape.extra.map((e, i) => (i === Number(m[1]) ? { ...e, [m[2]]: mm } : e));
         return { ...r, shape: { ...r.shape, extra } };
       }
-      return { ...r, shape: { ...r.shape, dims: { ...r.shape.dims, [key]: mm } } };
+      return resizeTemplate(r, { ...r.shape.dims, [key]: mm });
     });
   const setMode = (m: Mode) => {
     if (m === room.shape.mode) return;
+    if (discardsWork(room, m) && !window.confirm(m === 'walls' ? T.detailWarn : T.discardWarn)) return;
     if (m === 'walls') {
-      if (!window.confirm(T.detailWarn)) return;
       updateRoom((r) => enterDetail(r));
     } else if (m === 'area') updateRoom((r) => ({ ...r, shape: { mode: 'area', areaM2: Math.round(quote.areaM2 * 100) / 100 || 12 } }));
     else updateRoom((r) => ({ ...r, shape: newRoomShape() }));
@@ -344,6 +344,7 @@ export default function App() {
         )}
         {step === 3 && (
           <SummaryStep
+            error={error}
             q={quote}
             brand={brand}
             grout={grout}
@@ -362,7 +363,7 @@ export default function App() {
             {T.boxes(quote.boxes)} {product.name}
           </span>
         </div>
-        <button type="button" className="primary" onClick={onFooter}>
+        <button type="button" className="primary" onClick={onFooter} disabled={step === 3 && !!error}>
           {step < 3 ? T.steps[3] : T.requestQuote}
         </button>
       </footer>
@@ -373,6 +374,7 @@ export default function App() {
           brand={brand}
           grout={grout}
           outline={outline}
+          holes={areaOnly ? [] : region.holes}
           layout={areaOnly ? null : layout}
           snapshot={quoteShot}
           onClose={() => setQuoteShot(undefined)}

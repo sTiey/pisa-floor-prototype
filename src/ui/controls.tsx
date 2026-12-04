@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { parseLength } from './parse';
+import { parseLength, parseShort } from './parse';
 
 export function Seg<V extends string | number>(props: {
   label: string;
@@ -20,7 +20,9 @@ export function Seg<V extends string | number>(props: {
 
 /** A length shown in metres; accepts "420" (cm) or "4.20" (m). Keeps the typing until it parses. */
 /** commitOnBlur: apply only when the person finishes typing (for values where a half-typed number reshapes the room). */
-export function NumField(props: { label: string; unit: string; valueMm: number; minMm: number; maxMm: number; onChange: (mm: number) => void; hideLabel?: boolean; commitOnBlur?: boolean }) {
+/** short: offsets and small sizes, where a whole number is centimetres and 0 is allowed. */
+export function NumField(props: { label: string; unit: string; valueMm: number; minMm: number; maxMm: number; onChange: (mm: number) => void; hideLabel?: boolean; commitOnBlur?: boolean; short?: boolean }) {
+  const parse = props.short ? parseShort : parseLength;
   const show = (mm: number) => (mm / 1000).toFixed(2);
   const [text, setText] = useState(show(props.valueMm));
   useEffect(() => setText(show(props.valueMm)), [props.valueMm]);
@@ -35,11 +37,11 @@ export function NumField(props: { label: string; unit: string; valueMm: number; 
           onChange={(e) => {
             setText(e.target.value);
             if (props.commitOnBlur) return;
-            const mm = parseLength(e.target.value);
+            const mm = parse(e.target.value);
             if (ok(mm)) props.onChange(mm);
           }}
           onBlur={(e) => {
-            const mm = parseLength(e.target.value);
+            const mm = parse(e.target.value);
             if (ok(mm)) props.onChange(mm);
             else setText(show(props.valueMm));
           }}

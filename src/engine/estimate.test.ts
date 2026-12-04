@@ -52,3 +52,12 @@ describe('three-part quote', () => {
     expect(q.totals.all).toBeCloseTo(q.totals.materials + q.totals.supplies + q.totals.labor, 9);
   });
 });
+
+test('area mode: herringbone gets its own waste only, whatever its angle', () => {
+  const brand = brands.find((b) => b.id === 'b')!;
+  const plank = products.find((p) => p.id === 'b-walnut-20120')!; // 1.2 m2 per box
+  const o = { jointMm: 2, sparePercent: 5, pattern: 'herringbone' as const };
+  const site = { floor: 'flat' as const, wet: false };
+  const want = Math.ceil((20 * 1.18 * 1.05) / 1.2);
+  for (const angleDeg of [0, 45, -45]) expect(quoteFromArea(20, 18, plank, brand, site, { ...o, angleDeg }).boxes).toBe(want);
+});

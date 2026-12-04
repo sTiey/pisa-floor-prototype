@@ -4,8 +4,10 @@ import { fmt, T } from '../text';
 import { Stepper } from './controls';
 
 const shortSource = (s: string) => (s === 'none' ? T.noSource : s.split(':')[0].replace(/\s*\(.*\)/, ''));
+export const seenDate = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function SummaryStep(props: {
+  error?: string;
   q: Quote;
   brand: Brand;
   grout: GroutColor;
@@ -19,6 +21,7 @@ export function SummaryStep(props: {
   const accName = (id: string) => brand.accessories.find((a) => a.kind === id)?.name ?? id;
   return (
     <div className="step">
+      {props.error && <p className="warn">{props.error}</p>}
       <div className="receipt">
         <div className="row">
           <span>{T.roomArea}</span>
@@ -107,6 +110,7 @@ export function SummaryStep(props: {
                 <em className={l.source === 'none' ? 'tag none' : 'tag'}>{T.estimateTag}</em>
                 <br />
                 {shortSource(l.source)}
+                {l.source !== 'none' && ` ${T.rateSeen(seenDate(l.seen))}`}
               </small>
             </span>
             <span>{T.baht(l.costThb)}</span>

@@ -123,7 +123,8 @@ export function quoteFromLayout(region: FloorRegion, layout: Layout, product: Pr
 /** Only an area is known: boxes = area x (1 + waste for the pattern) x (1 + spare) / m2 per box. */
 export function quoteFromArea(areaM2: number, perimeterM: number, product: Product, brand: Brand, site: { floor: FloorState; wet: boolean }, o: QuoteOptions): Quote {
   const r = effectiveRules(product, brand);
-  const waste = r.wastePercent[o.pattern] + (isDiagonal(o.angleDeg) ? DIAGONAL_EXTRA_WASTE : 0);
+  // herringbone already carries its own waste at any angle (its 45 degree is the normal way to lay it)
+  const waste = r.wastePercent[o.pattern] + (o.pattern !== 'herringbone' && isDiagonal(o.angleDeg) ? DIAGONAL_EXTRA_WASTE : 0);
   const boxes = Math.max(0, Math.ceil((areaM2 * (1 + waste / 100) * (1 + o.sparePercent / 100)) / product.m2PerBox - 1e-9));
   return assemble(areaM2, perimeterM, perimeterM * 1000, 0, boxes, undefined, 0, product, brand, site, o);
 }
