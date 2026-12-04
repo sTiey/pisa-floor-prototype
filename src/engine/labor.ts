@@ -1,0 +1,81 @@
+import type { PatternId, TileSize } from './types';
+
+export type FloorState = 'flat' | 'uneven' | 'overlay' | 'remove';
+
+export interface LaborRate {
+  thb: number;
+  unit: 'm2' | 'm' | 'percent';
+  /** Where the number comes from; 'none' = no source found, shown as such. */
+  source: string;
+  seen: string;
+}
+
+const TS = 'Thai Soung ค่าแรงปูกระเบื้อง 2569 (thaisoung.com/page/tips/tile-installation-cost-2026)';
+const SEEN = '2026-12-04';
+
+/** Mid-points of published Thai ranges. Every line the app shows carries its source and date. */
+export const LABOR_RATES = {
+  layPorcelainSmall: { thb: 375, unit: 'm2', source: `${TS}: พอร์ซเลน 30x30 350–400`, seen: SEEN },
+  layPorcelain: { thb: 425, unit: 'm2', source: `${TS}: พอร์ซเลน 60x60 400–450`, seen: SEEN },
+  layCeramicSmall: { thb: 275, unit: 'm2', source: `${TS}: เซรามิก 30x30 250–300`, seen: SEEN },
+  layCeramic: { thb: 325, unit: 'm2', source: `${TS}: เซรามิก 60x60 300–350`, seen: SEEN },
+  layLarge: { thb: 125, unit: 'm2', source: `${TS}: แผ่นใหญ่ 60x120 +50–200`, seen: SEEN },
+  screed: { thb: 100, unit: 'm2', source: `${TS}: รวมปูนทราย 500–550 เทียบปูกาว 400–450`, seen: SEEN },
+  grouting: { thb: 75, unit: 'm2', source: `${TS}: ยาแนว +50–100`, seen: SEEN },
+  herringbone: { thb: 100, unit: 'm2', source: `${TS}: SPC ก้างปลา 200–250 เทียบลายตรง 100–150`, seen: SEEN },
+  diagonal: { thb: 15, unit: 'percent', source: 'none', seen: SEEN },
+  remove: { thb: 185, unit: 'm2', source: 'tppdismantled.com/article/119: รื้อพร้อมขนทิ้ง 185', seen: SEEN },
+  waterproof: { thb: 39, unit: 'm2', source: 'yotathai.com/passadu/21-11-68-2: อัตรากรมบัญชีกลาง 36–39 (ต่ำกว่าตลาด)', seen: SEEN },
+  waterproofMaterial: { thb: 150, unit: 'm2', source: 'none', seen: SEEN },
+  skirting: { thb: 150, unit: 'm', source: `${TS}: ติดตั้งบัวพื้น 100–200 บาท/เมตร`, seen: SEEN },
+} satisfies Record<string, LaborRate>;
+
+export type LaborId = keyof typeof LABOR_RATES | 'lay';
+
+export interface LaborLine {
+  id: LaborId;
+  qty: number;
+  unit: 'm2' | 'm';
+  rateThb: number;
+  costThb: number;
+  source: string;
+  seen: string;
+}
+
+const UPTURN_M = 0.3; // waterproofing runs 30 cm up the walls of a wet room
+
+export function estimateLabor(i: {
+  areaM2: number;
+  perimeterM: number;
+  skirtingM: number;
+  tile: TileSize;
+  rectified: boolean;
+  pattern: PatternId;
+  angleDeg: number;
+  floor: FloorState;
+  wet: boolean;
+}): LaborLine[] {
+  const out: LaborLine[] = [];
+  const add = (id: LaborId, rate: LaborRate, qty: number, rateThb = rate.thb) =>
+    out.push({ id, qty, unit: rate.unit === 'm' ? 'm' : 'm2', rateThb, costThb: qty * rateThb, source: rate.source, seen: rate.seen });
+
+  const small = i.tile.lengthMm <= 300;
+  const lay = i.rectified
+    ? small ? LABOR_RATES.layPorcelainSmall : LABOR_RATES.layPorcelain
+    : small ? LABOR_RATES.layCeramicSmall : LABOR_RATES.layCeramic;
+  add('lay', lay, i.areaM2);
+  if (i.tile.lengthMm > 600) add('layLarge', LABOR_RATES.layLarge, i.areaM2);
+  if (i.pattern === 'herringbone') add('herringbone', LABOR_RATES.herringbone, i.areaM2);
+  if (Math.abs(((i.angleDeg % 90) + 90) % 90 - 45) < 1 && i.pattern !== 'herringbone')
+    add('diagonal', LABOR_RATES.diagonal, i.areaM2, (lay.thb * LABOR_RATES.diagonal.thb) / 100);
+  add('grouting', LABOR_RATES.grouting, i.areaM2);
+  if (i.floor === 'remove') add('remove', LABOR_RATES.remove, i.areaM2);
+  if (i.floor === 'uneven' || i.floor === 'remove') add('screed', LABOR_RATES.screed, i.areaM2);
+  if (i.wet) {
+    const q = i.areaM2 + i.perimeterM * UPTURN_M;
+    add('waterproof', LABOR_RATES.waterproof, q);
+    add('waterproofMaterial', LABOR_RATES.waterproofMaterial, q);
+  }
+  if (i.skirtingM > 0) add('skirting', LABOR_RATES.skirting, i.skirtingM);
+  return out;
+}
