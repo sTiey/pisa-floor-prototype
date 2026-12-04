@@ -242,7 +242,6 @@ button { cursor: pointer; }
 .block-title { margin-top: var(--sp-4); }
 .tag { font-style: normal; margin-left: var(--sp-2); padding: 0 6px; border-radius: 4px; background: var(--c-bg); color: var(--c-text); font-size: 12px; border: 1px solid var(--c-line); }
 .tag.none { color: var(--c-sliver); }
-.toast { position: fixed; left: 50%; bottom: calc(var(--footer-h) + 12px); transform: translateX(-50%); background: var(--c-ink); color: var(--c-on-navy); padding: 10px 16px; border-radius: var(--r-md); font-size: var(--fs-sm); }
 .dim-editor { grid-template-columns: none; display: grid; gap: var(--sp-2); }
 .dim-editor-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; color: var(--c-ink); }
 .dim-editor-row { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 6px; align-items: stretch; }
@@ -265,3 +264,38 @@ button { cursor: pointer; }
 .wall-pick { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; }
 .wall-pick button { flex: none; min-height: 48px; padding: 0 var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--c-line); background: var(--c-surface); font-size: var(--fs-sm); }
 .wall-pick button[aria-pressed='true'] { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-on-navy); font-weight: 600; }
+
+/* ---------- simulated-image badge ---------- */
+.badge-sim { position: absolute; top: var(--sp-2); right: var(--sp-2); padding: 2px 8px; border-radius: 6px; font-size: 12px; background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
+.badge-sim.small { top: auto; bottom: var(--sp-1); right: var(--sp-1); font-size: 11px; padding: 1px 6px; }
+
+/* ---------- quote page (screen + print) ---------- */
+.quote-page { position: fixed; inset: 0; z-index: 20; background: var(--c-bg); overflow-y: auto; display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-4); }
+.quote-sheet { background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+.quote-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); border-bottom: 2px solid var(--c-ink); padding-bottom: var(--sp-2); }
+.quote-head b { display: block; font-size: var(--fs-xl); color: var(--c-navy); line-height: 1.1; }
+.quote-head span { font-size: var(--fs-sm); color: var(--c-text); }
+.quote-head > div:last-child { text-align: right; font-weight: 700; color: var(--c-ink); }
+.quote-head small { display: block; font-weight: 400; color: var(--c-muted); font-size: var(--fs-xs); }
+.quote-img { width: 100%; border-radius: var(--r-sm); }
+.plan { width: 100%; max-height: 320px; background: #f1efe9; border-radius: var(--r-sm); }
+.quote-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.quote-table td { padding: 6px 0; border-bottom: 1px solid var(--c-line); vertical-align: top; }
+.quote-table td.num { text-align: right; white-space: nowrap; padding-left: var(--sp-2); }
+.quote-table tr.sec td { font-weight: 700; color: var(--c-ink); padding-top: var(--sp-3); }
+.quote-table tr.total td { font-weight: 700; font-size: var(--fs-md); color: var(--c-ink); border-bottom: 0; }
+.quote-table small { color: var(--c-sliver); }
+.quote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.quote-actions .primary { grid-column: 1 / -1; min-height: 48px; }
+.contact { display: grid; gap: var(--sp-3); background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); }
+.select { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--c-muted); }
+.select select { min-height: 48px; border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: 0 var(--sp-3); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-md); }
+.consent { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--fs-sm); color: var(--c-ink); min-height: 48px; }
+.consent input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.primary:disabled { opacity: 0.4; cursor: default; }
+@media print {
+  html, body, #root { overflow: visible; height: auto; }
+  .app, .quote-actions, .contact { display: none !important; }
+  .quote-page { position: static; padding: 0; background: #fff; }
+  .quote-sheet { box-shadow: none; padding: 0; }
+}

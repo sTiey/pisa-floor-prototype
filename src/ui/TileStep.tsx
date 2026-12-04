@@ -13,7 +13,11 @@ function Swatch({ p }: { p: Product }) {
     return () => clearTimeout(id);
   }, [p]);
   const base = p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
-  return <div className="swatch" style={{ backgroundColor: base, backgroundImage: url ? `url(${url})` : undefined }} />;
+  return (
+    <div className="swatch" style={{ backgroundColor: base, backgroundImage: url ? `url(${url})` : undefined }}>
+      <span className="badge-sim small">{T.simulated}</span>
+    </div>
+  );
 }
 
 export function TileStep(props: { product: Product; onProduct: (p: Product) => void }) {

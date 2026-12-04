@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { brandOf, products } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Look, Product } from './catalog/types';
@@ -9,7 +9,7 @@ import { buildRegion, quadFromSides, templateParts, unionParts, wallsOf } from '
 import type { FloorRegion, PatternId, Polygon } from './engine/types';
 import { enterDetail, newProject, newRoomShape, roomOutline, roomRegion, wallsPolygon, type Room } from './project/model';
 import { loadProject, saveProject } from './project/storage';
-import type { ViewMode } from './render/scene';
+import type { FloorScene, ViewMode } from './render/scene';
 import { T } from './text';
 import { DimEditor } from './ui/DimEditor';
 import { DimOverlay } from './ui/DimOverlay';
@@ -17,6 +17,7 @@ import { ObstacleList } from './ui/ObstacleList';
 import { angleFor, dirOptions, PatternStep } from './ui/PatternStep';
 import { AngleEditor, CornerOverlay } from './ui/CornerOverlay';
 import { addTargets, newPartOnWall, partDims, wallDims } from './ui/roomDims';
+import { QuotePage } from './ui/QuotePage';
 import { RoomStep, type Mode } from './ui/RoomStep';
 import { SummaryStep } from './ui/SummaryStep';
 import { TileStep } from './ui/TileStep';
@@ -29,12 +30,13 @@ export default function App() {
   const [step, setStep] = useState(0);
   const [view, setView] = useState<ViewMode>('room');
   const [showCuts, setShowCuts] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [editingAngle, setEditingAngle] = useState<number | null>(null);
   const [addMode, setAddMode] = useState(false);
   const [fitKey, setFitKey] = useState(0);
   const [hintSeen, setHintSeen] = useState(false);
+  const [quoteShot, setQuoteShot] = useState<string | null | undefined>(undefined);
+  const sceneRef = useRef<FloorScene | null>(null);
   const refit = () => setFitKey((k) => k + 1);
 
   useEffect(() => saveProject(localStorage, project), [project]);
@@ -157,10 +159,7 @@ export default function App() {
 
   const onFooter = () => {
     if (step < 3) setStep(3);
-    else {
-      setToast('ต้นแบบนี้ยังไม่ได้ต่อกับตะกร้าของ Pisa');
-      setTimeout(() => setToast(null), 2600);
-    }
+    else setQuoteShot(sceneRef.current?.snapshot() ?? null);
   };
 
   return (
@@ -186,8 +185,9 @@ export default function App() {
           showCuts={showCuts}
           view={view}
           fitKey={fitKey}
-          overlay={(scene) =>
-            areaOnly ? null : (
+          overlay={(scene) => {
+            sceneRef.current = scene;
+            return areaOnly ? null : (
               <>
               {wallsInfo && !addMode && (
                 <CornerOverlay
@@ -219,9 +219,10 @@ export default function App() {
                 }}
               />
               </>
-            )
-          }
+            );
+          }}
         />
+        <span className="badge-sim">{T.simulated}</span>
         {!hintSeen && !editing && !addMode && !areaOnly && room.shape.mode === 'parts' && <p className="viewer-hint">{T.dimHint}</p>}
         {wallsInfo && editingAngle !== null ? (
           <AngleEditor
@@ -362,13 +363,20 @@ export default function App() {
           </span>
         </div>
         <button type="button" className="primary" onClick={onFooter}>
-          {step < 3 ? T.steps[3] : T.addToCart}
+          {step < 3 ? T.steps[3] : T.requestQuote}
         </button>
       </footer>
-      {toast && (
-        <div role="status" className="toast">
-          {toast}
-        </div>
+      {quoteShot !== undefined && (
+        <QuotePage
+          q={quote}
+          product={product}
+          brand={brand}
+          grout={grout}
+          outline={outline}
+          layout={areaOnly ? null : layout}
+          snapshot={quoteShot}
+          onClose={() => setQuoteShot(undefined)}
+        />
       )}
     </div>
   );
