@@ -1,0 +1,125 @@
+import type { Brand, GroutColor, Product } from './types';
+
+/*
+ * Demo catalogue. Brand names are made up: real brands go in only after a deal.
+ * Sizes, pieces per box, m2 per box, faces and prices copy real Thai retail rows
+ * (HomePro, seen 2026-12-04) from data/reference_catalog.csv so the maths runs on real packs.
+ */
+
+const grout: GroutColor[] = [
+  { id: 'white', name: 'ขาว', hex: '#eceae4' },
+  { id: 'light-grey', name: 'เทาอ่อน', hex: '#b9b8b2' },
+  { id: 'grey', name: 'เทา', hex: '#8a8984' },
+  { id: 'charcoal', name: 'เทาเข้ม', hex: '#4a4a48' },
+  { id: 'beige', name: 'เบจ', hex: '#cdbda2' },
+  { id: 'brown', name: 'น้ำตาล', hex: '#6e5440' },
+];
+
+export const brands: Brand[] = [
+  {
+    id: 'a',
+    name: 'แบรนด์ตัวอย่าง A',
+    tagline: 'พรีเมียม · แผ่นใหญ่',
+    vatIncluded: true,
+    adhesive: { name: 'กาวซีเมนต์แผ่นใหญ่ 20 กก.', bagKg: 20, priceThb: 438 },
+    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 63, colors: grout },
+  },
+  {
+    id: 'b',
+    name: 'แบรนด์ตัวอย่าง B',
+    tagline: 'ลายไม้ · ราคากลาง',
+    vatIncluded: true,
+    adhesive: { name: 'กาวซีเมนต์ 20 กก.', bagKg: 20, priceThb: 250 },
+    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 60, colors: grout },
+  },
+  {
+    id: 'c',
+    name: 'แบรนด์ตัวอย่าง C',
+    tagline: 'คุ้มราคา',
+    vatIncluded: true,
+    adhesive: { name: 'กาวซีเมนต์ 20 กก.', bagKg: 20, priceThb: 139 },
+    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 59, colors: grout.slice(0, 5) },
+  },
+];
+
+export const products: Product[] = [
+  // ---- A ----
+  {
+    id: 'a-oak-20120', brandId: 'a', name: 'ไม้โอ๊คธรรมชาติ', look: 'wood',
+    tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 10, pcsPerBox: 4, m2PerBox: 0.96,
+    priceThb: 1099, priceUnit: 'box', rectified: true, finish: 'structured', faces: 12, recommendedJointMm: 2,
+    texture: { kind: 'wood', light: '#c9a57a', dark: '#8c623d', rings: 9 },
+  },
+  {
+    id: 'a-calacatta-60120', brandId: 'a', name: 'หินอ่อนขาวลายทอง', look: 'stone',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 1699, priceUnit: 'box', rectified: true, finish: 'polished', faces: 5, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#f1eee8', vein: '#a58a62', veins: 3 },
+  },
+  {
+    id: 'a-grey-marble-6060', brandId: 'a', name: 'หินอ่อนเทาควันบุหรี่', look: 'stone',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 1149, priceUnit: 'box', rectified: true, finish: 'polished', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#9c9c9a', vein: '#e9e8e4', veins: 5 },
+  },
+  {
+    id: 'a-cement-3060', brandId: 'a', name: 'ปูนเปลือยเทาอุ่น', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 9.2, pcsPerBox: 8, m2PerBox: 1.44,
+    priceThb: 749, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#a8a39b', spread: 0.18 },
+  },
+  // ---- B ----
+  {
+    id: 'b-walnut-20120', brandId: 'b', name: 'ไม้วอลนัท', look: 'wood',
+    tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 9, pcsPerBox: 5, m2PerBox: 1.2,
+    priceThb: 557, priceUnit: 'box', rectified: true, finish: 'structured', faces: 5, recommendedJointMm: 2,
+    texture: { kind: 'wood', light: '#8a6446', dark: '#4e3423', rings: 11 },
+  },
+  {
+    id: 'b-teak-1590', brandId: 'b', name: 'ไม้สักทอง', look: 'wood',
+    tile: { lengthMm: 900, widthMm: 150 }, thicknessMm: 10, pcsPerBox: 8, m2PerBox: 1.08,
+    priceThb: 497, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'wood', light: '#b8834f', dark: '#7a4e2a', rings: 8 },
+  },
+  {
+    id: 'b-dark-stone-60120', brandId: 'b', name: 'หินดำลายเส้นขาว', look: 'stone',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 999, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 5, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#2b2b2d', vein: '#d9d7d2', veins: 4 },
+  },
+  {
+    id: 'b-terrazzo-6060', brandId: 'b', name: 'หินขัดเทอราซโซ กันลื่น', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 599, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'terrazzo', base: '#e4e0d8', chips: ['#9a9891', '#c9a98a', '#5d5c58', '#f4f2ee'] },
+  },
+  // ---- C ----
+  {
+    id: 'c-cream-marble-60120', brandId: 'c', name: 'หินอ่อนครีม', look: 'stone',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 8.2, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 599, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#e6dccb', vein: '#b29d7f', veins: 2 },
+  },
+  {
+    id: 'c-white-marble-6060', brandId: 'c', name: 'หินอ่อนขาวเงา', look: 'stone',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.8, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 269, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 2, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#efefed', vein: '#9d9fa3', veins: 3 },
+  },
+  {
+    id: 'c-light-grey-6060', brandId: 'c', name: 'เทาอ่อนเรียบ', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9.2, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 247, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#c4c3bf', spread: 0.07 },
+  },
+  {
+    id: 'c-cream-4040', brandId: 'c', name: 'ครีมเรียบ', look: 'plain',
+    tile: { lengthMm: 400, widthMm: 400 }, thicknessMm: 8, pcsPerBox: 6, m2PerBox: 0.96,
+    priceThb: 225, priceUnit: 'box', rectified: false, finish: 'matte', faces: 1, recommendedJointMm: 3,
+    texture: { kind: 'cement', base: '#ddd3c2', spread: 0.05 },
+  },
+];
+
+export const brandOf = (p: Product) => brands.find((b) => b.id === p.brandId)!;
+
+export const pricePerM2 = (p: Product) => (p.priceUnit === 'box' ? p.priceThb / p.m2PerBox : p.priceThb);
