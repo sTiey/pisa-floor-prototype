@@ -60,3 +60,40 @@ export interface Layout {
   /** Row shifts (mm) of row-based patterns, bottom row first. */
   rowShifts: number[];
 }
+
+export type ObstacleKind = 'column' | 'column-round' | 'cabinet' | 'stair' | 'bathtub';
+
+/** Something standing on the floor. x, y = lower-left corner (mm); a round column uses w as its diameter. */
+export interface Obstacle {
+  id: string;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  /** Tiles go under it (a movable cabinet); otherwise its footprint is cut out of the floor. */
+  tiledUnder: boolean;
+}
+
+/** A door in a wall of the room's outline: wall index, distance from the wall's start, width. */
+export interface Door {
+  id: string;
+  edge: number;
+  offsetMm: number;
+  widthMm: number;
+  /** The next room has a different floor: a transition strip is needed. */
+  otherFloor: boolean;
+}
+
+/** The floor to tile: outline (with door tongues), cut-outs, and the lengths pricing needs. */
+export interface FloorRegion {
+  outer: Polygon;
+  holes: Polygon[];
+  /** Floor pieces cut off from the main one by an obstacle (rare). */
+  islands: Polygon[];
+  areaMm2: number;
+  /** Length of the room's walls (before door tongues). */
+  perimeterMm: number;
+  skirtingMm: number;
+  transitions: number;
+}

@@ -1,6 +1,6 @@
-import { FillRule, union } from 'clipper2-ts';
-import { signedArea } from './geometry';
-import type { Polygon, Pt } from './types';
+import { difference, FillRule, union } from 'clipper2-ts';
+import { perimeter, signedArea } from './geometry';
+import type { Door, FloorRegion, Obstacle, Polygon, Pt } from './types';
 
 /** A rectangle of floor: lower-left corner and size, mm. */
 export interface Part {
@@ -153,4 +153,80 @@ export function oppositeMismatchMm(poly: Polygon): number {
   if (poly.length !== 4) return 0;
   const len = wallsOf(poly).map((w) => w.lengthMm);
   return Math.max(Math.abs(len[0] - len[2]), Math.abs(len[1] - len[3]));
+}
+
+/** Tiles run into a doorway up to the middle of the frame: half of a 10 cm wall. */
+export const DOOR_TONGUE_MM = 50;
+const ROUND_SEGMENTS = 48;
+const ON_WALL_MM = 5;
+
+const ccw = (p: Polygon): Polygon => (signedArea(p) < 0 ? [...p].reverse() : p);
+
+function obstaclePath(o: Obstacle): Polygon {
+  if (o.kind === 'column-round') {
+    const r = o.w / 2, cx = o.x + r, cy = o.y + r;
+    return Array.from({ length: ROUND_SEGMENTS }, (_, i) => {
+      const t = (i / ROUND_SEGMENTS) * Math.PI * 2;
+      return { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+    });
+  }
+  return rectPath({ x: o.x, y: o.y, w: o.w, d: o.d });
+}
+
+/** Length of cabinet and bathtub sides that sit on a wall: no skirting there. */
+function lengthAgainstWalls(outer: Polygon, obstacles: Obstacle[]): number {
+  let sum = 0;
+  for (const o of obstacles) {
+    if (o.kind !== 'cabinet' && o.kind !== 'bathtub') continue;
+    const r = rectPath({ x: o.x, y: o.y, w: o.w, d: o.d });
+    for (let s = 0; s < 4; s++) {
+      const p = r[s], q = r[(s + 1) % 4];
+      for (let e = 0; e < outer.length; e++) {
+        const a = outer[e], b = outer[(e + 1) % outer.length];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        if (L === 0) continue;
+        const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+        const sx = q.x - p.x, sy = q.y - p.y;
+        if (Math.abs(ux * sy - uy * sx) > 1e-6 * Math.hypot(sx, sy)) continue; // not parallel
+        if (Math.abs(ux * (p.y - a.y) - uy * (p.x - a.x)) > ON_WALL_MM) continue; // not on this wall
+        const t1 = (p.x - a.x) * ux + (p.y - a.y) * uy, t2 = (q.x - a.x) * ux + (q.y - a.y) * uy;
+        sum += Math.max(0, Math.min(Math.max(t1, t2), L) - Math.max(Math.min(t1, t2), 0));
+      }
+    }
+  }
+  return sum;
+}
+
+export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]): FloorRegion {
+  const n = outer.length;
+  const tongues: Polygon[] = [];
+  let doorLen = 0;
+  for (const dr of doors) {
+    const e = ((dr.edge % n) + n) % n;
+    const a = outer[e], b = outer[(e + 1) % n];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(L > 0)) continue;
+    const w = clamp(dr.widthMm, 0, L);
+    const off = clamp(dr.offsetMm, 0, L - w);
+    const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+    const nx = uy * DOOR_TONGUE_MM, ny = -ux * DOOR_TONGUE_MM; // outward for a counter-clockwise room
+    const s = { x: a.x + ux * off, y: a.y + uy * off };
+    const t = { x: a.x + ux * (off + w), y: a.y + uy * (off + w) };
+    if (w > 0) tongues.push([s, t, { x: t.x + nx, y: t.y + ny }, { x: s.x + nx, y: s.y + ny }]);
+    doorLen += w;
+  }
+  const base = union([outer, ...tongues].map(ccw).map(toClip), [], FillRule.NonZero);
+  const cuts = obstacles.filter((o) => !o.tiledUnder && o.w > 0 && o.d > 0).map((o) => toClip(ccw(obstaclePath(o))));
+  const res = (cuts.length ? difference(base, cuts, FillRule.NonZero) : base).map(fromClip);
+  const outers = res.filter((p) => signedArea(p) > 0).sort((p, q) => signedArea(q) - signedArea(p));
+  const holes = res.filter((p) => signedArea(p) < 0).map((p) => tidy([...p].reverse()));
+  return {
+    outer: outers.length ? tidy(outers[0]) : [],
+    holes,
+    islands: outers.slice(1).map((p) => tidy(p)),
+    areaMm2: res.reduce((s, p) => s + signedArea(p), 0),
+    perimeterMm: perimeter(outer),
+    skirtingMm: Math.max(0, perimeter(outer) - doorLen - lengthAgainstWalls(outer, obstacles)),
+    transitions: doors.filter((d) => d.otherFloor).length,
+  };
 }

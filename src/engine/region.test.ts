@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea, signedArea } from './geometry';
-import { oppositeMismatchMm, polygonFromWalls, quadFromSides, templateParts, unionParts, wallsOf } from './region';
+import { buildRegion, oppositeMismatchMm, polygonFromWalls, quadFromSides, templateParts, unionParts, wallsOf } from './region';
 import { rectRoom, lShapeRoom } from './geometry';
 
 const outerOf = (r: ReturnType<typeof unionParts>) => {
@@ -95,5 +95,55 @@ describe('region: walls, angles and diagonal', () => {
     const real = [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4030, y: 3000 }, { x: 0, y: 3000 }];
     expect(oppositeMismatchMm(real)).toBeCloseTo(30, 6);
     expect(oppositeMismatchMm(lShapeRoom(5000, 4000, 2000, 1500))).toBe(0);
+  });
+});
+
+describe('region: obstacles, doors and skirting', () => {
+  const room = rectRoom(4000, 3000);
+  const col = (x: number, y: number, w = 400, d = 400, kind: 'column' | 'column-round' | 'cabinet' = 'column', tiledUnder = false) =>
+    ({ id: `${kind}${x}${y}`, kind, x, y, w, d, tiledUnder });
+
+  test('a 400x400 column inside the room is cut out', () => {
+    const r = buildRegion(room, [col(1800, 1300)], []);
+    expect(r.areaMm2).toBeCloseTo(12e6 - 160000, 0);
+    expect(r.holes.length).toBe(1);
+  });
+
+  test('a round column takes out about pi r squared', () => {
+    const r = buildRegion(room, [col(1800, 1300, 400, 400, 'column-round')], []);
+    expect(Math.abs(12e6 - r.areaMm2 - Math.PI * 200 * 200) / (Math.PI * 200 * 200)).toBeLessThan(0.005);
+  });
+
+  test('a cabinet marked tiled-under takes nothing out', () => {
+    expect(buildRegion(room, [col(1000, 2400, 2000, 600, 'cabinet', true)], []).areaMm2).toBeCloseTo(12e6, 0);
+  });
+
+  test('an 800 door adds its tongue and shortens the skirting', () => {
+    const r = buildRegion(room, [], [{ id: 'd', edge: 0, offsetMm: 500, widthMm: 800, otherFloor: false }]);
+    expect(r.areaMm2).toBeCloseTo(12e6 + 800 * 50, 0);
+    expect(r.skirtingMm).toBeCloseTo(14000 - 800, 6);
+    expect(r.transitions).toBe(0);
+    expect(buildRegion(room, [], [{ id: 'd', edge: 0, offsetMm: 500, widthMm: 800, otherFloor: true }]).transitions).toBe(1);
+  });
+
+  test('a cabinet against the back wall shortens the skirting by its length', () => {
+    const r = buildRegion(room, [col(1000, 2400, 2000, 600, 'cabinet')], []);
+    expect(r.skirtingMm).toBeCloseTo(14000 - 2000, 6);
+    expect(r.areaMm2).toBeCloseTo(12e6 - 1.2e6, 0);
+  });
+
+  test('a column half outside the room only takes out the inside half', () => {
+    expect(buildRegion(room, [col(3800, 1300)], []).areaMm2).toBeCloseTo(12e6 - 200 * 400, 0);
+  });
+
+  test('two overlapping columns are not taken out twice', () => {
+    expect(buildRegion(room, [col(1000, 1000), col(1200, 1000)], []).areaMm2).toBeCloseTo(12e6 - 600 * 400, 0);
+  });
+
+  test('a door wider than its wall or past its end is clamped onto the wall', () => {
+    const wide = buildRegion(room, [], [{ id: 'd', edge: 1, offsetMm: 0, widthMm: 9000, otherFloor: false }]);
+    expect(wide.skirtingMm).toBeCloseTo(14000 - 3000, 6);
+    const past = buildRegion(room, [], [{ id: 'd', edge: 0, offsetMm: 3900, widthMm: 800, otherFloor: false }]);
+    expect(past.areaMm2).toBeCloseTo(12e6 + 800 * 50, 0);
   });
 });
