@@ -100,4 +100,6 @@ export interface FloorRegion {
   perimeterMm: number;
   skirtingMm: number;
   transitions: number;
+  /** Total width of doors to a different floor (transition strip length). */
+  transitionMm: number;
 }

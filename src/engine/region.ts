@@ -201,6 +201,7 @@ export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]
   const n = outer.length;
   const tongues: Polygon[] = [];
   let doorLen = 0;
+  let transitionMm = 0;
   for (const dr of doors) {
     const e = ((dr.edge % n) + n) % n;
     const a = outer[e], b = outer[(e + 1) % n];
@@ -214,6 +215,7 @@ export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]
     const t = { x: a.x + ux * (off + w), y: a.y + uy * (off + w) };
     if (w > 0) tongues.push([s, t, { x: t.x + nx, y: t.y + ny }, { x: s.x + nx, y: s.y + ny }]);
     doorLen += w;
+    if (dr.otherFloor) transitionMm += w;
   }
   const base = union([outer, ...tongues].map(ccw).map(toClip), [], FillRule.NonZero);
   const cuts = obstacles.filter((o) => !o.tiledUnder && o.w > 0 && o.d > 0).map((o) => toClip(ccw(obstaclePath(o))));
@@ -228,5 +230,6 @@ export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]
     perimeterMm: perimeter(outer),
     skirtingMm: Math.max(0, perimeter(outer) - doorLen - lengthAgainstWalls(outer, obstacles)),
     transitions: doors.filter((d) => d.otherFloor).length,
+    transitionMm,
   };
 }
