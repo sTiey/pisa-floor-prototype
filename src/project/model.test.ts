@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea } from '../engine/geometry';
-import { enterDetail, newProject, roomRegion, type Room } from './model';
+import { enterDetail, newProject, partOf, roomRegion, type Room } from './model';
 import { loadProject, saveProject } from './storage';
 
 const room = (): Room => newProject().rooms[0];
@@ -15,7 +15,7 @@ describe('project model', () => {
   test('parts mode includes added parts', () => {
     const rm = room();
     if (rm.shape.mode !== 'parts') throw new Error();
-    rm.shape.extra.push({ x: 4200, y: 1000, w: 1000, d: 1000 });
+    rm.shape.extra.push({ along: 'y', wallAt: 4200, out: 1, wallMin: 0, wallLen: 3400, offset: 1000, len: 1000, depth: 1000 });
     const r = roomRegion(rm);
     if (!('region' in r)) throw new Error('expected a region');
     expect(r.region.areaMm2).toBeCloseTo(4200 * 3400 + 1e6, 0);
@@ -24,7 +24,7 @@ describe('project model', () => {
   test('a detached added part is reported as an error', () => {
     const rm = room();
     if (rm.shape.mode !== 'parts') throw new Error();
-    rm.shape.extra.push({ x: 9000, y: 9000, w: 1000, d: 1000 });
+    rm.shape.extra.push({ along: 'y', wallAt: 9000, out: 1, wallMin: 0, wallLen: 3400, offset: 1000, len: 1000, depth: 1000 });
     expect(roomRegion(rm)).toEqual({ error: 'disjoint' });
   });
 
@@ -42,6 +42,10 @@ describe('project model', () => {
     if (d.shape.mode !== 'walls') throw new Error();
     expect(polygonArea(d.shape.corners)).toBeCloseTo(17e6, 0);
   });
+});
+
+test('an added part on the front wall sticks out towards the viewer', () => {
+  expect(partOf({ along: 'x', wallAt: 0, out: -1, wallMin: 0, wallLen: 4200, offset: 1000, len: 1500, depth: 800 })).toEqual({ x: 1000, y: -800, w: 1500, d: 800 });
 });
 
 describe('local save', () => {

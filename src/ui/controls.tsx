@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { parseLength } from './parse';
 
 export function Seg<V extends string | number>(props: {
   label: string;
@@ -17,15 +18,12 @@ export function Seg<V extends string | number>(props: {
   );
 }
 
-/** Metres with two decimals; keeps what the user is typing until it parses. */
-export function NumField(props: { label: string; unit: string; value: number; min: number; max: number; onChange: (v: number) => void; hideLabel?: boolean }) {
-  const [text, setText] = useState(props.value.toFixed(2));
-  useEffect(() => setText(props.value.toFixed(2)), [props.value]);
-  const commit = (s: string) => {
-    const v = Number(s.replace(',', '.'));
-    if (Number.isFinite(v) && v >= props.min && v <= props.max) props.onChange(Math.round(v * 100) / 100);
-    else setText(props.value.toFixed(2));
-  };
+/** A length shown in metres; accepts "420" (cm) or "4.20" (m). Keeps the typing until it parses. */
+export function NumField(props: { label: string; unit: string; valueMm: number; minMm: number; maxMm: number; onChange: (mm: number) => void; hideLabel?: boolean }) {
+  const show = (mm: number) => (mm / 1000).toFixed(2);
+  const [text, setText] = useState(show(props.valueMm));
+  useEffect(() => setText(show(props.valueMm)), [props.valueMm]);
+  const ok = (mm: number | null): mm is number => mm !== null && mm >= props.minMm && mm <= props.maxMm;
   return (
     <label className="num-field">
       <span className={props.hideLabel ? 'sr-only' : undefined}>{props.label}</span>
@@ -35,10 +33,14 @@ export function NumField(props: { label: string; unit: string; value: number; mi
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            const v = Number(e.target.value.replace(',', '.'));
-            if (Number.isFinite(v) && v >= props.min && v <= props.max) props.onChange(Math.round(v * 100) / 100);
+            const mm = parseLength(e.target.value);
+            if (ok(mm)) props.onChange(mm);
           }}
-          onBlur={(e) => commit(e.target.value)}
+          onBlur={(e) => {
+            const mm = parseLength(e.target.value);
+            if (ok(mm)) props.onChange(mm);
+            else setText(show(props.valueMm));
+          }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
         <em>{props.unit}</em>
@@ -59,5 +61,18 @@ export function Stepper(props: { label: string; value: number; min: number; max:
         +
       </button>
     </div>
+  );
+}
+
+export function Switch(props: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="switch">
+      <span>
+        {props.label}
+        {props.hint && <small>{props.hint}</small>}
+      </span>
+      <input type="checkbox" role="switch" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+      <i aria-hidden="true" />
+    </label>
   );
 }

@@ -4,9 +4,30 @@ import type { Door, FloorRegion, Obstacle, PatternId, Polygon, StartMode } from 
 
 export type Dir = 'along' | 'across' | 'diagonal';
 
+/**
+ * A rectangle added onto one wall: along = the wall's axis, wallAt = the wall's x or y,
+ * out = +1/-1 the side it sticks out on, offset = from the wall's start (wallMin) to the part.
+ */
+export interface AddedPart {
+  along: 'x' | 'y';
+  wallAt: number;
+  out: 1 | -1;
+  wallMin: number;
+  wallLen: number;
+  offset: number;
+  len: number;
+  depth: number;
+}
+
+export function partOf(a: AddedPart): Part {
+  const start = a.wallMin + a.offset;
+  const near = a.out > 0 ? a.wallAt : a.wallAt - a.depth;
+  return a.along === 'x' ? { x: start, y: near, w: a.len, d: a.depth } : { x: near, y: start, w: a.depth, d: a.len };
+}
+
 /** How the room was entered: template + added parts, walls after detail mode, or an area only. */
 export type RoomShape =
-  | { mode: 'parts'; template: Template; dims: TemplateDims; extra: Part[] }
+  | { mode: 'parts'; template: Template; dims: TemplateDims; extra: AddedPart[] }
   | { mode: 'walls'; corners: Polygon }
   | { mode: 'area'; areaM2: number; perimeterM?: number };
 
@@ -67,7 +88,7 @@ export function newProject(): Project {
 export function roomOutline(room: Room): Polygon | { error: string } {
   if (room.shape.mode === 'walls') return room.shape.corners;
   if (room.shape.mode === 'area') return { error: 'area-only' };
-  const u = unionParts([...templateParts(room.shape.template, room.shape.dims), ...room.shape.extra]);
+  const u = unionParts([...templateParts(room.shape.template, room.shape.dims), ...room.shape.extra.map(partOf)]);
   return 'error' in u ? { error: u.error } : u.outer;
 }
 
