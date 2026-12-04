@@ -95,7 +95,13 @@ export function unionParts(parts: Part[]): { outer: Polygon } | { error: 'disjoi
   const outers = res.filter((p) => signedArea(p) > 0);
   if (outers.length === 0) return { error: 'empty' };
   if (outers.length > 1) return { error: 'disjoint' };
-  return { outer: tidy(outers[0]) };
+  const o = tidy(outers[0]);
+  // start at the front-left corner (lowest y, then lowest x) so wall 1 is always the front wall
+  let k = 0;
+  o.forEach((q, i) => {
+    if (q.y < o[k].y - 0.01 || (Math.abs(q.y - o[k].y) <= 0.01 && q.x < o[k].x)) k = i;
+  });
+  return { outer: [...o.slice(k), ...o.slice(0, k)] };
 }
 
 /** One wall of a measured room: its length and how far the next wall turns left at its end (90 = square corner). */

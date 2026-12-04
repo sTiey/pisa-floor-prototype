@@ -147,3 +147,10 @@ describe('region: obstacles, doors and skirting', () => {
     expect(past.areaMm2).toBeCloseTo(12e6 + 800 * 50, 0);
   });
 });
+
+test('a unioned outline starts at the front-left corner, so wall 1 is the front wall', () => {
+  const r = unionParts(templateParts('L', { w: 5000, d: 4000, a: 2000, b: 1500 }));
+  if ('error' in r) throw new Error();
+  expect(r.outer[0]).toEqual({ x: 0, y: 0 });
+  expect(r.outer[1]).toEqual({ x: 5000, y: 0 });
+});

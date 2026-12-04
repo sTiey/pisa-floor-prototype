@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Product } from '../catalog/types';
-import type { Layout, Polygon } from '../engine/types';
+import type { Door, FloorRegion, Layout, Obstacle, Polygon } from '../engine/types';
 import { FloorScene, type ViewMode } from '../render/scene';
 
 /**
@@ -9,6 +9,9 @@ import { FloorScene, type ViewMode } from '../render/scene';
  */
 export function Viewer(props: {
   room: Polygon;
+  region: FloorRegion;
+  obstacles: Obstacle[];
+  doors: Door[];
   layout: Layout;
   product: Product;
   groutHex: string;
@@ -19,14 +22,14 @@ export function Viewer(props: {
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<FloorScene | null>(null);
-  const { room, layout, product, groutHex, showCuts, view, fitKey } = props;
+  const { room, region, obstacles, doors, layout, product, groutHex, showCuts, view, fitKey } = props;
 
   useEffect(() => {
     const s = new FloorScene(host.current!);
     setScene(s);
     return () => s.dispose();
   }, []);
-  useEffect(() => scene?.setRoom(room), [scene, room]);
+  useEffect(() => scene?.setRoom(room, region, obstacles, doors), [scene, room, region, obstacles, doors]);
   useEffect(() => scene?.setFloor(layout, product, groutHex, showCuts), [scene, layout, product, groutHex, showCuts]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => scene?.setView(view), [scene, view, fitKey]);

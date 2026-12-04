@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { fmt as fmtN } from '../text';
 import type { FloorState } from '../engine/labor';
 import type { Template } from '../engine/region';
@@ -53,6 +53,7 @@ export function RoomStep(props: {
   walls?: { count: number; gapMm: number; mismatchMm: number; diagonalMm: number };
   onDiagonal: (mm: number) => boolean;
   onRestart: () => void;
+  more?: ReactNode;
 }) {
   const [diagErr, setDiagErr] = useState(false);
   const { room } = props;
@@ -145,6 +146,7 @@ export function RoomStep(props: {
         </>
       )}
 
+      {props.more}
       {props.error && <p className="warn">{props.error}</p>}
       <p className="label num">{T.area(fmt(props.areaM2))}</p>
 

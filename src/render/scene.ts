@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Product } from '../catalog/types';
 import { bbox, rotate } from '../engine/geometry';
-import type { Layout, Polygon, Pt } from '../engine/types';
+import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
 import { faceMaps } from './textures';
 
 /*
@@ -14,6 +14,8 @@ import { faceMaps } from './textures';
  */
 
 const WALL_H = 2.6;
+const DOOR_H = 2.0;
+const OBSTACLE_H: Record<Obstacle['kind'], number> = { column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 };
 const ROUGHNESS: Record<Product['finish'], number> = { polished: 0.06, gloss: 0.16, matte: 0.55, structured: 0.72 };
 const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss: 0.3, matte: 0.6, structured: 1 };
 
@@ -29,7 +31,48 @@ function cleanPolygon(p: Polygon): Polygon {
   return out;
 }
 
-const toShape = (p: Polygon) => new THREE.Shape(p.map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000)));
+const toShape = (p: Polygon, holes: Polygon[] = []) => {
+  const s = new THREE.Shape(p.map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000)));
+  for (const h of holes) s.holes.push(new THREE.Path(cleanPolygon(h).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000))));
+  return s;
+};
+
+/** The floor as shapes: outline with cut-outs, plus any islands. */
+const regionShapes = (f: FloorRegion) => [toShape(cleanPolygon(f.outer), f.holes), ...f.islands.map((i) => toShape(cleanPolygon(i)))];
+
+/** A piece of tile as shapes: its main part with holes, plus split-off bits. */
+const pieceShapes = (p: Piece) => [toShape(cleanPolygon(p.poly), p.holes ?? []), ...(p.extra ?? []).map((e) => toShape(cleanPolygon(e)))];
+
+/** A plain box (or cylinder, or a few steps) standing where the obstacle stands. */
+function obstacleMesh(o: Obstacle): THREE.Object3D {
+  const mat = new THREE.MeshStandardMaterial({ color: o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca', roughness: 0.75 });
+  const h = OBSTACLE_H[o.kind];
+  const g = new THREE.Group();
+  const cx = (o.x + o.w / 2) / 1000, cz = -(o.y + o.d / 2) / 1000;
+  if (o.kind === 'column-round') {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(o.w / 2000, o.w / 2000, h, 32), mat);
+    m.position.set(cx, h / 2, cz);
+    g.add(m);
+  } else if (o.kind === 'stair') {
+    for (let k = 0; k < 4; k++) {
+      const sh = (h * (k + 1)) / 4;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(o.w / 1000, sh, o.d / 4000), mat);
+      m.position.set(cx, sh / 2, -(o.y + (o.d * (k + 0.5)) / 4) / 1000);
+      g.add(m);
+    }
+  } else {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(o.w / 1000, h, o.d / 1000), mat);
+    m.position.set(cx, h / 2, cz);
+    g.add(m);
+  }
+  g.traverse((c) => {
+    if (c instanceof THREE.Mesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+    }
+  });
+  return g;
+}
 
 export class FloorScene {
   private renderer: THREE.WebGLRenderer;
@@ -41,6 +84,7 @@ export class FloorScene {
   private cutGroup = new THREE.Group();
   private sun = new THREE.DirectionalLight(0xfff4e6, 1.6);
   private room: Polygon = [];
+  private floor: FloorRegion = { outer: [], holes: [], islands: [], areaMm2: 0, perimeterMm: 0, skirtingMm: 0, transitions: 0, transitionMm: 0 };
   private dirty = true;
   private listeners = new Set<() => void>();
   private raf = 0;
@@ -109,23 +153,45 @@ export class FloorScene {
     g.clear();
   }
 
-  setRoom(room: Polygon) {
-    this.room = room;
+  setRoom(outline: Polygon, floor: FloorRegion, obstacles: Obstacle[] = [], doors: Door[] = []) {
+    this.room = outline;
+    this.floor = floor;
     this.clear(this.roomGroup);
     const wallMat = new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.92 });
     wallMat.shadowSide = THREE.DoubleSide;
     const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
-    for (let i = 0; i < room.length; i++) {
-      const a = room[i], b = room[(i + 1) % room.length];
-      this.roomGroup.add(this.wallQuad(a, b, 0, WALL_H, 0, wallMat));
-      this.roomGroup.add(this.wallQuad(a, b, 0, 0.08, 0.012, skirtMat));
+    const n = outline.length;
+    for (let i = 0; i < n; i++) {
+      const a = outline[i], b = outline[(i + 1) % n];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L <= 0) continue;
+      const at = (t: number) => ({ x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L });
+      // door openings on this wall, clamped onto it
+      const spans = doors
+        .filter((d) => ((d.edge % n) + n) % n === i)
+        .map((d) => {
+          const w = Math.min(Math.max(d.widthMm, 0), L);
+          const s0 = Math.min(Math.max(d.offsetMm, 0), L - w);
+          return [s0, s0 + w] as [number, number];
+        })
+        .sort((p, q) => p[0] - q[0]);
+      let t = 0;
+      for (const [s0, s1] of [...spans, [L, L] as [number, number]]) {
+        if (s0 > t) {
+          this.roomGroup.add(this.wallQuad(at(t), at(s0), 0, WALL_H, 0, wallMat));
+          this.roomGroup.add(this.wallQuad(at(t), at(s0), 0, 0.08, 0.012, skirtMat));
+        }
+        if (s1 > s0) this.roomGroup.add(this.wallQuad(at(s0), at(s1), DOOR_H, WALL_H, 0, wallMat));
+        t = Math.max(t, s1);
+      }
     }
-    const slab = new THREE.Mesh(new THREE.ShapeGeometry(toShape(room)), new THREE.MeshStandardMaterial({ color: '#77746e' }));
+    const slab = new THREE.Mesh(new THREE.ShapeGeometry(regionShapes(floor)), new THREE.MeshStandardMaterial({ color: '#77746e' }));
     slab.geometry.rotateX(-Math.PI / 2);
     slab.receiveShadow = true;
     this.roomGroup.add(slab);
+    for (const o of obstacles) this.roomGroup.add(obstacleMesh(o));
 
-    const b = bbox(room);
+    const b = bbox(outline);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
     const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000;
     this.sun.position.set(cx - span * 0.6, span * 1.4, cz + span * 0.9);
@@ -167,7 +233,7 @@ export class FloorScene {
     const bevel = p.rectified ? 0.0007 : 0.0016;
 
     const grout = new THREE.Mesh(
-      new THREE.ShapeGeometry(toShape(this.room)),
+      new THREE.ShapeGeometry(regionShapes(this.floor)),
       new THREE.MeshStandardMaterial({ color: groutHex, roughness: 0.95 }),
     );
     grout.geometry.rotateX(-Math.PI / 2);
@@ -177,8 +243,7 @@ export class FloorScene {
 
     const byFace: THREE.BufferGeometry[][] = Array.from({ length: p.faces }, () => []);
     for (const piece of layout.pieces) {
-      const poly = cleanPolygon(piece.poly);
-      if (poly.length < 3) continue;
+      if (cleanPolygon(piece.poly).length < 3) continue;
       const face = piece.key % p.faces;
       const flip = ((piece.key >>> 7) & 1) === 1;
       const toUV = (x: number, y: number) => {
@@ -186,7 +251,7 @@ export class FloorScene {
         const u = (l.x + L / 2) / L, v = (l.y + W / 2) / W;
         return flip ? new THREE.Vector2(1 - u, 1 - v) : new THREE.Vector2(u, v);
       };
-      const g = new THREE.ExtrudeGeometry(toShape(poly), {
+      const g = new THREE.ExtrudeGeometry(pieceShapes(piece), {
         depth: t - bevel * 2,
         bevelEnabled: true,
         bevelThickness: bevel,
@@ -227,7 +292,7 @@ export class FloorScene {
       const cut = layout.pieces.filter((q) => q.kind === 'cut');
       const mk = (pieces: typeof cut, color: string) => {
         if (!pieces.length) return;
-        const g = mergeGeometries(pieces.map((q) => new THREE.ShapeGeometry(toShape(cleanPolygon(q.poly)))));
+        const g = mergeGeometries(pieces.map((q) => new THREE.ShapeGeometry(pieceShapes(q))));
         g.rotateX(-Math.PI / 2);
         const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false }));
         m.position.y = t + 0.002;

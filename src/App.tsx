@@ -6,13 +6,14 @@ import { quoteFromArea, quoteFromLayout } from './engine/estimate';
 import { bbox, rectRoom } from './engine/geometry';
 import { layoutRoom } from './engine/layout';
 import { buildRegion, quadFromSides, templateParts, unionParts, wallsOf } from './engine/region';
-import type { FloorRegion, PatternId } from './engine/types';
-import { enterDetail, newProject, newRoomShape, roomRegion, wallsPolygon, type Room } from './project/model';
+import type { FloorRegion, PatternId, Polygon } from './engine/types';
+import { enterDetail, newProject, newRoomShape, roomOutline, roomRegion, wallsPolygon, type Room } from './project/model';
 import { loadProject, saveProject } from './project/storage';
 import type { ViewMode } from './render/scene';
 import { T } from './text';
 import { DimEditor } from './ui/DimEditor';
 import { DimOverlay } from './ui/DimOverlay';
+import { ObstacleList } from './ui/ObstacleList';
 import { angleFor, dirOptions, PatternStep } from './ui/PatternStep';
 import { AngleEditor, CornerOverlay } from './ui/CornerOverlay';
 import { addTargets, newPartOnWall, partDims, wallDims } from './ui/roomDims';
@@ -50,17 +51,22 @@ export default function App() {
 
   // The floor to show and count. Area-only rooms show a square of the same area.
   const regionRes = useMemo(() => roomRegion(room), [room]);
-  const { region, error, areaOnly } = useMemo((): { region: FloorRegion; error?: string; areaOnly?: { areaM2: number; perimeterM: number } } => {
-    if ('region' in regionRes) return { region: regionRes.region };
+  const { region, outline, error, areaOnly } = useMemo((): { region: FloorRegion; outline: Polygon; error?: string; areaOnly?: { areaM2: number; perimeterM: number } } => {
+    if ('region' in regionRes) {
+      const o = roomOutline(room);
+      return { region: regionRes.region, outline: 'error' in o ? regionRes.region.outer : o };
+    }
     if ('areaM2' in regionRes) {
       const side = Math.sqrt(regionRes.areaM2) * 1000;
-      return { region: buildRegion(rectRoom(side, side), [], []), areaOnly: regionRes };
+      const sq = rectRoom(side, side);
+      return { region: buildRegion(sq, [], []), outline: sq, areaOnly: regionRes };
     }
     // a detached added part: show the template alone and say why
     const s = room.shape.mode === 'parts' ? room.shape : newRoomShape();
     const fallback = s.mode === 'parts' ? unionParts(templateParts(s.template, s.dims)) : { error: 'empty' as const };
-    return { region: buildRegion('outer' in fallback ? fallback.outer : rectRoom(4200, 3400), [], []), error: T.disjoint };
-  }, [regionRes, room.shape]);
+    const o = 'outer' in fallback ? fallback.outer : rectRoom(4200, 3400);
+    return { region: buildRegion(o, [], []), outline: o, error: T.disjoint };
+  }, [regionRes, room]);
 
   const b = bbox(region.outer);
   const roomWider = b.maxX - b.minX >= b.maxY - b.minY;
@@ -69,7 +75,7 @@ export default function App() {
     () => ({ tile: product.tile, jointMm: fin.jointMm, pattern: fin.pattern, angleDeg, start: fin.start, seed: 11 }),
     [product.tile, fin.jointMm, fin.pattern, angleDeg, fin.start],
   );
-  const input = useDeferredValue({ region, params });
+  const input = useDeferredValue({ region, outline, params });
   const layout = useMemo(() => layoutRoom(input.region, input.params), [input]);
   const opts = { jointMm: fin.jointMm, sparePercent: fin.sparePercent, pattern: fin.pattern, angleDeg };
   const quote = areaOnly
@@ -170,7 +176,10 @@ export default function App() {
 
       <section className="viewer" aria-label="ภาพห้อง 3 มิติ">
         <Viewer
-          room={input.region.outer}
+          room={input.outline}
+          region={input.region}
+          obstacles={areaOnly ? [] : room.obstacles}
+          doors={areaOnly ? [] : room.doors}
           layout={layout}
           product={product}
           groutHex={grout.hex}
@@ -201,9 +210,9 @@ export default function App() {
                   setEditing(k);
                   setHintSeen(true);
                 }}
-                targets={addMode ? addTargets(region.outer) : undefined}
+                targets={addMode ? addTargets(outline) : undefined}
                 onTarget={(edge) => {
-                  const a = region.outer[edge], bb = region.outer[(edge + 1) % region.outer.length];
+                  const a = outline[edge], bb = outline[(edge + 1) % outline.length];
                   updateRoom((r) => (r.shape.mode === 'parts' ? { ...r, shape: { ...r.shape, extra: [...r.shape.extra, newPartOnWall(a, bb)] } } : r));
                   setAddMode(false);
                   refit();
@@ -295,6 +304,17 @@ export default function App() {
               updateRoom((r) => (r.shape.mode === 'walls' ? { ...r, shape: { ...r.shape, walls: wallsOf(q) } } : r));
               return true;
             }}
+            more={
+              areaOnly ? null : (
+                <ObstacleList
+                  outline={outline}
+                  obstacles={room.obstacles}
+                  doors={room.doors}
+                  onObstacles={(obstacles) => updateRoom((r) => ({ ...r, obstacles }))}
+                  onDoors={(doors) => updateRoom((r) => ({ ...r, doors }))}
+                />
+              )
+            }
             onRestart={() => {
               updateRoom((r) => ({ ...r, shape: newRoomShape(), doors: [], obstacles: [] }));
               setEditing(null);
