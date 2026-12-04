@@ -15,30 +15,37 @@ const grout: GroutColor[] = [
   { id: 'brown', name: 'น้ำตาล', hex: '#6e5440' },
 ];
 
+const acc = (adhesive: number, groutKg: number, strip: number, adhesiveName = 'กาวซีเมนต์ 20 กก.') => [
+  { kind: 'adhesive' as const, name: adhesiveName, unit: 'bag' as const, bagKg: 20, priceThb: adhesive },
+  { kind: 'grout' as const, name: 'ยาแนว 1 กก.', unit: 'kg' as const, priceThb: groutKg },
+  { kind: 'skirting' as const, name: 'บัวพื้น ยาว 2.4 ม.', unit: 'piece' as const, lengthMm: 2400, priceThb: strip },
+  { kind: 'transition' as const, name: 'ตัวจบต่างวัสดุ ยาว 2.4 ม.', unit: 'piece' as const, lengthMm: 2400, priceThb: strip },
+];
+
 export const brands: Brand[] = [
   {
     id: 'a',
     name: 'แบรนด์ตัวอย่าง A',
-    tagline: 'พรีเมียม · แผ่นใหญ่',
+    tagline: 'พรีเมียม แผ่นใหญ่',
     vatIncluded: true,
-    adhesive: { name: 'กาวซีเมนต์แผ่นใหญ่ 20 กก.', bagKg: 20, priceThb: 438 },
-    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 63, colors: grout },
+    accessories: acc(438, 63, 199, 'กาวซีเมนต์แผ่นใหญ่ 20 กก.'),
+    groutColors: grout,
   },
   {
     id: 'b',
     name: 'แบรนด์ตัวอย่าง B',
-    tagline: 'ลายไม้ · ราคากลาง',
+    tagline: 'ลายไม้ ราคากลาง',
     vatIncluded: true,
-    adhesive: { name: 'กาวซีเมนต์ 20 กก.', bagKg: 20, priceThb: 250 },
-    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 60, colors: grout },
+    accessories: acc(250, 60, 149),
+    groutColors: grout,
   },
   {
     id: 'c',
     name: 'แบรนด์ตัวอย่าง C',
     tagline: 'คุ้มราคา',
     vatIncluded: true,
-    adhesive: { name: 'กาวซีเมนต์ 20 กก.', bagKg: 20, priceThb: 139 },
-    grout: { name: 'ยาแนว 1 กก.', unitKg: 1, priceThb: 59, colors: grout.slice(0, 5) },
+    accessories: acc(139, 59, 95),
+    groutColors: grout.slice(0, 5),
   },
 ];
 
@@ -55,6 +62,7 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 1699, priceUnit: 'box', rectified: true, finish: 'polished', faces: 5, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#f1eee8', vein: '#a58a62', veins: 3 },
+    rules: { sparePercent: 7 }, // large polished slabs: the brand asks for more spare
   },
   {
     id: 'a-grey-marble-6060', brandId: 'a', name: 'หินอ่อนเทาควันบุหรี่', look: 'stone',
@@ -80,6 +88,7 @@ export const products: Product[] = [
     tile: { lengthMm: 900, widthMm: 150 }, thicknessMm: 10, pcsPerBox: 8, m2PerBox: 1.08,
     priceThb: 497, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#b8834f', dark: '#7a4e2a', rings: 8 },
+    rules: { patterns: ['straight', 'offset-third', 'offset-random'] }, // brand does not offer herringbone for this one
   },
   {
     id: 'b-dark-stone-60120', brandId: 'b', name: 'หินดำลายเส้นขาว', look: 'stone',

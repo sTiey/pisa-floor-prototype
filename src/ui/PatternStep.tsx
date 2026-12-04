@@ -1,5 +1,6 @@
 import type { Brand, Product } from '../catalog/types';
-import { allowedPatterns, patternWarnings } from '../engine/layout';
+import { effectiveRules } from '../catalog/rules';
+import { patternWarnings } from '../engine/layout';
 import type { PatternId, StartMode } from '../engine/types';
 import { T } from '../text';
 import { Seg, Stepper } from './controls';
@@ -47,7 +48,7 @@ export function PatternStep(props: {
       <div className="field">
         <span className="label">{T.pattern}</span>
         <div className="patterns">
-          {allowedPatterns(p.tile).map((id) => (
+          {effectiveRules(p, props.brand).patterns.map((id) => (
             <button key={id} type="button" className="pattern" aria-pressed={id === props.pattern} onClick={() => props.onPattern(id)}>
               <PatternThumb tile={p.tile} pattern={id} angleDeg={angleFor(id, id === props.pattern ? props.dir : 'along', true)} fill={fill} />
               {T.patterns[id]}
@@ -82,7 +83,7 @@ export function PatternStep(props: {
       <div className="field">
         <span className="label">{T.groutColor}</span>
         <div className="grouts">
-          {props.brand.grout.colors.map((g) => (
+          {props.brand.groutColors.map((g) => (
             <button key={g.id} type="button" className="grout" aria-pressed={g.id === props.groutId} onClick={() => props.onGrout(g.id)}>
               <i style={{ background: g.hex }} />
               {g.name}

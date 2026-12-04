@@ -1,4 +1,4 @@
-import type { TileSize } from '../engine/types';
+import type { PatternId, TileSize } from '../engine/types';
 
 export type Look = 'wood' | 'stone' | 'plain';
 export type Finish = 'polished' | 'gloss' | 'matte' | 'structured';
@@ -16,6 +16,27 @@ export interface GroutColor {
   hex: string;
 }
 
+export type AccessoryKind = 'skirting' | 'transition' | 'adhesive' | 'grout';
+
+/** Something sold with the tiles. Strips use lengthMm, bags use bagKg; grout is sold per kg. */
+export interface Accessory {
+  kind: AccessoryKind;
+  name: string;
+  unit: 'piece' | 'bag' | 'kg';
+  lengthMm?: number;
+  bagKg?: number;
+  priceThb: number;
+}
+
+/** What a brand may set per product (or for all its products). Unset = platform default. */
+export interface ProductRules {
+  jointMm?: number;
+  sparePercent?: number;
+  patterns?: PatternId[];
+  wastePercent?: Partial<Record<PatternId, number>>;
+  accessories?: Accessory[];
+}
+
 /** One brand = one deal: its own products, setting materials and prices. */
 export interface Brand {
   id: string;
@@ -23,8 +44,9 @@ export interface Brand {
   tagline: string;
   /** Prices are shown as the brand sends them. */
   vatIncluded: boolean;
-  adhesive: { name: string; bagKg: number; priceThb: number };
-  grout: { name: string; unitKg: number; priceThb: number; colors: GroutColor[] };
+  accessories: Accessory[];
+  groutColors: GroutColor[];
+  rules?: ProductRules;
 }
 
 export interface Product {
@@ -45,4 +67,5 @@ export interface Product {
   faces: number;
   recommendedJointMm: number;
   texture: TextureRecipe;
+  rules?: ProductRules;
 }

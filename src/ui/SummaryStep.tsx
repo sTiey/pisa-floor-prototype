@@ -74,7 +74,7 @@ export function SummaryStep(props: {
         <div className="row">
           <span>
             {T.adhesiveLine(e.adhesive.units)}
-            <small>{brand.adhesive.name}</small>
+            <small>{brand.accessories.find((a) => a.kind === 'adhesive')?.name}</small>
           </span>
           <span>{T.baht(e.adhesive.costThb)}</span>
         </div>

@@ -22,3 +22,14 @@ describe('validateProduct', () => {
     expect(validateProduct(bad, brands)).toContain('width-over-length');
   });
 });
+
+describe('validateProduct: rules', () => {
+  test('flags spare outside 0-30', () => {
+    expect(validateProduct({ ...products[0], rules: { sparePercent: 40 } }, brands)).toContain('bad-spare');
+  });
+
+  test('flags a pattern the tile cannot do', () => {
+    const square = products.find((p) => p.tile.lengthMm === p.tile.widthMm)!;
+    expect(validateProduct({ ...square, rules: { patterns: ['herringbone'] } }, brands)).toContain('pattern-not-possible');
+  });
+});

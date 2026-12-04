@@ -3,7 +3,8 @@ import { brandOf, products } from './catalog/demo';
 import type { Look, Product } from './catalog/types';
 import { estimate } from './engine/estimate';
 import { lShapeRoom, polygonArea, rectRoom } from './engine/geometry';
-import { allowedPatterns, layoutRoom } from './engine/layout';
+import { layoutRoom } from './engine/layout';
+import { effectiveRules } from './catalog/rules';
 import type { PatternId, StartMode } from './engine/types';
 import type { ViewMode } from './render/scene';
 import { T } from './text';
@@ -38,7 +39,8 @@ export default function App() {
   const refit = () => setFitKey((k) => k + 1);
 
   const brand = brandOf(product);
-  const grout = brand.grout.colors.find((g) => g.id === groutId) ?? brand.grout.colors[0];
+  const rules = effectiveRules(product, brand);
+  const grout = brand.groutColors.find((g) => g.id === groutId) ?? brand.groutColors[0];
 
   const cutInvalid = dims.cw > dims.w - 0.3 || dims.cd > dims.d - 0.3;
   const room = useMemo(
@@ -84,16 +86,21 @@ export default function App() {
         input.room,
         layout,
         { ...product, allowRotateOffcut: product.look !== 'wood' },
-        { adhesive: brand.adhesive, grout: brand.grout },
+        {
+          adhesive: { bagKg: rules.accessory('adhesive')?.bagKg ?? 20, priceThb: rules.accessory('adhesive')?.priceThb ?? 0 },
+          grout: { unitKg: 1, priceThb: rules.accessory('grout')?.priceThb ?? 0 },
+        },
         { sparePercent: spare, jointMm: input.params.jointMm },
       ),
-    [input, layout, product, brand, spare],
+    [input, layout, product, rules, spare],
   );
 
   const chooseProduct = (p: Product) => {
     setProduct(p);
-    setJoint(p.recommendedJointMm);
-    if (!allowedPatterns(p.tile).includes(pattern)) setPattern(p.look === 'wood' ? 'offset-third' : 'straight');
+    const r = effectiveRules(p, brandOf(p));
+    setJoint(r.jointMm);
+    setSpare(r.sparePercent);
+    if (!r.patterns.includes(pattern)) setPattern(r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0]);
     if (p.look !== product.look) setGroutId(DEFAULT_GROUT[p.look]);
   };
   const choosePattern = (id: PatternId) => {
