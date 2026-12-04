@@ -42,6 +42,7 @@ export class FloorScene {
   private sun = new THREE.DirectionalLight(0xfff4e6, 1.6);
   private room: Polygon = [];
   private dirty = true;
+  private listeners = new Set<() => void>();
   private raf = 0;
   private resize: ResizeObserver;
 
@@ -79,6 +80,7 @@ export class FloorScene {
       if (this.dirty) {
         this.renderer.render(this.scene, this.camera);
         this.dirty = false;
+        for (const f of this.listeners) f();
       }
     };
     loop();
@@ -243,20 +245,46 @@ export class FloorScene {
     const w = (b.maxX - b.minX) / 1000, dep = (b.maxY - b.minY) / 1000;
     const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const hHalf = Math.atan(Math.tan(vHalf) * this.camera.aspect);
-    this.controls.target.set(cx, 0, cz);
+    // Leave room around the floor for the dimension lines (about 0.4 m out) and their labels.
+    const margin = 1.0;
     if (mode === 'top') {
-      // fit the floor rectangle straight down, with a margin
-      const dist = Math.max(w / 2 / Math.tan(hHalf), dep / 2 / Math.tan(vHalf)) * 1.12;
-      this.camera.position.set(cx, dist, cz + 0.001);
+      this.controls.target.set(cx, 0, cz + 0.12 * (dep + margin));
+      const dist = Math.max((w + margin * 2) / 2 / Math.tan(hHalf), (dep + margin * 2) / 2 / Math.tan(vHalf)) * 1.08;
+      this.camera.position.set(cx, dist, this.controls.target.z + 0.001);
     } else {
-      // fit the floor's bounding sphere from the front-left, looking down about 40 degrees
-      const r = Math.hypot(w, dep) / 2;
-      const dist = (r / Math.sin(Math.min(vHalf, hHalf))) * 0.98;
+      // fit the floor's bounding sphere from the front-left, looking down about 40 degrees;
+      // aim a little in front of the centre so the floor sits above the buttons at the bottom
+      const r = Math.hypot(w, dep) / 2 + margin * 0.6;
+      const dist = r / Math.sin(Math.min(vHalf, hHalf));
+      this.controls.target.set(cx, 0, cz + 0.1 * dep);
       const dir = new THREE.Vector3(-0.38, 0.8, 0.95).normalize();
-      this.camera.position.set(cx + dir.x * dist, dir.y * dist, cz + dir.z * dist);
+      const t = this.controls.target;
+      this.camera.position.set(t.x + dir.x * dist, dir.y * dist, t.z + dir.z * dist);
     }
     this.controls.update();
     this.dirty = true;
+  }
+
+  /** Called after every frame that moved; for HTML labels that follow the floor. */
+  onViewChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    this.dirty = true;
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Plan point (mm) at height h (m) -> CSS pixels inside the host. */
+  project(x: number, y: number, h = 0): { x: number; y: number; ok: boolean } {
+    const v = new THREE.Vector3(x / 1000, h, -y / 1000).project(this.camera);
+    return {
+      x: ((v.x + 1) / 2) * this.host.clientWidth,
+      y: ((1 - v.y) / 2) * this.host.clientHeight,
+      ok: v.z > -1 && v.z < 1,
+    };
+  }
+
+  /** Camera position on the plan (mm), and whether it looks nearly straight down. */
+  cameraPlan(): { x: number; y: number; topDown: boolean } {
+    return { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000, topDown: this.controls.getPolarAngle() < 0.35 };
   }
 
   snapshot(): string {

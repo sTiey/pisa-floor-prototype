@@ -7,6 +7,8 @@ import { allowedPatterns, layoutRoom } from './engine/layout';
 import type { PatternId, StartMode } from './engine/types';
 import type { ViewMode } from './render/scene';
 import { T } from './text';
+import { DimEditor } from './ui/DimEditor';
+import { DimOverlay, type DimDef, type DimKey } from './ui/DimOverlay';
 import { angleFor, dirOptions, PatternStep, type Dir } from './ui/PatternStep';
 import { RoomStep, type Dims, type Shape } from './ui/RoomStep';
 import { SummaryStep } from './ui/SummaryStep';
@@ -30,6 +32,10 @@ export default function App() {
   const [view, setView] = useState<ViewMode>('room');
   const [showCuts, setShowCuts] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [editing, setEditing] = useState<DimKey | null>(null);
+  const [fitKey, setFitKey] = useState(0);
+  const [hintSeen, setHintSeen] = useState(false);
+  const refit = () => setFitKey((k) => k + 1);
 
   const brand = brandOf(product);
   const grout = brand.grout.colors.find((g) => g.id === groutId) ?? brand.grout.colors[0];
@@ -42,6 +48,27 @@ export default function App() {
         : rectRoom(dims.w * 1000, dims.d * 1000),
     [shape, dims, cutInvalid],
   );
+
+  const isL = shape === 'L' && !cutInvalid;
+  const dimDefs = useMemo<DimDef[]>(() => {
+    const W = dims.w * 1000, D = dims.d * 1000, CW = dims.cw * 1000, CD = dims.cd * 1000;
+    const out: DimDef[] = [
+      { key: 'w', a: { x: 0, y: 0 }, b: { x: W, y: 0 }, valueM: dims.w },
+      { key: 'd', a: { x: 0, y: D }, b: { x: 0, y: 0 }, valueM: dims.d },
+    ];
+    if (isL)
+      out.push(
+        { key: 'cw', a: { x: W, y: D - CD }, b: { x: W - CW, y: D - CD }, valueM: dims.cw, inside: true },
+        { key: 'cd', a: { x: W - CW, y: D - CD }, b: { x: W - CW, y: D }, valueM: dims.cd, inside: true },
+      );
+    return out;
+  }, [dims, isL]);
+  const dimRange: Record<DimKey, [number, number]> = {
+    w: [isL ? dims.cw + 0.3 : 0.6, 30],
+    d: [isL ? dims.cd + 0.3 : 0.6, 30],
+    cw: [0.3, dims.w - 0.3],
+    cd: [0.3, dims.d - 0.3],
+  };
 
   const roomWider = dims.w >= dims.d;
   const angleDeg = angleFor(pattern, dir, roomWider);
@@ -93,19 +120,61 @@ export default function App() {
       </header>
 
       <section className="viewer" aria-label="ภาพห้อง 3 มิติ">
-        <Viewer room={input.room} layout={layout} product={product} groutHex={grout.hex} showCuts={showCuts} view={view} />
-        <div className="viewer-tools">
-          <div className="seg" role="group" aria-label="มุมมอง">
-            {(['room', 'top'] as ViewMode[]).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
-                {v === 'room' ? T.viewRoom : T.viewTop}
-              </button>
-            ))}
+        <Viewer
+          room={input.room}
+          layout={layout}
+          product={product}
+          groutHex={grout.hex}
+          showCuts={showCuts}
+          view={view}
+          fitKey={fitKey}
+          overlay={(scene) => (
+            <DimOverlay
+              scene={scene}
+              dims={dimDefs}
+              active={editing}
+              onPick={(k) => {
+                setEditing(k);
+                setHintSeen(true);
+              }}
+            />
+          )}
+        />
+        {!hintSeen && !editing && <p className="viewer-hint">{T.dimHint}</p>}
+        {editing ? (
+          <DimEditor
+            label={T.dimName[editing]}
+            value={dims[editing]}
+            min={dimRange[editing][0]}
+            max={dimRange[editing][1]}
+            onChange={(v) => setDims({ ...dims, [editing]: v })}
+            onDone={() => {
+              setEditing(null);
+              refit();
+            }}
+          />
+        ) : (
+          <div className="viewer-tools">
+            <div className="seg" role="group" aria-label="มุมมอง">
+              {(['room', 'top'] as ViewMode[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => {
+                    setView(v);
+                    refit();
+                  }}
+                >
+                  {v === 'room' ? T.viewRoom : T.viewTop}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="pill-btn" aria-pressed={showCuts} onClick={() => setShowCuts(!showCuts)}>
+              {showCuts ? T.hideCuts : T.showCuts}
+            </button>
           </div>
-          <button type="button" className="pill-btn" aria-pressed={showCuts} onClick={() => setShowCuts(!showCuts)}>
-            {showCuts ? T.hideCuts : T.showCuts}
-          </button>
-        </div>
+        )}
       </section>
 
       <main className="panel">
@@ -117,7 +186,20 @@ export default function App() {
           ))}
         </div>
         {step === 0 && (
-          <RoomStep shape={shape} dims={dims} areaM2={polygonArea(room) / 1e6} cutInvalid={cutInvalid} onShape={setShape} onDims={setDims} />
+          <RoomStep
+            shape={shape}
+            dims={dims}
+            areaM2={polygonArea(room) / 1e6}
+            cutInvalid={cutInvalid}
+            onShape={(s) => {
+              setShape(s);
+              refit();
+            }}
+            onDims={(d) => {
+              setDims(d);
+              refit();
+            }}
+          />
         )}
         {step === 1 && <TileStep product={product} onProduct={chooseProduct} />}
         {step === 2 && (

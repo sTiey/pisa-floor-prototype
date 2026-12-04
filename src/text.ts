@@ -25,6 +25,11 @@ export const T = {
   metre: 'ม.',
   area: (m2: string) => `พื้นที่ ${m2} ตร.ม.`,
   cutTooBig: 'ส่วนที่หักออกต้องเล็กกว่าตัวห้องอย่างน้อย 30 ซม.',
+  dimName: { w: 'กว้าง', d: 'ยาว', cw: 'ส่วนที่หักออก กว้าง', cd: 'ส่วนที่หักออก ยาว' },
+  dimHint: 'แตะตัวเลขเพื่อแก้ขนาดห้อง',
+  done: 'เสร็จ',
+  minus10: '−10 ซม.',
+  plus10: '+10 ซม.',
 
   // tiles
   looks: { wood: 'ลายไม้', stone: 'ลายหิน', plain: 'ทั่วไป' } satisfies Record<Look, string>,

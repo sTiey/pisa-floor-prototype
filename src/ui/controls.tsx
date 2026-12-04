@@ -18,7 +18,7 @@ export function Seg<V extends string | number>(props: {
 }
 
 /** Metres with two decimals; keeps what the user is typing until it parses. */
-export function NumField(props: { label: string; unit: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+export function NumField(props: { label: string; unit: string; value: number; min: number; max: number; onChange: (v: number) => void; hideLabel?: boolean }) {
   const [text, setText] = useState(props.value.toFixed(2));
   useEffect(() => setText(props.value.toFixed(2)), [props.value]);
   const commit = (s: string) => {
@@ -28,7 +28,7 @@ export function NumField(props: { label: string; unit: string; value: number; mi
   };
   return (
     <label className="num-field">
-      <span>{props.label}</span>
+      <span className={props.hideLabel ? 'sr-only' : undefined}>{props.label}</span>
       <div>
         <input
           inputMode="decimal"

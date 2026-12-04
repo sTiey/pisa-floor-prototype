@@ -1,26 +1,40 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Product } from '../catalog/types';
 import type { Layout, Polygon } from '../engine/types';
 import { FloorScene, type ViewMode } from '../render/scene';
 
-export function Viewer(props: { room: Polygon; layout: Layout; product: Product; groutHex: string; showCuts: boolean; view: ViewMode }) {
+/**
+ * The 3D room. The camera refits only when `fitKey` or `view` changes, not on every room edit,
+ * so labels stay under the finger while the user is changing a size.
+ */
+export function Viewer(props: {
+  room: Polygon;
+  layout: Layout;
+  product: Product;
+  groutHex: string;
+  showCuts: boolean;
+  view: ViewMode;
+  fitKey: number;
+  overlay: (scene: FloorScene) => ReactNode;
+}) {
   const host = useRef<HTMLDivElement>(null);
-  const scene = useRef<FloorScene | null>(null);
-  const { room, layout, product, groutHex, showCuts, view } = props;
+  const [scene, setScene] = useState<FloorScene | null>(null);
+  const { room, layout, product, groutHex, showCuts, view, fitKey } = props;
 
   useEffect(() => {
     const s = new FloorScene(host.current!);
-    scene.current = s;
+    setScene(s);
     return () => s.dispose();
   }, []);
-  useEffect(() => {
-    scene.current?.setRoom(room);
-    scene.current?.setView(view);
-    // the camera refits only when the room changes or the user picks a view
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room]);
-  useEffect(() => scene.current?.setFloor(layout, product, groutHex, showCuts), [layout, product, groutHex, showCuts]);
-  useEffect(() => scene.current?.setView(view), [view]);
+  useEffect(() => scene?.setRoom(room), [scene, room]);
+  useEffect(() => scene?.setFloor(layout, product, groutHex, showCuts), [scene, layout, product, groutHex, showCuts]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => scene?.setView(view), [scene, view, fitKey]);
 
-  return <div ref={host} style={{ position: 'absolute', inset: 0 }} />;
+  return (
+    <>
+      <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+      {scene && props.overlay(scene)}
+    </>
+  );
 }
