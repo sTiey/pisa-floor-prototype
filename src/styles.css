@@ -248,3 +248,11 @@ button { cursor: pointer; }
 .dim-editor-row { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 6px; align-items: stretch; }
 .dim-editor .big-step { min-width: 48px; }
 .dim-editor .hint { margin: 0; }
+.angle-label {
+  position: absolute; left: 0; top: 0; border: 0; border-radius: 999px; padding: 4px 10px; font-size: var(--fs-xs); font-weight: 700;
+  background: var(--c-ink); color: var(--c-on-navy); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+}
+.angle-label::before { content: ''; position: absolute; inset: -12px -4px; }
+.angle-label[aria-pressed='true'] { background: var(--c-navy); outline: 2px solid var(--c-surface); }
+.angle-value { display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 700; color: var(--c-ink); }
+.restart { min-height: 48px; border-radius: var(--r-md); border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-sliver); font-size: var(--fs-sm); font-weight: 600; }

@@ -5,16 +5,17 @@ import type { Look, Product } from './catalog/types';
 import { quoteFromArea, quoteFromLayout } from './engine/estimate';
 import { bbox, rectRoom } from './engine/geometry';
 import { layoutRoom } from './engine/layout';
-import { buildRegion, templateParts, unionParts } from './engine/region';
+import { buildRegion, quadFromSides, templateParts, unionParts, wallsOf } from './engine/region';
 import type { FloorRegion, PatternId } from './engine/types';
-import { enterDetail, newProject, newRoomShape, roomRegion, type Room } from './project/model';
+import { enterDetail, newProject, newRoomShape, roomRegion, wallsPolygon, type Room } from './project/model';
 import { loadProject, saveProject } from './project/storage';
 import type { ViewMode } from './render/scene';
 import { T } from './text';
 import { DimEditor } from './ui/DimEditor';
 import { DimOverlay } from './ui/DimOverlay';
 import { angleFor, dirOptions, PatternStep } from './ui/PatternStep';
-import { addTargets, newPartOnWall, partDims } from './ui/roomDims';
+import { AngleEditor, CornerOverlay } from './ui/CornerOverlay';
+import { addTargets, newPartOnWall, partDims, wallDims } from './ui/roomDims';
 import { RoomStep, type Mode } from './ui/RoomStep';
 import { SummaryStep } from './ui/SummaryStep';
 import { TileStep } from './ui/TileStep';
@@ -29,6 +30,7 @@ export default function App() {
   const [showCuts, setShowCuts] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [editingAngle, setEditingAngle] = useState<number | null>(null);
   const [addMode, setAddMode] = useState(false);
   const [fitKey, setFitKey] = useState(0);
   const [hintSeen, setHintSeen] = useState(false);
@@ -87,7 +89,22 @@ export default function App() {
   const choosePattern = (id: PatternId) => setFinish({ pattern: id, ...(dirOptions(product, id).includes(fin.dir) ? {} : { dir: 'along' }) });
 
   // ---- room sizes edited on the 3D view or in the form
-  const dims = partDims(room);
+  const wallsInfo = useMemo(() => {
+    if (room.shape.mode !== 'walls') return null;
+    const wp = wallsPolygon(room.shape);
+    const w = room.shape.walls;
+    const n = w.length;
+    const lengths = w.map((x) => x.lengthMm);
+    return {
+      poly: wp.poly,
+      lengths,
+      angles: w.map((_, i) => 180 - w[(i - 1 + n) % n].turnDeg),
+      gapMm: wp.gapMm,
+      mismatchMm: n === 4 ? Math.max(Math.abs(lengths[0] - lengths[2]), Math.abs(lengths[1] - lengths[3])) : 0,
+      diagonalMm: n === 4 ? Math.hypot(wp.poly[2].x - wp.poly[0].x, wp.poly[2].y - wp.poly[0].y) : 0,
+    };
+  }, [room.shape]);
+  const dims = wallsInfo ? wallDims(wallsInfo.poly, wallsInfo.lengths) : partDims(room);
   const editDef = dims.find((d) => d.key === editing);
   const rangeOf = (key: string): [number, number] => {
     if (room.shape.mode !== 'parts') return [300, 30000];
@@ -98,8 +115,20 @@ export default function App() {
     if (key.endsWith('offset')) return [0, 20000];
     return [300, 20000];
   };
+  const setAngle = (i: number, deg: number) =>
+    updateRoom((r) => {
+      if (r.shape.mode !== 'walls') return r;
+      const n = r.shape.walls.length;
+      const walls = r.shape.walls.map((w, j) => (j === (i - 1 + n) % n ? { ...w, turnDeg: 180 - deg } : w));
+      return { ...r, shape: { ...r.shape, walls } };
+    });
   const setDim = (key: string, mm: number) =>
     updateRoom((r) => {
+      const wm = /^wall(\d+)$/.exec(key);
+      if (wm && r.shape.mode === 'walls') {
+        const walls = r.shape.walls.map((w, j) => (j === Number(wm[1]) ? { ...w, lengthMm: mm } : w));
+        return { ...r, shape: { ...r.shape, walls } };
+      }
       if (r.shape.mode !== 'parts') return r;
       const m = /^e(\d+)(len|depth|offset)$/.exec(key);
       if (m) {
@@ -150,11 +179,25 @@ export default function App() {
           fitKey={fitKey}
           overlay={(scene) =>
             areaOnly ? null : (
+              <>
+              {wallsInfo && !addMode && (
+                <CornerOverlay
+                  scene={scene}
+                  poly={wallsInfo.poly}
+                  angles={wallsInfo.angles}
+                  active={editingAngle}
+                  onPick={(i) => {
+                    setEditing(null);
+                    setEditingAngle(i);
+                  }}
+                />
+              )}
               <DimOverlay
                 scene={scene}
                 dims={dims}
                 active={editing}
                 onPick={(k) => {
+                  setEditingAngle(null);
                   setEditing(k);
                   setHintSeen(true);
                 }}
@@ -166,11 +209,22 @@ export default function App() {
                   refit();
                 }}
               />
+              </>
             )
           }
         />
         {!hintSeen && !editing && !addMode && !areaOnly && room.shape.mode === 'parts' && <p className="viewer-hint">{T.dimHint}</p>}
-        {editDef ? (
+        {wallsInfo && editingAngle !== null ? (
+          <AngleEditor
+            label={T.cornerN(editingAngle + 1)}
+            deg={wallsInfo.angles[editingAngle] ?? 90}
+            onChange={(d) => setAngle(editingAngle, d)}
+            onDone={() => {
+              setEditingAngle(null);
+              refit();
+            }}
+          />
+        ) : editDef ? (
           <DimEditor
             label={editDef.label}
             valueMm={editDef.valueMm}
@@ -233,6 +287,20 @@ export default function App() {
             onAddMode={setAddMode}
             onArea={(m2) => updateRoom((r) => ({ ...r, shape: { mode: 'area', areaM2: m2 } }))}
             onSite={(site) => updateRoom((r) => ({ ...r, site }))}
+            walls={wallsInfo ? { count: wallsInfo.lengths.length, gapMm: wallsInfo.gapMm, mismatchMm: wallsInfo.mismatchMm, diagonalMm: wallsInfo.diagonalMm } : undefined}
+            onDiagonal={(mm) => {
+              if (!wallsInfo || wallsInfo.lengths.length !== 4) return false;
+              const q = quadFromSides(wallsInfo.lengths as [number, number, number, number], mm);
+              if ('error' in q) return false;
+              updateRoom((r) => (r.shape.mode === 'walls' ? { ...r, shape: { ...r.shape, walls: wallsOf(q) } } : r));
+              return true;
+            }}
+            onRestart={() => {
+              updateRoom((r) => ({ ...r, shape: newRoomShape(), doors: [], obstacles: [] }));
+              setEditing(null);
+              setEditingAngle(null);
+              refit();
+            }}
           />
         )}
         {step === 1 && <TileStep product={product} onProduct={chooseProduct} />}

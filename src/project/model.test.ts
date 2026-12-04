@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea } from '../engine/geometry';
-import { enterDetail, newProject, partOf, roomRegion, type Room } from './model';
+import { enterDetail, newProject, partOf, roomOutline, roomRegion, wallsGapMm, type Room } from './model';
 import { loadProject, saveProject } from './storage';
 
 const room = (): Room => newProject().rooms[0];
@@ -39,8 +39,20 @@ describe('project model', () => {
     rm.shape = { ...rm.shape, template: 'L', dims: { w: 5000, d: 4000, a: 2000, b: 1500 } };
     const d = enterDetail(rm);
     expect(d.shape.mode).toBe('walls');
+    const o = roomOutline(d);
+    if ('error' in o) throw new Error(o.error);
+    expect(polygonArea(o)).toBeCloseTo(17e6, 0);
+    const before = roomOutline(rm);
+    if ('error' in before) throw new Error();
+    o.forEach((p, i) => expect(Math.hypot(p.x - before[i].x, p.y - before[i].y)).toBeLessThan(0.01));
+  });
+
+  test('a wall measured short keeps its length and reports the gap', () => {
+    const d = enterDetail(room());
     if (d.shape.mode !== 'walls') throw new Error();
-    expect(polygonArea(d.shape.corners)).toBeCloseTo(17e6, 0);
+    d.shape.walls[2] = { ...d.shape.walls[2], lengthMm: d.shape.walls[2].lengthMm - 25 };
+    expect(wallsGapMm(d)).toBeCloseTo(25, 6);
+    expect(d.shape.walls[2].lengthMm).toBeCloseTo(4200 - 25, 6);
   });
 });
 

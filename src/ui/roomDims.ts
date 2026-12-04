@@ -48,6 +48,11 @@ function addedPartDims(e: AddedPart, i: number): DimDef[] {
   ];
 }
 
+/** Detail mode: every wall's measured length on its edge. Keys wall<i>. */
+export function wallDims(poly: Polygon, lengths: number[]): DimDef[] {
+  return poly.map((a, i) => ({ key: `wall${i}`, label: T.wallN(i + 1), a, b: poly[(i + 1) % poly.length], valueMm: lengths[i] ?? 0 }));
+}
+
 /** "+" spots in the middle of each straight wall of the outline, for adding a part there. */
 export function addTargets(outer: Polygon): { edge: number; a: Pt; b: Pt }[] {
   return outer

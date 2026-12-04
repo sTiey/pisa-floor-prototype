@@ -19,7 +19,8 @@ export function Seg<V extends string | number>(props: {
 }
 
 /** A length shown in metres; accepts "420" (cm) or "4.20" (m). Keeps the typing until it parses. */
-export function NumField(props: { label: string; unit: string; valueMm: number; minMm: number; maxMm: number; onChange: (mm: number) => void; hideLabel?: boolean }) {
+/** commitOnBlur: apply only when the person finishes typing (for values where a half-typed number reshapes the room). */
+export function NumField(props: { label: string; unit: string; valueMm: number; minMm: number; maxMm: number; onChange: (mm: number) => void; hideLabel?: boolean; commitOnBlur?: boolean }) {
   const show = (mm: number) => (mm / 1000).toFixed(2);
   const [text, setText] = useState(show(props.valueMm));
   useEffect(() => setText(show(props.valueMm)), [props.valueMm]);
@@ -33,6 +34,7 @@ export function NumField(props: { label: string; unit: string; valueMm: number; 
           value={text}
           onChange={(e) => {
             setText(e.target.value);
+            if (props.commitOnBlur) return;
             const mm = parseLength(e.target.value);
             if (ok(mm)) props.onChange(mm);
           }}

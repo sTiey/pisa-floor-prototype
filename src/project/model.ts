@@ -1,6 +1,7 @@
 import type { FloorState } from '../engine/labor';
-import { buildRegion, templateParts, unionParts, type Part, type Template, type TemplateDims } from '../engine/region';
-import type { Door, FloorRegion, Obstacle, PatternId, Polygon, StartMode } from '../engine/types';
+import { rotate } from '../engine/geometry';
+import { buildRegion, polygonFromWalls, templateParts, unionParts, wallsOf, type Part, type Template, type TemplateDims, type Wall } from '../engine/region';
+import type { Door, FloorRegion, Obstacle, PatternId, Polygon, Pt, StartMode } from '../engine/types';
 
 export type Dir = 'along' | 'across' | 'diagonal';
 
@@ -28,7 +29,8 @@ export function partOf(a: AddedPart): Part {
 /** How the room was entered: template + added parts, walls after detail mode, or an area only. */
 export type RoomShape =
   | { mode: 'parts'; template: Template; dims: TemplateDims; extra: AddedPart[] }
-  | { mode: 'walls'; corners: Polygon }
+  /** Measured walls kept as typed; drawn from origin heading startDeg. */
+  | { mode: 'walls'; walls: Wall[]; origin: Pt; startDeg: number }
   | { mode: 'area'; areaM2: number; perimeterM?: number };
 
 export interface Finish {
@@ -85,8 +87,22 @@ export function newProject(): Project {
 }
 
 /** The outline of a room before obstacles and doors, or why there is none. */
+/** The walls laid out on the plan, and how far the walk misses its start. */
+export function wallsPolygon(shape: { walls: Wall[]; origin: Pt; startDeg: number }): { poly: Polygon; gapMm: number } {
+  const r = polygonFromWalls(shape.walls);
+  const poly = r.poly.map((p) => {
+    const q = rotate(p, shape.startDeg);
+    return { x: q.x + shape.origin.x, y: q.y + shape.origin.y };
+  });
+  return { poly, gapMm: r.gapMm };
+}
+
+export function wallsGapMm(room: Room): number {
+  return room.shape.mode === 'walls' ? wallsPolygon(room.shape).gapMm : 0;
+}
+
 export function roomOutline(room: Room): Polygon | { error: string } {
-  if (room.shape.mode === 'walls') return room.shape.corners;
+  if (room.shape.mode === 'walls') return wallsPolygon(room.shape).poly;
   if (room.shape.mode === 'area') return { error: 'area-only' };
   const u = unionParts([...templateParts(room.shape.template, room.shape.dims), ...room.shape.extra.map(partOf)]);
   return 'error' in u ? { error: u.error } : u.outer;
@@ -103,5 +119,6 @@ export function roomRegion(room: Room): { region: FloorRegion } | { areaM2: numb
 export function enterDetail(room: Room): Room {
   const outer = roomOutline(room);
   if ('error' in outer) return room;
-  return { ...room, shape: { mode: 'walls', corners: outer } };
+  const startDeg = (Math.atan2(outer[1].y - outer[0].y, outer[1].x - outer[0].x) * 180) / Math.PI;
+  return { ...room, shape: { mode: 'walls', walls: wallsOf(outer), origin: outer[0], startDeg } };
 }

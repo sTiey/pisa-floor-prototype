@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { fmt as fmtN } from '../text';
 import type { FloorState } from '../engine/labor';
 import type { Template } from '../engine/region';
 import type { Room, RoomShape } from '../project/model';
@@ -49,7 +50,11 @@ export function RoomStep(props: {
   onAddMode: (on: boolean) => void;
   onArea: (m2: number) => void;
   onSite: (site: Room['site']) => void;
+  walls?: { count: number; gapMm: number; mismatchMm: number; diagonalMm: number };
+  onDiagonal: (mm: number) => boolean;
+  onRestart: () => void;
 }) {
+  const [diagErr, setDiagErr] = useState(false);
   const { room } = props;
   const s = room.shape;
   return (
@@ -104,6 +109,32 @@ export function RoomStep(props: {
             {props.addMode ? T.cancel : `+ ${T.addPart}`}
           </button>
           {props.addMode && <p className="hint">{T.addPartHint}</p>}
+        </>
+      )}
+
+      {s.mode === 'walls' && props.walls && (
+        <>
+          <p className="hint">{T.wallsCount(props.walls.count)}</p>
+          {props.walls.count === 4 && (
+            <div className="field">
+              <NumField
+                label={T.diagonal}
+                unit={T.metre}
+                valueMm={props.walls.diagonalMm}
+                minMm={300}
+                maxMm={60000}
+                commitOnBlur
+                onChange={(mm) => setDiagErr(!props.onDiagonal(mm))}
+              />
+              <p className="hint">{T.diagonalHint}</p>
+              {diagErr && <p className="warn">{T.diagImpossible}</p>}
+            </div>
+          )}
+          {props.walls.mismatchMm > 10 && <p className="warn">{T.mismatch(fmtN(props.walls.mismatchMm / 10, 1))}</p>}
+          {props.walls.gapMm > 10 && <p className="warn">{T.gap(fmtN(props.walls.gapMm / 10, 1))}</p>}
+          <button type="button" className="restart" onClick={props.onRestart}>
+            {T.restart}
+          </button>
         </>
       )}
 
