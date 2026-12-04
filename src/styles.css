@@ -160,7 +160,7 @@ button { cursor: pointer; }
 .product-name { font-size: var(--fs-sm); font-weight: 600; color: var(--c-ink); line-height: 1.3; }
 .product-meta { font-size: var(--fs-xs); color: var(--c-muted); line-height: 1.4; }
 .product-price { font-size: var(--fs-sm); color: var(--c-ink); font-weight: 600; }
-.product-price small { font-weight: 400; color: var(--c-muted); }
+.product-price small { font-weight: 400; color: var(--c-muted); font-size: var(--fs-xs); }
 .spec { font-size: var(--fs-xs); color: var(--c-muted); display: grid; gap: 2px; padding: var(--sp-3); background: var(--c-bg); border-radius: var(--r-sm); }
 .spec b { color: var(--c-ink); font-size: var(--fs-sm); }
 
@@ -240,7 +240,7 @@ button { cursor: pointer; }
 }
 .add-target::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
 .block-title { margin-top: var(--sp-4); }
-.tag { font-style: normal; margin-left: var(--sp-2); padding: 0 6px; border-radius: 4px; background: var(--c-bg); color: var(--c-text); font-size: 12px; border: 1px solid var(--c-line); }
+.tag { font-style: normal; margin-left: var(--sp-2); padding: 0 6px; border-radius: 4px; background: var(--c-bg); color: var(--c-text); font-size: var(--fs-xs); border: 1px solid var(--c-line); }
 .tag.none { color: var(--c-sliver); }
 .dim-editor { grid-template-columns: none; display: grid; gap: var(--sp-2); }
 .dim-editor-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; color: var(--c-ink); }
@@ -266,8 +266,8 @@ button { cursor: pointer; }
 .wall-pick button[aria-pressed='true'] { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-on-navy); font-weight: 600; }
 
 /* ---------- simulated-image badge ---------- */
-.badge-sim { position: absolute; top: var(--sp-2); right: var(--sp-2); padding: 2px 8px; border-radius: 6px; font-size: 12px; background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
-.badge-sim.small { top: auto; bottom: var(--sp-1); right: var(--sp-1); font-size: 11px; padding: 1px 6px; }
+.badge-sim { position: absolute; top: var(--sp-2); right: var(--sp-2); padding: 2px 8px; border-radius: 6px; font-size: var(--fs-xs); background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
+.badge-sim.small { top: auto; bottom: var(--sp-1); right: var(--sp-1); padding: 1px 6px; }
 
 /* ---------- quote page (screen + print) ---------- */
 .quote-page { position: fixed; inset: 0; z-index: 20; background: var(--c-bg); overflow-y: auto; display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-4); }
