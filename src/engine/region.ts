@@ -97,3 +97,60 @@ export function unionParts(parts: Part[]): { outer: Polygon } | { error: 'disjoi
   if (outers.length > 1) return { error: 'disjoint' };
   return { outer: tidy(outers[0]) };
 }
+
+/** One wall of a measured room: its length and how far the next wall turns left at its end (90 = square corner). */
+export interface Wall {
+  lengthMm: number;
+  turnDeg: number;
+}
+
+export function wallsOf(poly: Polygon): Wall[] {
+  const n = poly.length;
+  return poly.map((a, i) => {
+    const b = poly[(i + 1) % n];
+    const c = poly[(i + 2) % n];
+    const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+    return {
+      lengthMm: Math.hypot(ux, uy),
+      turnDeg: (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI,
+    };
+  });
+}
+
+/** Walk the walls from (0,0) heading +x. gapMm is how far the walk ends from where it started. */
+export function polygonFromWalls(walls: Wall[]): { poly: Polygon; gapMm: number } {
+  const pts: Pt[] = [{ x: 0, y: 0 }];
+  let x = 0, y = 0, heading = 0;
+  for (const w of walls) {
+    x += Math.cos((heading * Math.PI) / 180) * w.lengthMm;
+    y += Math.sin((heading * Math.PI) / 180) * w.lengthMm;
+    pts.push({ x, y });
+    heading += w.turnDeg;
+  }
+  const end = pts.pop()!;
+  return { poly: pts, gapMm: Math.hypot(end.x, end.y) };
+}
+
+/**
+ * A four-wall room from its walls A B C D (counter-clockwise) and the diagonal from the start of A
+ * to the start of C: two triangles, each fixed by its three sides.
+ */
+export function quadFromSides(s: [number, number, number, number], diagonalMm: number): Polygon | { error: 'impossible' } {
+  const [A, B, C, D] = s;
+  const g = diagonalMm;
+  const fits = (p: number, q: number, r: number) => p > 0 && q > 0 && r > 0 && p + q > r && p + r > q && q + r > p;
+  if (!fits(A, B, g) || !fits(g, C, D)) return { error: 'impossible' };
+  const x2 = (A * A + g * g - B * B) / (2 * A);
+  const p2 = { x: x2, y: Math.sqrt(Math.max(0, g * g - x2 * x2)) };
+  const u = { x: p2.x / g, y: p2.y / g };
+  const t = (g * g + D * D - C * C) / (2 * g);
+  const h = Math.sqrt(Math.max(0, D * D - t * t));
+  return [{ x: 0, y: 0 }, { x: A, y: 0 }, p2, { x: u.x * t - u.y * h, y: u.y * t + u.x * h }];
+}
+
+/** For a four-wall room: how much the opposite walls disagree (0 for other shapes). */
+export function oppositeMismatchMm(poly: Polygon): number {
+  if (poly.length !== 4) return 0;
+  const len = wallsOf(poly).map((w) => w.lengthMm);
+  return Math.max(Math.abs(len[0] - len[2]), Math.abs(len[1] - len[3]));
+}

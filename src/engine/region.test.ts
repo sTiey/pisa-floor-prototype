@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea, signedArea } from './geometry';
-import { templateParts, unionParts } from './region';
+import { oppositeMismatchMm, polygonFromWalls, quadFromSides, templateParts, unionParts, wallsOf } from './region';
+import { rectRoom, lShapeRoom } from './geometry';
 
 const outerOf = (r: ReturnType<typeof unionParts>) => {
   if ('error' in r) throw new Error(r.error);
@@ -51,5 +52,48 @@ describe('region: rooms from rectangle parts', () => {
     const a = polygonArea(outerOf(unionParts(templateParts('L', { w: 3000, d: 3000, a: 3500, b: 500 }))));
     expect(Number.isFinite(a)).toBe(true);
     expect(a).toBeCloseTo(3000 * 3000 - 2700 * 500, 3);
+  });
+});
+
+describe('region: walls, angles and diagonal', () => {
+  test('walls of a 4000x3000 room are four 90 degree turns', () => {
+    const w = wallsOf(rectRoom(4000, 3000));
+    expect(w.map((x) => Math.round(x.lengthMm))).toEqual([4000, 3000, 4000, 3000]);
+    expect(w.map((x) => Math.round(x.turnDeg))).toEqual([90, 90, 90, 90]);
+  });
+
+  test('walking the walls of an L rebuilds the same room', () => {
+    const L = lShapeRoom(5000, 4000, 2000, 1500);
+    const r = polygonFromWalls(wallsOf(L));
+    expect(polygonArea(r.poly)).toBeCloseTo(polygonArea(L), 3);
+    expect(r.gapMm).toBeLessThan(0.01);
+  });
+
+  test('a last wall measured 20 mm short leaves a 20 mm gap', () => {
+    const w = wallsOf(rectRoom(4000, 3000));
+    w[3] = { ...w[3], lengthMm: 2980 };
+    expect(polygonFromWalls(w).gapMm).toBeCloseTo(20, 6);
+  });
+
+  test('four sides plus one diagonal rebuild an out-of-square room', () => {
+    const real = [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4030, y: 3000 }, { x: 0, y: 3000 }];
+    const side = (i: number) => Math.hypot(real[(i + 1) % 4].x - real[i].x, real[(i + 1) % 4].y - real[i].y);
+    const q = quadFromSides([side(0), side(1), side(2), side(3)], Math.hypot(4030, 3000));
+    if ('error' in q) throw new Error(q.error);
+    q.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(real[i].x, 0);
+      expect(p.y).toBeCloseTo(real[i].y, 0);
+      expect(Math.hypot(p.x - real[i].x, p.y - real[i].y)).toBeLessThan(0.5);
+    });
+  });
+
+  test('an impossible diagonal is reported, not drawn', () => {
+    expect(quadFromSides([1000, 1000, 1000, 1000], 2500)).toEqual({ error: 'impossible' });
+  });
+
+  test('opposite walls that differ show the mismatch', () => {
+    const real = [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4030, y: 3000 }, { x: 0, y: 3000 }];
+    expect(oppositeMismatchMm(real)).toBeCloseTo(30, 6);
+    expect(oppositeMismatchMm(lShapeRoom(5000, 4000, 2000, 1500))).toBe(0);
   });
 });
