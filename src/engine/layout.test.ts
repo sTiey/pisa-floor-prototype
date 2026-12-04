@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { lShapeRoom, polygonArea, rectRoom } from './geometry';
+import { buildRegion } from './region';
 import { allowedPatterns, layoutRoom, patternWarnings } from './layout';
 import type { LayoutParams, PatternId, StartMode } from './types';
 
@@ -137,5 +138,41 @@ describe('allowed patterns and warnings', () => {
     expect(patternWarnings(plank1200, 'offset-half')).toContain('offset-over-third');
     expect(patternWarnings(plank1200, 'offset-third')).toEqual([]);
     expect(patternWarnings({ lengthMm: 400, widthMm: 400 }, 'offset-half')).toEqual([]);
+  });
+});
+
+describe('layout: floors with cut-outs', () => {
+  const room = rectRoom(4000, 3000);
+  const column = { id: 'c', kind: 'column' as const, x: 1800, y: 1300, w: 400, d: 400, tiledUnder: false };
+  const region = buildRegion(room, [column], []);
+  const cases: { pattern: PatternId; tile: { lengthMm: number; widthMm: number } }[] = [
+    { pattern: 'straight', tile: sq600 },
+    { pattern: 'offset-half', tile: { lengthMm: 600, widthMm: 300 } },
+    { pattern: 'herringbone', tile: plank1200 },
+    { pattern: 'basketweave', tile: { lengthMm: 600, widthMm: 300 } },
+  ];
+  for (const c of cases)
+    for (const angleDeg of [0, 45])
+      test(`${c.pattern} at ${angleDeg} deg covers the floor around a column exactly`, () => {
+        const l = layoutRoom(region, params({ tile: c.tile, pattern: c.pattern, angleDeg, start: 'center', seed: 1 }));
+        const sum = l.pieces.reduce((s, p) => s + p.areaMm2, 0);
+        expect(sum / region.areaMm2).toBeCloseTo(1, 5); // clipper snaps to a 0.01 mm grid
+      });
+
+  test('a tile that contains a whole column gets a hole', () => {
+    const r = buildRegion(rectRoom(1200, 1200), [{ ...column, x: 200, y: 200, w: 200, d: 200 }], []);
+    const l = layoutRoom(r, params({}));
+    const holed = l.pieces.filter((p) => p.holes?.length);
+    expect(holed.length).toBe(1);
+    expect(holed[0].kind).toBe('cut');
+    expect(holed[0].rectCut).toBe(false);
+  });
+
+  test('an L room of about 40 m2 with two columns lays out in auto mode quickly', () => {
+    const r = buildRegion(lShapeRoom(8000, 6000, 3000, 2500), [column, { ...column, id: 'c2', x: 4000, y: 1000 }], []);
+    const t = performance.now();
+    const l = layoutRoom(r, params({ tile: plank1200, pattern: 'offset-third', start: 'auto', jointMm: 2 }));
+    expect(performance.now() - t).toBeLessThan(120);
+    expect(l.pieces.length).toBeGreaterThan(100);
   });
 });

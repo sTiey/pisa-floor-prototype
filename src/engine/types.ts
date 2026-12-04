@@ -52,6 +52,10 @@ export interface Piece {
   rectCut: boolean;
   /** Cut piece narrower than 50 mm: hard to cut and set. */
   sliver: boolean;
+  /** Cut-outs inside this piece (a column standing on the tile). */
+  holes?: Polygon[];
+  /** Other separate bits of the same tile (an obstacle split it). */
+  extra?: Polygon[];
 }
 
 export interface Layout {

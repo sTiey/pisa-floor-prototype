@@ -1,6 +1,8 @@
-import { bbox, clipByConvex, polygonArea, rotate } from './geometry';
+import { FillRule, intersect } from 'clipper2-ts';
+import { bbox, clipByConvex, polygonArea, rotate, signedArea } from './geometry';
 import { countTiles } from './quantity';
-import type { Layout, LayoutParams, PatternId, Piece, Polygon, Pt, TileSize } from './types';
+import { fromClip, toClip } from './region';
+import type { FloorRegion, Layout, LayoutParams, PatternId, Piece, Polygon, Pt, TileSize } from './types';
 
 /** A tile slot in pattern coordinates: centre, orientation, stable key. */
 interface Cell {
@@ -132,24 +134,57 @@ function tileRect(c: Pt, t: TileSize, rotDeg: number): Polygon {
   });
 }
 
-/** Lay the pattern with its origin (a joint corner) at `origin` in room coordinates. */
-export function layoutAt(room: Polygon, p: LayoutParams, origin: Pt): Layout {
+type Box = ReturnType<typeof bbox>;
+const overlaps = (a: Box, b: Box) => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+
+/**
+ * Lay the pattern with its origin (a joint corner) at `origin` in room coordinates.
+ * Tiles away from cut-outs are clipped against the outline (fast); tiles near a cut-out or an island
+ * go through clipper so holes and split pieces come out exact.
+ */
+export function layoutAt(room: Polygon, p: LayoutParams, origin: Pt, region?: FloorRegion): Layout {
   const th = p.angleDeg;
-  const local = room.map((q) => rotate({ x: q.x - origin.x, y: q.y - origin.y }, -th));
+  const islands = region?.islands ?? [];
+  const holes = region?.holes ?? [];
+  const coverage = [...room, ...islands.flat()];
+  if (coverage.length < 3) return { pieces: [], origin, rowShifts: [] };
+  const local = coverage.map((q) => rotate({ x: q.x - origin.x, y: q.y - origin.y }, -th));
   const { cells, rowShifts } = generateCells(p, bbox(local));
   const tileArea = p.tile.lengthMm * p.tile.widthMm;
+  const specialBoxes = [...holes, ...islands].map(bbox);
+  const specialPaths = specialBoxes.length
+    ? [toClip(room), ...islands.map(toClip), ...holes.map((h) => toClip([...h].reverse()))]
+    : [];
   const pieces: Piece[] = [];
 
   for (const cell of cells) {
     const rc = rotate({ x: cell.x, y: cell.y }, th);
     const c = { x: rc.x + origin.x, y: rc.y + origin.y };
     const rotDeg = th + cell.rot;
-    const poly = clipByConvex(room, tileRect(c, p.tile, rotDeg));
-    const areaMm2 = polygonArea(poly);
+    const rect = tileRect(c, p.tile, rotDeg);
+    let poly: Polygon;
+    let extra: Polygon[] | undefined;
+    let pieceHoles: Polygon[] | undefined;
+    let areaMm2: number;
+    const rb = bbox(rect);
+    if (specialBoxes.some((b) => overlaps(b, rb))) {
+      const res = intersect([toClip(rect)], specialPaths, FillRule.NonZero).map(fromClip);
+      const pos = res.filter((q) => signedArea(q) > 0).sort((a, b) => signedArea(b) - signedArea(a));
+      if (!pos.length) continue;
+      const neg = res.filter((q) => signedArea(q) < 0);
+      poly = pos[0];
+      if (pos.length > 1) extra = pos.slice(1);
+      if (neg.length) pieceHoles = neg.map((q) => [...q].reverse());
+      areaMm2 = res.reduce((s, q) => s + signedArea(q), 0);
+    } else {
+      poly = clipByConvex(room, rect);
+      areaMm2 = polygonArea(poly);
+    }
     if (areaMm2 < 1) continue;
-    const loc = poly.map((q) => rotate({ x: q.x - c.x, y: q.y - c.y }, -rotDeg));
-    const full = areaMm2 >= tileArea * (1 - 1e-7);
-    const lb = bbox(loc);
+    const toLocal = (q: Pt) => rotate({ x: q.x - c.x, y: q.y - c.y }, -rotDeg);
+    const loc = poly.map(toLocal);
+    const full = areaMm2 >= tileArea * (1 - 1e-7) && !pieceHoles && !extra;
+    const lb = bbox([...loc, ...(extra ?? []).flat().map(toLocal)]);
     const needU = full ? p.tile.lengthMm : lb.maxX - lb.minX;
     const needV = full ? p.tile.widthMm : lb.maxY - lb.minY;
     pieces.push({
@@ -163,8 +198,10 @@ export function layoutAt(room: Polygon, p: LayoutParams, origin: Pt): Layout {
       areaMm2,
       needU,
       needV,
-      rectCut: !full && Math.abs(areaMm2 - needU * needV) <= 1e-3 * needU * needV,
+      rectCut: !full && !pieceHoles && !extra && Math.abs(areaMm2 - needU * needV) <= 1e-3 * needU * needV,
       sliver: !full && Math.min(needU, needV) < SLIVER_MM,
+      ...(pieceHoles ? { holes: pieceHoles } : {}),
+      ...(extra ? { extra } : {}),
     });
   }
   return { pieces, origin, rowShifts };
@@ -209,9 +246,16 @@ function autoLayout(room: Polygon, p: LayoutParams): Layout {
   return best!;
 }
 
-export function layoutRoom(room: Polygon, p: LayoutParams): Layout {
-  if (p.start === 'auto') return autoLayout(room, p);
-  const b = bbox(room);
+export function layoutRoom(room: Polygon | FloorRegion, p: LayoutParams): Layout {
+  const region = Array.isArray(room) ? undefined : room;
+  const outer = region ? region.outer : (room as Polygon);
+  if (outer.length < 3) return { pieces: [], origin: { x: 0, y: 0 }, rowShifts: [] };
+  if (p.start === 'auto') {
+    // search on the outline alone (fast), then lay the chosen start with the cut-outs
+    const best = autoLayout(outer, p);
+    return region && (region.holes.length || region.islands.length) ? layoutAt(outer, p, best.origin, region) : best;
+  }
+  const b = bbox(outer);
   const origin = p.start === 'corner' ? { x: b.minX, y: b.minY } : { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-  return layoutAt(room, p, origin);
+  return layoutAt(outer, p, origin, region);
 }
