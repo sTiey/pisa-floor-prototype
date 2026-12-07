@@ -112,7 +112,14 @@ export function roomRegion(room: Room): { region: FloorRegion } | { areaM2: numb
   if (room.shape.mode === 'area') return { areaM2: room.shape.areaM2, perimeterM: room.shape.perimeterM ?? 4 * Math.sqrt(room.shape.areaM2) };
   const outer = roomOutline(room);
   if ('error' in outer) return outer;
-  return { region: buildRegion(outer, room.obstacles, room.doors) };
+  return { region: buildRegion(outer, room.obstacles, room.doors, roomVoids(room)) };
+}
+
+/** Gaps the room's parts close all round (see unionParts). */
+export function roomVoids(room: Room): Polygon[] {
+  if (room.shape.mode !== 'parts') return [];
+  const u = unionParts([...templateParts(room.shape.template, room.shape.dims), ...room.shape.extra.map(partOf)]);
+  return 'error' in u ? [] : u.voids;
 }
 
 /** Detail mode works on corners; the parts are dropped (one way, the screen warns first). */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { polygonArea, signedArea } from './geometry';
-import { buildRegion, oppositeMismatchMm, polygonFromWalls, quadFromSides, templateParts, unionParts, wallsOf } from './region';
+import { buildRegion, oppositeMismatchMm, polygonFromWalls, quadFromSides, splitPinches, templateParts, unionParts, wallsOf } from './region';
 import { rectRoom, lShapeRoom } from './geometry';
 
 const outerOf = (r: ReturnType<typeof unionParts>) => {
@@ -153,4 +153,31 @@ test('a unioned outline starts at the front-left corner, so wall 1 is the front 
   if ('error' in r) throw new Error();
   expect(r.outer[0]).toEqual({ x: 0, y: 0 });
   expect(r.outer[1]).toEqual({ x: 5000, y: 0 });
+});
+
+describe('region: a gap touching the outline at one corner (random room 1796, 2026-12-07)', () => {
+  // clipper gave one loop passing (7400, 2100) twice: the outline with the gap folded in
+  const pinched = [[0, 0], [8300, 0], [8300, 300], [9300, 300], [9300, 2100], [9500, 2100], [9500, 3900], [7400, 3900], [7400, 2100], [7900, 2100], [7900, 300], [7400, 300], [7400, 2100], [0, 2100]].map(([x, y]) => ({ x, y }));
+
+  test('splitPinches cuts it into the outline and the clockwise gap', () => {
+    const loops = splitPinches(pinched);
+    expect(loops).toHaveLength(2);
+    const [pos, neg] = [loops.filter((l) => signedArea(l) > 0), loops.filter((l) => signedArea(l) < 0)];
+    expect(pos).toHaveLength(1);
+    expect(neg).toHaveLength(1);
+    expect(polygonArea(neg[0])).toBeCloseTo(500 * 1800, 3);
+  });
+
+  test('unionParts gives a clean outline and the gap as a void', () => {
+    const parts = [{ x: 0, y: 0, w: 8300, d: 300 }, { x: 0, y: 300, w: 7400, d: 1800 }, { x: 7900, y: 300, w: 1400, d: 1900 }, { x: 7400, y: 2100, w: 2100, d: 1800 }];
+    const u = unionParts(parts);
+    if ('error' in u) throw new Error(u.error);
+    const seen = new Set(u.outer.map((q) => `${q.x},${q.y}`));
+    expect(seen.size).toBe(u.outer.length);
+    expect(u.voids).toHaveLength(1);
+  });
+
+  test('two parts meeting only at a corner are not one room', () => {
+    expect(unionParts([{ x: 0, y: 0, w: 1000, d: 1000 }, { x: 1000, y: 1000, w: 1000, d: 1000 }])).toEqual({ error: 'disjoint' });
+  });
 });

@@ -4,8 +4,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Product } from '../catalog/types';
 import { bbox, rotate } from '../engine/geometry';
-import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
+import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
 import { applyFit, fitView, type Insets } from './fit';
+import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
 import { faceMaps } from './textures';
 import { wallSpans } from './wallSpans';
@@ -29,27 +30,6 @@ const NORMAL_SCALE_REAL: Record<Product['finish'], number> = { polished: 0.6, gl
 
 export type ViewMode = 'room' | 'top';
 
-function cleanPolygon(p: Polygon): Polygon {
-  const out: Pt[] = [];
-  for (const q of p) {
-    const last = out[out.length - 1];
-    if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 0.01) out.push(q);
-  }
-  if (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) <= 0.01) out.pop();
-  return out;
-}
-
-const toShape = (p: Polygon, holes: Polygon[] = []) => {
-  const s = new THREE.Shape(p.map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000)));
-  for (const h of holes) s.holes.push(new THREE.Path(cleanPolygon(h).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000))));
-  return s;
-};
-
-/** The floor as shapes: outline with cut-outs, plus any islands. */
-const regionShapes = (f: FloorRegion) => [toShape(cleanPolygon(f.outer), f.holes), ...f.islands.map((i) => toShape(cleanPolygon(i)))];
-
-/** A piece of tile as shapes: its main part with holes, plus split-off bits. */
-const pieceShapes = (p: Piece) => [toShape(cleanPolygon(p.poly), p.holes ?? []), ...(p.extra ?? []).map((e) => toShape(cleanPolygon(e)))];
 
 /** A plain box (or cylinder, or a few steps) standing where the obstacle stands. Selected ones are tinted. */
 function obstacleMesh(o: Obstacle, selected: boolean): THREE.Object3D {
@@ -217,6 +197,13 @@ export class FloorScene {
       }
       if (t < L) this.wallGroup.add(this.wallQuad(at(t), at(L), DOOR_H, WALL_H, 0, wallMat));
     });
+    // a gap the room closes all round (clockwise, so each wall faces the room)
+    for (const v of floor.voids ?? [])
+      v.forEach((a, i) => {
+        const b = v[(i + 1) % v.length];
+        this.wallGroup.add(this.wallQuad(a, b, 0, WALL_H, 0, wallMat));
+        this.wallGroup.add(this.wallQuad(a, b, 0, 0.08, 0.012, skirtMat));
+      });
     // the floor's base: a slab with a light edge, like an architect's model on the workshop table
     const slabGeo = new THREE.ExtrudeGeometry(regionShapes(floor), { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
     slabGeo.rotateX(-Math.PI / 2);
@@ -415,6 +402,7 @@ export class FloorScene {
         return [at(s.from), at(s.to)];
       }),
     );
+    for (const v of this.floor.voids ?? []) v.forEach((a, i) => wallEdges.push([a, v[(i + 1) % v.length]]));
     const wallShade = contactShade(wallEdges, 260, top, 0.2);
     if (wallShade) this.aoGroup.add(wallShade);
     const around = this.obstacles.flatMap((o): [Pt, Pt][] => {

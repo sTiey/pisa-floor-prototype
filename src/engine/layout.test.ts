@@ -81,8 +81,9 @@ describe('layout: every pattern covers the room exactly when there is no joint',
         test(`${c.pattern} ${c.tile.lengthMm}x${c.tile.widthMm} at ${angleDeg} deg from ${start}`, () => {
           const l = layoutRoom(room, params({ tile: c.tile, pattern: c.pattern, angleDeg, start, seed: 1 }));
           const sum = l.pieces.reduce((s, p) => s + p.areaMm2, 0);
-          expect(sum / area).toBeCloseTo(1, 9);
-          for (const p of l.pieces) expect(p.areaMm2).toBeLessThanOrEqual(c.tile.lengthMm * c.tile.widthMm * (1 + 1e-9));
+          // cut tiles go through clipper's 0.01 mm grid (round-2 ruling: 5e-6 for clipped areas)
+          expect(Math.abs(sum / area - 1)).toBeLessThan(5e-6);
+          for (const p of l.pieces) expect(p.areaMm2).toBeLessThanOrEqual(c.tile.lengthMm * c.tile.widthMm * (1 + 5e-6));
         });
 });
 
@@ -132,6 +133,11 @@ describe('allowed patterns and warnings', () => {
 
   test('a 30x60 tile allows basketweave (two tiles make a square)', () => {
     expect(allowedPatterns({ lengthMm: 600, widthMm: 300 })).toContain('basketweave');
+  });
+
+  test('narrow planks do not: six 15 cm strips with 2 mm joints are 1 cm longer than the plank', () => {
+    expect(allowedPatterns({ lengthMm: 900, widthMm: 150 })).not.toContain('basketweave');
+    expect(allowedPatterns(plank1200)).not.toContain('basketweave');
   });
 
   test('half offset on long tiles warns (max 1/3 offset for sides over 457 mm)', () => {

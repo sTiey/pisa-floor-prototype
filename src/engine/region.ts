@@ -88,20 +88,49 @@ const rectPath = (r: Part): Pt[] => [
   { x: r.x, y: r.y + r.d },
 ];
 
-export function unionParts(parts: Part[]): { outer: Polygon } | { error: 'disjoint' | 'empty' } {
+/**
+ * Clipper may return a loop that passes one corner twice: an outline with a gap folded in where the
+ * gap touches it at a point, or two pieces touching at a corner. Cut such a loop into simple loops.
+ */
+export function splitPinches(p: Polygon, eps = 0.01): Polygon[] {
+  const key = (q: Pt) => `${Math.round(q.x / eps)},${Math.round(q.y / eps)}`;
+  const out: Polygon[] = [];
+  const stack: Pt[] = [];
+  const at = new Map<string, number>();
+  for (const q of p) {
+    const k = key(q);
+    const i = at.get(k);
+    if (i !== undefined) {
+      const loop = stack.splice(i);
+      for (const r of loop) at.delete(key(r));
+      if (loop.length >= 3) out.push(loop);
+    }
+    at.set(k, stack.length);
+    stack.push(q);
+  }
+  if (stack.length >= 3) out.push(stack);
+  return out;
+}
+
+/**
+ * The room's outline from its rectangles, plus `voids`: gaps the parts close all round (an added part
+ * across a U's notch), kept clockwise. They are not floor; the room has walls round them.
+ */
+export function unionParts(parts: Part[]): { outer: Polygon; voids: Polygon[] } | { error: 'disjoint' | 'empty' } {
   const live = parts.filter((p) => p.w > 0 && p.d > 0);
   if (!live.length) return { error: 'empty' };
-  const res = union(live.map((p) => toClip(rectPath(p))), [], FillRule.NonZero).map(fromClip);
+  const res = union(live.map((p) => toClip(rectPath(p))), [], FillRule.NonZero).map(fromClip).flatMap((p) => splitPinches(p));
   const outers = res.filter((p) => signedArea(p) > 0);
   if (outers.length === 0) return { error: 'empty' };
   if (outers.length > 1) return { error: 'disjoint' };
+  const voids = res.filter((p) => signedArea(p) < 0).map((p) => tidy(p));
   const o = tidy(outers[0]);
   // start at the front-left corner (lowest y, then lowest x) so wall 1 is always the front wall
   let k = 0;
   o.forEach((q, i) => {
     if (q.y < o[k].y - 0.01 || (Math.abs(q.y - o[k].y) <= 0.01 && q.x < o[k].x)) k = i;
   });
-  return { outer: [...o.slice(k), ...o.slice(0, k)] };
+  return { outer: [...o.slice(k), ...o.slice(0, k)], voids };
 }
 
 /** One wall of a measured room: its length and how far the next wall turns left at its end (90 = square corner). */
@@ -203,7 +232,7 @@ function lengthAgainstWalls(outer: Polygon, obstacles: Obstacle[]): number {
   return sum;
 }
 
-export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]): FloorRegion {
+export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[], voids: Polygon[] = []): FloorRegion {
   const n = outer.length;
   const tongues: Polygon[] = [];
   let doorLen = 0;
@@ -224,7 +253,10 @@ export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]
     if (dr.otherFloor) transitionMm += w;
   }
   const base = union([outer, ...tongues].map(ccw).map(toClip), [], FillRule.NonZero);
-  const cuts = obstacles.filter((o) => !o.tiledUnder && o.w > 0 && o.d > 0).map((o) => toClip(ccw(obstaclePath(o))));
+  const cuts = [
+    ...voids.map((v) => toClip(ccw(v))),
+    ...obstacles.filter((o) => !o.tiledUnder && o.w > 0 && o.d > 0).map((o) => toClip(ccw(obstaclePath(o)))),
+  ];
   const res = (cuts.length ? difference(base, cuts, FillRule.NonZero) : base).map(fromClip);
   const outers = res.filter((p) => signedArea(p) > 0).sort((p, q) => signedArea(q) - signedArea(p));
   const holes = res.filter((p) => signedArea(p) < 0).map((p) => tidy([...p].reverse()));
@@ -234,8 +266,10 @@ export function buildRegion(outer: Polygon, obstacles: Obstacle[], doors: Door[]
     islands: outers.slice(1).map((p) => tidy(p)),
     areaMm2: res.reduce((s, p) => s + signedArea(p), 0),
     perimeterMm: perimeter(outer),
-    skirtingMm: Math.max(0, perimeter(outer) - doorLen - lengthAgainstWalls(outer, obstacles)),
+    // walls round a closed gap need skirting too
+    skirtingMm: Math.max(0, perimeter(outer) + voids.reduce((t, v) => t + perimeter(v), 0) - doorLen - lengthAgainstWalls(outer, obstacles)),
     transitions: doors.filter((d) => d.otherFloor).length,
     transitionMm,
+    ...(voids.length ? { voids } : {}),
   };
 }

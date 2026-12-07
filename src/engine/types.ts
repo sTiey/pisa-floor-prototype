@@ -95,6 +95,8 @@ export interface FloorRegion {
   holes: Polygon[];
   /** Floor pieces cut off from the main one by an obstacle (rare). */
   islands: Polygon[];
+  /** Gaps the room's parts close all round (a notch closed by an added part): walled, not floor. Clockwise. */
+  voids?: Polygon[];
   areaMm2: number;
   /** Length of the room's walls (before door tongues). */
   perimeterMm: number;
