@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "floor-designer", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5190 }
+    { "name": "floor-designer", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5190 },
+    { "name": "floor-designer-phone", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--host", "0.0.0.0"], "port": 5190 }
   ]
 }
