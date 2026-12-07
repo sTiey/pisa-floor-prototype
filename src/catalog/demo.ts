@@ -49,13 +49,15 @@ export const brands: Brand[] = [
   },
 ];
 
-/** Wood images Tai prepared (ambientCG, CC0), web copies made by scripts/prepare-textures.py. */
-const woodMaps = (name: string): SurfaceMaps => ({
-  color: `/textures/wood/${name}/color.jpg`,
-  normal: `/textures/wood/${name}/normal.jpg`,
-  roughness: `/textures/wood/${name}/roughness.jpg`,
-  sizeMm: 1500,
+/** Material images Tai prepared (ambientCG, CC0), web copies made by scripts/prepare-textures.py. */
+const realMaps = (name: string, sizeMm: number): SurfaceMaps => ({
+  color: `/textures/${name}/color.jpg`,
+  normal: `/textures/${name}/normal.jpg`,
+  roughness: `/textures/${name}/roughness.jpg`,
+  sizeMm,
 });
+const WOOD_MM = 1500; // one wood image covers 1.5 m of floor
+const STONE_MM = 1200; // one stone image: a 60 x 60 tile shows half of it
 
 export const products: Product[] = [
   // ---- A ----
@@ -64,7 +66,7 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 10, pcsPerBox: 4, m2PerBox: 0.96,
     priceThb: 1099, priceUnit: 'box', rectified: true, finish: 'structured', faces: 12, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#c9a57a', dark: '#8c623d', rings: 9 },
-    maps: woodMaps('oak'),
+    maps: realMaps('wood/oak', WOOD_MM),
   },
   {
     id: 'a-calacatta-60120', brandId: 'a', name: 'หินอ่อนขาวลายทอง', look: 'stone',
@@ -78,6 +80,7 @@ export const products: Product[] = [
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 1149, priceUnit: 'box', rectified: true, finish: 'polished', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#9c9c9a', vein: '#e9e8e4', veins: 5 },
+    maps: realMaps('stone/grey-marble', STONE_MM),
   },
   {
     id: 'a-cement-3060', brandId: 'a', name: 'ปูนเปลือยเทาอุ่น', look: 'plain',
@@ -91,14 +94,14 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 9, pcsPerBox: 5, m2PerBox: 1.2,
     priceThb: 557, priceUnit: 'box', rectified: true, finish: 'structured', faces: 5, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#8a6446', dark: '#4e3423', rings: 11 },
-    maps: woodMaps('walnut'),
+    maps: realMaps('wood/walnut', WOOD_MM),
   },
   {
     id: 'b-teak-1590', brandId: 'b', name: 'ไม้สักทอง', look: 'wood',
     tile: { lengthMm: 900, widthMm: 150 }, thicknessMm: 10, pcsPerBox: 8, m2PerBox: 1.08,
     priceThb: 497, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#b8834f', dark: '#7a4e2a', rings: 8 },
-    maps: woodMaps('teak'),
+    maps: realMaps('wood/teak', WOOD_MM),
     rules: { patterns: ['straight', 'offset-third', 'offset-random'] }, // brand does not offer herringbone for this one
   },
   {
@@ -125,6 +128,7 @@ export const products: Product[] = [
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.8, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 269, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 2, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#efefed', vein: '#9d9fa3', veins: 3 },
+    maps: realMaps('stone/white-onyx', STONE_MM),
   },
   {
     id: 'c-light-grey-6060', brandId: 'c', name: 'เทาอ่อนเรียบ', look: 'plain',
