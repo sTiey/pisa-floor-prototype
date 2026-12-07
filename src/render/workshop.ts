@@ -55,6 +55,8 @@ void main() {
 }`;
 
 const GROUND = 400; // m: big enough to reach the horizon at the angles the camera allows
+/** Thickness of the slab the room stands on; the workshop ground is just below it. */
+export const PLINTH_M = 0.04;
 
 /** The drafting grid on the ground. Call `place` when the room moves or changes size. */
 export function gridFloor() {
@@ -63,7 +65,7 @@ export function gridFloor() {
     new THREE.PlaneGeometry(GROUND, GROUND).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({ uniforms, vertexShader: GRID_VERT, fragmentShader: GRID_FRAG, transparent: true, depthWrite: false, toneMapped: false }),
   );
-  mesh.position.y = -0.004;
+  mesh.position.y = -PLINTH_M - 0.004;
   mesh.renderOrder = 1;
   return {
     mesh,
@@ -79,31 +81,9 @@ export function gridFloor() {
 /** Ground that shows only the shadows falling on it (walls and columns casting outside the room). */
 export function shadowGround(): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(GROUND, GROUND).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#1b2433', opacity: 0.16, depthWrite: false }));
-  m.position.y = -0.003;
+  m.position.y = -PLINTH_M - 0.003;
   m.receiveShadow = true;
   m.renderOrder = 2;
-  return m;
-}
-
-/** A soft dark pad under the room's box, so the room sits on the ground instead of floating. */
-export function groundPad(widthM: number, depthM: number): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  const pad = 44; // px of blur around the room's box (canvas covers box + 2 * margin)
-  // draw the box off canvas and keep only its shadow: a blur every browser supports
-  g.shadowColor = 'rgba(0,0,0,0.55)';
-  g.shadowBlur = 36;
-  g.shadowOffsetX = 1000;
-  g.fillRect(pad - 1000, pad, 256 - pad * 2, 256 - pad * 2);
-  const t = new THREE.CanvasTexture(c);
-  const margin = 0.9;
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(widthM + margin * 2, depthM + margin * 2).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }),
-  );
-  m.position.y = -0.002;
-  m.renderOrder = 3;
   return m;
 }
 

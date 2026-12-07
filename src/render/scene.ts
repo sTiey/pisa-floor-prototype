@@ -9,7 +9,8 @@ import { applyFit, fitView, type Insets } from './fit';
 import { surfaceUV } from './surfaceUV';
 import { faceMaps } from './textures';
 import { wallSpans } from './wallSpans';
-import { contactShade, gridFloor, groundPad, shadowGround, studioBackdrop } from './workshop';
+import { exposureFor, linearOf } from './exposure';
+import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
 
 /*
  * Plan (mm, y into the room) -> world (m): X = x, Z = -y, Y up.
@@ -101,7 +102,6 @@ export class FloorScene {
   /** Soft shading along the foot of the walls: shown with the walls. */
   private aoGroup = new THREE.Group();
   private grid = gridFloor();
-  private pad: THREE.Mesh | null = null;
   private sun = new THREE.DirectionalLight(0xfff1e0, 2.6);
   private room: Polygon = [];
   private floor: FloorRegion = { outer: [], holes: [], islands: [], areaMm2: 0, perimeterMm: 0, skirtingMm: 0, transitions: 0, transitionMm: 0 };
@@ -123,22 +123,24 @@ export class FloorScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // variance shadows, blurred: soft edges like light in a room, not a stamped shape
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
     host.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    // less light from every side, more from the sun: shadows and fine relief read, brightness kept by exposure
-    // (walnut floor, same view: relief 6.8 -> 7.7, brightness 56 -> 54; measured 2026-12-07)
+    // less light from every side, more from the sun: shadows and fine relief read; exposure is
+    // metered on each product in setFloor (exposure.ts)
     this.scene.environmentIntensity = 0.6;
-    this.renderer.toneMappingExposure = 1.2;
     this.scene.background = studioBackdrop();
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.01;
-    this.sun.shadow.intensity = 0.65; // shadows that shape the room without hiding the product
+    this.sun.shadow.intensity = 0.85;
+    this.sun.shadow.radius = 9;
+    this.sun.shadow.blurSamples = 16;
     this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.grid.mesh, shadowGround());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -215,9 +217,16 @@ export class FloorScene {
       }
       if (t < L) this.wallGroup.add(this.wallQuad(at(t), at(L), DOOR_H, WALL_H, 0, wallMat));
     });
-    const slab = new THREE.Mesh(new THREE.ShapeGeometry(regionShapes(floor)), new THREE.MeshStandardMaterial({ color: '#77746e' }));
-    slab.geometry.rotateX(-Math.PI / 2);
+    // the floor's base: a slab with a light edge, like an architect's model on the workshop table
+    const slabGeo = new THREE.ExtrudeGeometry(regionShapes(floor), { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
+    slabGeo.rotateX(-Math.PI / 2);
+    slabGeo.translate(0, -PLINTH_M, 0);
+    const slab = new THREE.Mesh(slabGeo, [
+      new THREE.MeshStandardMaterial({ color: '#77746e', roughness: 0.9 }), // top: screed under the tiles
+      new THREE.MeshStandardMaterial({ color: '#ebe7e0', roughness: 0.85 }), // sides
+    ]);
     slab.receiveShadow = true;
+    slab.castShadow = true;
     this.roomGroup.add(slab);
     for (const o of obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected));
 
@@ -236,15 +245,7 @@ export class FloorScene {
     sc.updateProjectionMatrix();
 
     this.grid.place(cx, cz, span);
-    if (this.pad) {
-      this.scene.remove(this.pad);
-      this.pad.geometry.dispose();
-      (this.pad.material as THREE.MeshBasicMaterial).map?.dispose();
-      (this.pad.material as THREE.Material).dispose();
-    }
-    this.pad = groundPad((b.maxX - b.minX) / 1000, (b.maxY - b.minY) / 1000);
-    this.pad.position.set(cx, this.pad.position.y, cz);
-    this.scene.add(this.pad);
+
     this.dirty = true;
   }
 
@@ -269,10 +270,16 @@ export class FloorScene {
   }
 
   /** A material image, loaded once and kept while the page is open (switching products back is instant). */
-  private texture(url: string, color: boolean): THREE.Texture {
+  private texture(url: string, color: boolean, onReady?: (img: CanvasImageSource) => void): THREE.Texture {
     let t = this.textures.get(url);
+    if (t?.image) onReady?.(t.image as CanvasImageSource);
+    else if (onReady) this.waiting.set(url, [...(this.waiting.get(url) ?? []), onReady]);
     if (!t) {
-      t = new THREE.TextureLoader().load(url, () => (this.dirty = true));
+      t = new THREE.TextureLoader().load(url, (loaded) => {
+        this.dirty = true;
+        for (const f of this.waiting.get(url) ?? []) f(loaded.image as CanvasImageSource);
+        this.waiting.delete(url);
+      });
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
@@ -282,8 +289,40 @@ export class FloorScene {
     return t;
   }
   private textures = new Map<string, THREE.Texture>();
+  private waiting = new Map<string, ((img: CanvasImageSource) => void)[]>();
+
+  /** Linear brightness of a picture's average colour (a 16 x 16 sample is plenty). */
+  private static brightness(img: CanvasImageSource): number {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += 0.2126 * linearOf(d[i]) + 0.7152 * linearOf(d[i + 1]) + 0.0722 * linearOf(d[i + 2]);
+    return sum / (d.length / 4);
+  }
+  private metered = new Map<string, number>();
+
+  /** Expose for the product on the floor (once its picture is known). */
+  private meter(p: Product) {
+    const set = (albedo: number) => {
+      this.metered.set(p.id, albedo);
+      if (this.product === p.id) {
+        this.renderer.toneMappingExposure = exposureFor(albedo);
+        this.dirty = true;
+      }
+    };
+    const known = this.metered.get(p.id);
+    if (known !== undefined) return set(known);
+    if (!p.maps) return set(FloorScene.brightness(faceMaps(p, 0).color));
+    this.texture(p.maps.color, true, (img) => set(FloorScene.brightness(img)));
+  }
+  private product = '';
 
   setFloor(layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
+    this.product = p.id;
+    this.meter(p);
     this.clear(this.floorGroup);
     this.clear(this.cutGroup);
     const t = p.thicknessMm / 1000;
@@ -376,7 +415,7 @@ export class FloorScene {
         return [at(s.from), at(s.to)];
       }),
     );
-    const wallShade = contactShade(wallEdges, 340, top, 0.3);
+    const wallShade = contactShade(wallEdges, 260, top, 0.2);
     if (wallShade) this.aoGroup.add(wallShade);
     const around = this.obstacles.flatMap((o): [Pt, Pt][] => {
       // edges going clockwise, so the shading falls outside the obstacle
@@ -389,7 +428,7 @@ export class FloorScene {
           : [{ x: o.x, y: o.y }, { x: o.x, y: o.y + o.d }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x + o.w, y: o.y }];
       return ring.map((q, k) => [q, ring[(k + 1) % ring.length]]);
     });
-    const obstacleShade = contactShade(around, 220, top, 0.28);
+    const obstacleShade = contactShade(around, 160, top, 0.16);
     if (obstacleShade) this.floorGroup.add(obstacleShade);
 
     if (showCuts) {
