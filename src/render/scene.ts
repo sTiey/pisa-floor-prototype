@@ -8,6 +8,8 @@ import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '..
 import { applyFit, fitView, type Insets } from './fit';
 import { surfaceUV } from './surfaceUV';
 import { faceMaps } from './textures';
+import { wallSpans } from './wallSpans';
+import { contactShade, gridFloor, groundPad, shadowGround, studioBackdrop } from './workshop';
 
 /*
  * Plan (mm, y into the room) -> world (m): X = x, Z = -y, Y up.
@@ -20,6 +22,9 @@ const DOOR_H = 2.0;
 const OBSTACLE_H: Record<Obstacle['kind'], number> = { column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 };
 const ROUGHNESS: Record<Product['finish'], number> = { polished: 0.06, gloss: 0.16, matte: 0.55, structured: 0.72 };
 const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss: 0.3, matte: 0.6, structured: 1 };
+// Scanned material images: pushed up because the room light from every side flattens fine relief
+// (vault lesson ambient-light-flattens-normal-maps), less for glossy faces where it would read as ripples.
+const NORMAL_SCALE_REAL: Record<Product['finish'], number> = { polished: 0.6, gloss: 1.1, matte: 2.2, structured: 3 };
 
 export type ViewMode = 'room' | 'top';
 
@@ -93,7 +98,11 @@ export class FloorScene {
   private wallGroup = new THREE.Group();
   private floorGroup = new THREE.Group();
   private cutGroup = new THREE.Group();
-  private sun = new THREE.DirectionalLight(0xfff4e6, 1.6);
+  /** Soft shading along the foot of the walls: shown with the walls. */
+  private aoGroup = new THREE.Group();
+  private grid = gridFloor();
+  private pad: THREE.Mesh | null = null;
+  private sun = new THREE.DirectionalLight(0xfff1e0, 2.6);
   private room: Polygon = [];
   private floor: FloorRegion = { outer: [], holes: [], islands: [], areaMm2: 0, perimeterMm: 0, skirtingMm: 0, transitions: 0, transitionMm: 0 };
   private dirty = true;
@@ -119,14 +128,18 @@ export class FloorScene {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.75;
-    this.scene.background = new THREE.Color('#eef1f5');
+    // less light from every side, more from the sun: shadows and fine relief read, brightness kept by exposure
+    // (walnut floor, same view: relief 6.8 -> 7.7, brightness 56 -> 54; measured 2026-12-07)
+    this.scene.environmentIntensity = 0.6;
+    this.renderer.toneMappingExposure = 1.2;
+    this.scene.background = studioBackdrop();
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.01;
-    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.floorGroup, this.cutGroup);
+    this.sun.shadow.intensity = 0.65; // shadows that shape the room without hiding the product
+    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.grid.mesh, shadowGround());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -152,11 +165,14 @@ export class FloorScene {
   private fit() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
+    const turned = Math.abs(w / h / this.camera.aspect - 1) > 0.15; // phone rotated, window reshaped
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.setViewOffset(w, h, 0, this.offsetY, w, h);
     this.camera.updateProjectionMatrix();
     this.dirty = true;
+    // refit then, but not for the small height changes of a phone's address bar
+    if (turned && this.fitted) this.setView();
   }
 
   private clear(g: THREE.Group) {
@@ -180,34 +196,25 @@ export class FloorScene {
     this.obstacles = obstacles;
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.92 });
+    // a touch below white so the walls frame the floor instead of glaring next to it
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#e9e4db', roughness: 0.92 });
     wallMat.shadowSide = THREE.DoubleSide;
     const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
     const n = outline.length;
-    for (let i = 0; i < n; i++) {
+    wallSpans(outline, doors).forEach((spans, i) => {
       const a = outline[i], b = outline[(i + 1) % n];
       const L = Math.hypot(b.x - a.x, b.y - a.y);
-      if (L <= 0) continue;
+      if (L <= 0) return;
       const at = (t: number) => ({ x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L });
-      // door openings on this wall, clamped onto it
-      const spans = doors
-        .filter((d) => ((d.edge % n) + n) % n === i)
-        .map((d) => {
-          const w = Math.min(Math.max(d.widthMm, 0), L);
-          const s0 = Math.min(Math.max(d.offsetMm, 0), L - w);
-          return [s0, s0 + w] as [number, number];
-        })
-        .sort((p, q) => p[0] - q[0]);
       let t = 0;
-      for (const [s0, s1] of [...spans, [L, L] as [number, number]]) {
-        if (s0 > t) {
-          this.wallGroup.add(this.wallQuad(at(t), at(s0), 0, WALL_H, 0, wallMat));
-          this.wallGroup.add(this.wallQuad(at(t), at(s0), 0, 0.08, 0.012, skirtMat));
-        }
-        if (s1 > s0) this.wallGroup.add(this.wallQuad(at(s0), at(s1), DOOR_H, WALL_H, 0, wallMat));
-        t = Math.max(t, s1);
+      for (const s of spans) {
+        if (s.from > t) this.wallGroup.add(this.wallQuad(at(t), at(s.from), DOOR_H, WALL_H, 0, wallMat)); // over a door
+        this.wallGroup.add(this.wallQuad(at(s.from), at(s.to), 0, WALL_H, 0, wallMat));
+        this.wallGroup.add(this.wallQuad(at(s.from), at(s.to), 0, 0.08, 0.012, skirtMat));
+        t = s.to;
       }
-    }
+      if (t < L) this.wallGroup.add(this.wallQuad(at(t), at(L), DOOR_H, WALL_H, 0, wallMat));
+    });
     const slab = new THREE.Mesh(new THREE.ShapeGeometry(regionShapes(floor)), new THREE.MeshStandardMaterial({ color: '#77746e' }));
     slab.geometry.rotateX(-Math.PI / 2);
     slab.receiveShadow = true;
@@ -217,14 +224,27 @@ export class FloorScene {
     const b = bbox(outline);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
     const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000;
-    this.sun.position.set(cx - span * 0.6, span * 1.4, cz + span * 0.9);
+    // high sun: short wall shadows, so the whole floor stays readable
+    this.sun.position.set(cx - span * 0.6, span * 2, cz + span * 0.9);
     this.sun.target.position.set(cx, 0, cz);
     const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -span;
-    sc.right = sc.top = span;
+    // wide enough for the walls' shadows on the ground outside the room
+    sc.left = sc.bottom = -span * 1.5;
+    sc.right = sc.top = span * 1.5;
     sc.near = 0.1;
-    sc.far = span * 4;
+    sc.far = span * 5;
     sc.updateProjectionMatrix();
+
+    this.grid.place(cx, cz, span);
+    if (this.pad) {
+      this.scene.remove(this.pad);
+      this.pad.geometry.dispose();
+      (this.pad.material as THREE.MeshBasicMaterial).map?.dispose();
+      (this.pad.material as THREE.Material).dispose();
+    }
+    this.pad = groundPad((b.maxX - b.minX) / 1000, (b.maxY - b.minY) / 1000);
+    this.pad.position.set(cx, this.pad.position.y, cz);
+    this.scene.add(this.pad);
     this.dirty = true;
   }
 
@@ -317,7 +337,7 @@ export class FloorScene {
         const mat = new THREE.MeshStandardMaterial({
           map: this.texture(real.color, true),
           normalMap: this.texture(real.normal, false),
-          normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
+          normalScale: new THREE.Vector2(NORMAL_SCALE_REAL[p.finish], NORMAL_SCALE_REAL[p.finish]),
           roughnessMap: this.texture(real.roughness, false),
           roughness: Math.min(1, ROUGHNESS[p.finish] * 1.4),
         });
@@ -343,6 +363,34 @@ export class FloorScene {
       mesh.receiveShadow = true;
       this.floorGroup.add(mesh);
     });
+
+    // soft shading where the walls and the things in the room meet the floor
+    this.clear(this.aoGroup);
+    const top = t + 0.0008;
+    const n = this.room.length;
+    const wallEdges = wallSpans(this.room, this.lastDoors).flatMap((spans) =>
+      spans.map((s): [Pt, Pt] => {
+        const a = this.room[s.wall], b = this.room[(s.wall + 1) % n];
+        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const at = (d: number) => ({ x: a.x + ((b.x - a.x) * d) / L, y: a.y + ((b.y - a.y) * d) / L });
+        return [at(s.from), at(s.to)];
+      }),
+    );
+    const wallShade = contactShade(wallEdges, 340, top, 0.3);
+    if (wallShade) this.aoGroup.add(wallShade);
+    const around = this.obstacles.flatMap((o): [Pt, Pt][] => {
+      // edges going clockwise, so the shading falls outside the obstacle
+      const ring: Pt[] =
+        o.kind === 'column-round'
+          ? Array.from({ length: 20 }, (_, k) => {
+              const ang = (-k / 20) * Math.PI * 2;
+              return { x: o.x + o.w / 2 + (Math.cos(ang) * o.w) / 2, y: o.y + o.d / 2 + (Math.sin(ang) * o.d) / 2 };
+            })
+          : [{ x: o.x, y: o.y }, { x: o.x, y: o.y + o.d }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x + o.w, y: o.y }];
+      return ring.map((q, k) => [q, ring[(k + 1) % ring.length]]);
+    });
+    const obstacleShade = contactShade(around, 220, top, 0.28);
+    if (obstacleShade) this.floorGroup.add(obstacleShade);
 
     if (showCuts) {
       const cut = layout.pieces.filter((q) => q.kind === 'cut');
@@ -401,6 +449,7 @@ export class FloorScene {
 
   setWalls(on: boolean) {
     this.wallGroup.visible = on;
+    this.aoGroup.visible = on;
     this.dirty = true;
   }
 
@@ -482,6 +531,7 @@ export class FloorScene {
     this.clear(this.cutGroup);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
+    this.clear(this.aoGroup);
     for (const t of this.textures.values()) t.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

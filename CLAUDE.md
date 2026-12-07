@@ -49,7 +49,7 @@ vault: `D:\Super Vaults\sp-empire\pisa-floor-wall\_project.md` · ของค�
 - `src/engine/` — ไม่มี DOM ย้ายเข้า Pisa ได้ตรง ๆ · `region.ts` (ห้องจากสี่เหลี่ยม/ผนัง/ทแยง + เสา ตู้ ประตู → FloorRegion) · `layout.ts` (วางแผ่น/ตัด/รอบรู/หาจุดเริ่ม) · `quantity.ts` (ใช้เศษซ้ำ เผื่อแตก กล่อง กาว ยาแนว) · `labor.ts` (ค่าแรงประมาณพร้อมแหล่ง) · `estimate.ts` (ใบสรุป 3 ก้อน + โหมดพื้นที่)
 - `src/project/` — โครงโปรเจกต์หลายห้อง + บันทึกในเบราว์เซอร์
 - `src/catalog/` — type สินค้า/แบรนด์ · ตัวตรวจข้อมูลขาเข้า `validate.ts` · ข้อมูลตัวอย่าง
-- `src/render/` — `Product.maps` = ภาพวัสดุจริง (สี/normal/roughness ต่อกันได้ + ขนาดจริงต่อภาพ) แต่ละแผ่นอ่านคนละส่วนของภาพ (`surfaceUV.ts`) · ไม่มีภาพใช้ `textures.ts` วาดด้วยโค้ด · `scene.ts` ห้อง three.js · ภาพเว็บอยู่ `public/textures/` สร้างจาก `mat/` ด้วย `python -I scripts/prepare-textures.py` (`mat/` ไม่เข้า git)
+- `src/render/` — `Product.maps` = ภาพวัสดุจริง (สี/normal/roughness ต่อกันได้ + ขนาดจริงต่อภาพ) แต่ละแผ่นอ่านคนละส่วนของภาพ (`surfaceUV.ts`) · ไม่มีภาพใช้ `textures.ts` วาดด้วยโค้ด · `scene.ts` ห้อง three.js · `workshop.ts` พื้นที่ทำงานรอบห้อง (พื้นหลังสตูดิโอ grid เส้นบาง เงาบนพื้น เงาตามมุมผนัง/เสา) · `wallSpans.ts` ช่วงผนังทึบหลังตัดประตู · ภาพเว็บอยู่ `public/textures/` สร้างจาก `mat/` ด้วย `python -I scripts/prepare-textures.py` (`mat/` ไม่เข้า git)
 - `src/ui/` + `App.tsx` — หน้าจอ 4 ขั้น (ห้อง · กระเบื้อง · วิธีปู · สรุปราคา) บนภาพ 3D เต็มจอ · `Keypad` แป้นตัวเลข · `Sheet` แผ่นเลื่อน · `Pins` หมุดบนห้อง · `DimOverlay`/`CornerOverlay` ตัวเลขและองศาบนภาพ · `render/fit.ts` จัดกล้องให้พื้นอยู่ระหว่างแถบบน-ล่าง
 - `reports/` + `research_notes/` — งานวิจัยตลาดไทย 2026-12-04
 
