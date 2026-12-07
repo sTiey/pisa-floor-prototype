@@ -6,6 +6,7 @@ import type { Product } from '../catalog/types';
 import { bbox, rotate } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
 import { applyFit, fitView, type Insets } from './fit';
+import { surfaceUV } from './surfaceUV';
 import { faceMaps } from './textures';
 
 /*
@@ -164,7 +165,7 @@ export class FloorScene {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.userData.keep) v.dispose();
           m.dispose();
         }
       }
@@ -247,6 +248,21 @@ export class FloorScene {
     return m;
   }
 
+  /** A material image, loaded once and kept while the page is open (switching products back is instant). */
+  private texture(url: string, color: boolean): THREE.Texture {
+    let t = this.textures.get(url);
+    if (!t) {
+      t = new THREE.TextureLoader().load(url, () => (this.dirty = true));
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      t.userData.keep = true;
+      this.textures.set(url, t);
+    }
+    return t;
+  }
+  private textures = new Map<string, THREE.Texture>();
+
   setFloor(layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
     this.clear(this.floorGroup);
     this.clear(this.cutGroup);
@@ -263,13 +279,17 @@ export class FloorScene {
     grout.receiveShadow = true;
     this.floorGroup.add(grout);
 
-    const byFace: THREE.BufferGeometry[][] = Array.from({ length: p.faces }, () => []);
+    // Real material images: one material, each tile reads its own part of the image.
+    // Drawn-in-code faces: one material per face, each tile shows a whole face.
+    const real = p.maps;
+    const byFace: THREE.BufferGeometry[][] = Array.from({ length: real ? 1 : p.faces }, () => []);
     for (const piece of layout.pieces) {
       if (cleanPolygon(piece.poly).length < 3) continue;
-      const face = piece.key % p.faces;
+      const face = real ? 0 : piece.key % p.faces;
       const flip = ((piece.key >>> 7) & 1) === 1;
       const toUV = (x: number, y: number) => {
         const l = rotate({ x: x * 1000 - piece.cx, y: y * 1000 - piece.cy }, -piece.rotDeg);
+        if (real) return new THREE.Vector2(...surfaceUV(l, p.tile, real.sizeMm, piece.key));
         const u = (l.x + L / 2) / L, v = (l.y + W / 2) / W;
         return flip ? new THREE.Vector2(1 - u, 1 - v) : new THREE.Vector2(u, v);
       };
@@ -293,6 +313,20 @@ export class FloorScene {
 
     byFace.forEach((list, face) => {
       if (!list.length) return;
+      if (real) {
+        const mat = new THREE.MeshStandardMaterial({
+          map: this.texture(real.color, true),
+          normalMap: this.texture(real.normal, false),
+          normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
+          roughnessMap: this.texture(real.roughness, false),
+          roughness: Math.min(1, ROUGHNESS[p.finish] * 1.4),
+        });
+        const mesh = new THREE.Mesh(mergeGeometries(list), mat);
+        for (const g of list) g.dispose();
+        mesh.receiveShadow = true;
+        this.floorGroup.add(mesh);
+        return;
+      }
       const maps = faceMaps(p, face);
       const map = new THREE.CanvasTexture(maps.color);
       map.colorSpace = THREE.SRGBColorSpace;
@@ -448,6 +482,7 @@ export class FloorScene {
     this.clear(this.cutGroup);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
+    for (const t of this.textures.values()) t.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

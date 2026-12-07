@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.log
 .superpowers/
+# Tai's source materials (large .blend/.png); web copies live in public/textures (scripts/prepare-textures.py)
+mat/

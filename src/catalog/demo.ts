@@ -1,4 +1,4 @@
-import type { Brand, GroutColor, Product } from './types';
+import type { Brand, GroutColor, Product, SurfaceMaps } from './types';
 
 /*
  * Demo catalogue. Brand names are made up: real brands go in only after a deal.
@@ -49,6 +49,14 @@ export const brands: Brand[] = [
   },
 ];
 
+/** Wood images Tai prepared (ambientCG, CC0), web copies made by scripts/prepare-textures.py. */
+const woodMaps = (name: string): SurfaceMaps => ({
+  color: `/textures/wood/${name}/color.jpg`,
+  normal: `/textures/wood/${name}/normal.jpg`,
+  roughness: `/textures/wood/${name}/roughness.jpg`,
+  sizeMm: 1500,
+});
+
 export const products: Product[] = [
   // ---- A ----
   {
@@ -56,6 +64,7 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 10, pcsPerBox: 4, m2PerBox: 0.96,
     priceThb: 1099, priceUnit: 'box', rectified: true, finish: 'structured', faces: 12, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#c9a57a', dark: '#8c623d', rings: 9 },
+    maps: woodMaps('oak'),
   },
   {
     id: 'a-calacatta-60120', brandId: 'a', name: 'หินอ่อนขาวลายทอง', look: 'stone',
@@ -82,12 +91,14 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 200 }, thicknessMm: 9, pcsPerBox: 5, m2PerBox: 1.2,
     priceThb: 557, priceUnit: 'box', rectified: true, finish: 'structured', faces: 5, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#8a6446', dark: '#4e3423', rings: 11 },
+    maps: woodMaps('walnut'),
   },
   {
     id: 'b-teak-1590', brandId: 'b', name: 'ไม้สักทอง', look: 'wood',
     tile: { lengthMm: 900, widthMm: 150 }, thicknessMm: 10, pcsPerBox: 8, m2PerBox: 1.08,
     priceThb: 497, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'wood', light: '#b8834f', dark: '#7a4e2a', rings: 8 },
+    maps: woodMaps('teak'),
     rules: { patterns: ['straight', 'offset-third', 'offset-random'] }, // brand does not offer herringbone for this one
   },
   {

@@ -66,6 +66,17 @@ export interface Product {
   /** Number of different printed faces in the box. */
   faces: number;
   recommendedJointMm: number;
+  /** Drawn-in-code look: used when there are no material images, and for colours in thumbnails. */
   texture: TextureRecipe;
+  /** Images of the real material (tileable). When set, the floor uses these instead of `texture`. */
+  maps?: SurfaceMaps;
   rules?: ProductRules;
+}
+
+/** One tileable piece of material, as images under public/, and how much real floor one image covers. */
+export interface SurfaceMaps {
+  color: string;
+  normal: string;
+  roughness: string;
+  sizeMm: number;
 }

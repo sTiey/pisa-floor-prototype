@@ -5,6 +5,7 @@ const cache = new Map<string, string>();
 
 /** A small piece of floor (a few tiles with joints) so the card shows how the product reads when laid. */
 export function swatchUrl(p: Product): string {
+  if (p.maps) return p.maps.color; // the real material image itself
   const hit = cache.get(p.id);
   if (hit) return hit;
   const w = 320, h = 240;
