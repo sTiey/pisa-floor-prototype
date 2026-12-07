@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Product } from '../catalog/types';
 import { bbox, rotate } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
+import { applyFit, fitView, type Insets } from './fit';
 import { faceMaps } from './textures';
 
 /*
@@ -43,9 +44,10 @@ const regionShapes = (f: FloorRegion) => [toShape(cleanPolygon(f.outer), f.holes
 /** A piece of tile as shapes: its main part with holes, plus split-off bits. */
 const pieceShapes = (p: Piece) => [toShape(cleanPolygon(p.poly), p.holes ?? []), ...(p.extra ?? []).map((e) => toShape(cleanPolygon(e)))];
 
-/** A plain box (or cylinder, or a few steps) standing where the obstacle stands. */
-function obstacleMesh(o: Obstacle): THREE.Object3D {
-  const mat = new THREE.MeshStandardMaterial({ color: o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca', roughness: 0.75 });
+/** A plain box (or cylinder, or a few steps) standing where the obstacle stands. Selected ones are tinted. */
+function obstacleMesh(o: Obstacle, selected: boolean): THREE.Object3D {
+  const color = selected ? '#9db6d6' : o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca';
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
   const h = OBSTACLE_H[o.kind];
   const g = new THREE.Group();
   const cx = (o.x + o.w / 2) / 1000, cz = -(o.y + o.d / 2) / 1000;
@@ -69,10 +71,17 @@ function obstacleMesh(o: Obstacle): THREE.Object3D {
     if (c instanceof THREE.Mesh) {
       c.castShadow = true;
       c.receiveShadow = true;
+      c.userData.obstacleId = o.id;
     }
   });
   return g;
 }
+
+const VIEW_DIR: Record<ViewMode, THREE.Vector3> = {
+  room: new THREE.Vector3(-0.38, 0.8, 0.95).normalize(),
+  top: new THREE.Vector3(0, 1, 0.001).normalize(),
+};
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class FloorScene {
   private renderer: THREE.WebGLRenderer;
@@ -80,6 +89,7 @@ export class FloorScene {
   private camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
   private controls: OrbitControls;
   private roomGroup = new THREE.Group();
+  private wallGroup = new THREE.Group();
   private floorGroup = new THREE.Group();
   private cutGroup = new THREE.Group();
   private sun = new THREE.DirectionalLight(0xfff4e6, 1.6);
@@ -89,6 +99,13 @@ export class FloorScene {
   private listeners = new Set<() => void>();
   private raf = 0;
   private resize: ResizeObserver;
+  private insets: Insets = { top: 0, bottom: 0 };
+  private offsetY = 0;
+  private tween: { from: { p: THREE.Vector3; t: THREE.Vector3; o: number }; to: { p: THREE.Vector3; t: THREE.Vector3; o: number }; t0: number } | null = null;
+  private selected: string | null = null;
+  private fitted = false;
+  private obstacles: Obstacle[] = [];
+  private raycaster = new THREE.Raycaster();
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -108,7 +125,7 @@ export class FloorScene {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.01;
-    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.floorGroup, this.cutGroup);
+    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.floorGroup, this.cutGroup);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -120,6 +137,7 @@ export class FloorScene {
     this.fit();
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
+      if (this.tween) this.step();
       if (this.controls.update()) this.dirty = true;
       if (this.dirty) {
         this.renderer.render(this.scene, this.camera);
@@ -135,6 +153,7 @@ export class FloorScene {
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    this.camera.setViewOffset(w, h, 0, this.offsetY, w, h);
     this.camera.updateProjectionMatrix();
     this.dirty = true;
   }
@@ -154,9 +173,12 @@ export class FloorScene {
   }
 
   setRoom(outline: Polygon, floor: FloorRegion, obstacles: Obstacle[] = [], doors: Door[] = []) {
+    this.lastDoors = doors;
     this.room = outline;
     this.floor = floor;
+    this.obstacles = obstacles;
     this.clear(this.roomGroup);
+    this.clear(this.wallGroup);
     const wallMat = new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.92 });
     wallMat.shadowSide = THREE.DoubleSide;
     const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
@@ -178,10 +200,10 @@ export class FloorScene {
       let t = 0;
       for (const [s0, s1] of [...spans, [L, L] as [number, number]]) {
         if (s0 > t) {
-          this.roomGroup.add(this.wallQuad(at(t), at(s0), 0, WALL_H, 0, wallMat));
-          this.roomGroup.add(this.wallQuad(at(t), at(s0), 0, 0.08, 0.012, skirtMat));
+          this.wallGroup.add(this.wallQuad(at(t), at(s0), 0, WALL_H, 0, wallMat));
+          this.wallGroup.add(this.wallQuad(at(t), at(s0), 0, 0.08, 0.012, skirtMat));
         }
-        if (s1 > s0) this.roomGroup.add(this.wallQuad(at(s0), at(s1), DOOR_H, WALL_H, 0, wallMat));
+        if (s1 > s0) this.wallGroup.add(this.wallQuad(at(s0), at(s1), DOOR_H, WALL_H, 0, wallMat));
         t = Math.max(t, s1);
       }
     }
@@ -189,7 +211,7 @@ export class FloorScene {
     slab.geometry.rotateX(-Math.PI / 2);
     slab.receiveShadow = true;
     this.roomGroup.add(slab);
-    for (const o of obstacles) this.roomGroup.add(obstacleMesh(o));
+    for (const o of obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected));
 
     const b = bbox(outline);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
@@ -304,30 +326,79 @@ export class FloorScene {
     this.dirty = true;
   }
 
-  setView(mode: ViewMode) {
-    const b = bbox(this.room);
-    const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
-    const w = (b.maxX - b.minX) / 1000, dep = (b.maxY - b.minY) / 1000;
-    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const hHalf = Math.atan(Math.tan(vHalf) * this.camera.aspect);
-    // Leave room around the floor for the dimension lines (about 0.4 m out) and their labels.
-    const margin = 1.0;
-    if (mode === 'top') {
-      this.controls.target.set(cx, 0, cz + 0.12 * (dep + margin));
-      const dist = Math.max((w + margin * 2) / 2 / Math.tan(hHalf), (dep + margin * 2) / 2 / Math.tan(vHalf)) * 1.08;
-      this.camera.position.set(cx, dist, this.controls.target.z + 0.001);
-    } else {
-      // fit the floor's bounding sphere from the front-left, looking down about 40 degrees;
-      // aim a little in front of the centre so the floor sits above the buttons at the bottom
-      const r = Math.hypot(w, dep) / 2 + margin * 0.6;
-      const dist = r / Math.sin(Math.min(vHalf, hHalf));
-      this.controls.target.set(cx, 0, cz + 0.1 * dep);
-      const dir = new THREE.Vector3(-0.38, 0.8, 0.95).normalize();
-      const t = this.controls.target;
-      this.camera.position.set(t.x + dir.x * dist, dir.y * dist, t.z + dir.z * dist);
+  /** Bars and sheets covering the top and bottom of the view, in CSS pixels. The next fit keeps the floor between them. */
+  setInsets(insets: Insets) {
+    this.insets = insets;
+  }
+
+  /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
+  setView(mode?: ViewMode) {
+    const h = this.host.clientHeight, w = this.host.clientWidth;
+    if (!w || !h || !this.room.length) return;
+    let dir = mode ? VIEW_DIR[mode] : this.camera.position.clone().sub(this.controls.target).normalize();
+    if (!Number.isFinite(dir.x) || dir.lengthSq() < 0.5) dir = VIEW_DIR.room;
+    const f = fitView(bbox(this.room), { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir, insets: this.insets, marginM: 0.6 });
+    const to = { p: f.position, t: f.target, o: f.offsetY };
+    if (!this.fitted || reduceMotion()) {
+      this.fitted = true;
+      this.tween = null;
+      this.apply(to);
+      return;
     }
+    this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now() };
+    this.dirty = true;
+  }
+
+  private apply(v: { p: THREE.Vector3; t: THREE.Vector3; o: number }) {
+    this.offsetY = v.o;
+    this.controls.target.copy(v.t);
+    applyFit(this.camera, { position: v.p, target: v.t, offsetY: v.o }, this.host.clientWidth, this.host.clientHeight);
     this.controls.update();
     this.dirty = true;
+  }
+
+  private step() {
+    const tw = this.tween!;
+    const k = Math.min(1, (performance.now() - tw.t0) / 320);
+    const e = 1 - (1 - k) ** 3;
+    this.apply({ p: tw.from.p.clone().lerp(tw.to.p, e), t: tw.from.t.clone().lerp(tw.to.t, e), o: tw.from.o + (tw.to.o - tw.from.o) * e });
+    if (k >= 1) this.tween = null;
+  }
+
+  setWalls(on: boolean) {
+    this.wallGroup.visible = on;
+    this.dirty = true;
+  }
+
+  /** Tint one obstacle as selected (or none). */
+  setSelected(id: string | null) {
+    if (id === this.selected) return;
+    this.selected = id;
+    this.setRoom(this.room, this.floor, this.obstacles, this.lastDoors);
+  }
+  private lastDoors: Door[] = [];
+
+  /** Turn finger rotation off while something is being dragged. */
+  setOrbit(on: boolean) {
+    this.controls.enabled = on;
+  }
+
+  private ray(clientX: number, clientY: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
+    return this.raycaster;
+  }
+
+  /** The obstacle under the finger, if any. */
+  pickObstacle(clientX: number, clientY: number): string | null {
+    const hit = this.ray(clientX, clientY).intersectObjects(this.roomGroup.children, true).find((h) => h.object.userData.obstacleId);
+    return hit ? (hit.object.userData.obstacleId as string) : null;
+  }
+
+  /** Plan point (mm) on the floor under the finger, or null when the finger is above the horizon. */
+  floorPoint(clientX: number, clientY: number): Pt | null {
+    const p = this.ray(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return p ? { x: p.x * 1000, y: -p.z * 1000 } : null;
   }
 
   /** Called after every frame that moved; for HTML labels that follow the floor. */
@@ -352,9 +423,21 @@ export class FloorScene {
     return { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000, topDown: this.controls.getPolarAngle() < 0.35 };
   }
 
+  /** Picture of the room for the quote: the view cropped to the room (walls included when shown), not the whole screen. */
   snapshot(): string {
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    const src = this.renderer.domElement;
+    const k = src.width / (this.host.clientWidth || 1);
+    const pts = this.room.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallGroup.visible ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
+    if (!pts.length) return src.toDataURL('image/png');
+    const pad = 24;
+    const x0 = Math.max(0, Math.min(...pts.map((q) => q.x)) - pad) * k, x1 = Math.min(this.host.clientWidth, Math.max(...pts.map((q) => q.x)) + pad) * k;
+    const y0 = Math.max(0, Math.min(...pts.map((q) => q.y)) - pad) * k, y1 = Math.min(this.host.clientHeight, Math.max(...pts.map((q) => q.y)) + pad) * k;
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(x1 - x0));
+    out.height = Math.max(1, Math.round(y1 - y0));
+    out.getContext('2d')!.drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out.toDataURL('image/png');
   }
 
   dispose() {
@@ -364,6 +447,7 @@ export class FloorScene {
     this.clear(this.floorGroup);
     this.clear(this.cutGroup);
     this.clear(this.roomGroup);
+    this.clear(this.wallGroup);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

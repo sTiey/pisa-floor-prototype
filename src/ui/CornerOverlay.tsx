@@ -49,32 +49,3 @@ export function CornerOverlay(props: { scene: FloorScene; poly: Polygon; angles:
     </>
   );
 }
-
-/** Same bar as the size editor, for a corner angle in degrees. */
-export function AngleEditor(props: { label: string; deg: number; onChange: (d: number) => void; onDone: () => void }) {
-  const set = (d: number) => props.onChange(Math.min(270, Math.max(30, Math.round(d * 10) / 10)));
-  const step = (d: number) => (
-    <button type="button" className="big-step" aria-label={`${props.label} ${d > 0 ? '+' : ''}${d}°`} onClick={() => set(props.deg + d)}>
-      {d > 0 ? '+' : '−'}
-      {Math.abs(d)}°
-    </button>
-  );
-  return (
-    <div className="dim-editor" role="dialog" aria-label={props.label}>
-      <div className="dim-editor-head">
-        <span>{props.label}</span>
-        <button type="button" className="primary small" onClick={props.onDone}>
-          {T.done}
-        </button>
-      </div>
-      <div className="dim-editor-row">
-        {step(-5)}
-        {step(-1)}
-        <output className="angle-value num">{fmtDeg(props.deg)}</output>
-        {step(1)}
-        {step(5)}
-      </div>
-      <p className="hint">{T.angleHint}</p>
-    </div>
-  );
-}

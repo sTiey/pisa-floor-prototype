@@ -13,6 +13,8 @@ export interface DimDef {
   valueMm: number;
   /** Always label on the room side (notches, offsets along a wall). */
   inside?: boolean;
+  /** Distance from the measured line to the dimension line; 0 draws the label on the line itself. */
+  offsetMm?: number;
 }
 
 const OFFSET = 380; // mm from the measured line to the dimension line
@@ -30,25 +32,21 @@ interface Parts {
 /**
  * Architect-style dimension lines drawn over the 3D view. Near edges get their line outside the
  * floor; edges whose wall faces the camera get it inside the floor so the wall cannot hide it.
- * In "add part" mode it shows a + on each wall instead.
  */
 export function DimOverlay(props: {
   scene: FloorScene;
   dims: DimDef[];
   active: string | null;
   onPick: (k: string) => void;
-  targets?: { edge: number; a: Pt; b: Pt }[];
-  onTarget?: (edge: number) => void;
 }) {
-  const { scene, dims, targets } = props;
+  const { scene, dims } = props;
   const parts = useRef<Record<string, Partial<Parts>>>({});
-  const plus = useRef<Record<number, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     const place = () => {
       const cam = scene.cameraPlan();
       const placed: { x: number; y: number; w: number; h: number }[] = [];
-      for (const d of targets ? [] : dims) {
+      for (const d of dims) {
         const p = parts.current[d.key] as Parts | undefined;
         if (!p?.btn || !p.line) continue;
         const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y;
@@ -58,7 +56,8 @@ export function DimOverlay(props: {
         const near = (cam.x - m.x) * nIn.x + (cam.y - m.y) * nIn.y < 0;
         const s = !d.inside && (cam.topDown || near) ? -1 : 1;
         const at = (q: Pt, k: number) => scene.project(q.x + nIn.x * s * k, q.y + nIn.y * s * k, 0.01);
-        const A = at(d.a, OFFSET), B = at(d.b, OFFSET), M = at(m, OFFSET);
+        const off = d.offsetMm ?? OFFSET;
+        const A = at(d.a, off), B = at(d.b, off), M = at(m, off);
         const show = A.ok && B.ok && M.ok;
         const set = (el: SVGLineElement, p: { x: number; y: number }, q: { x: number; y: number }) => {
           el.setAttribute('x1', String(p.x));
@@ -67,8 +66,8 @@ export function DimOverlay(props: {
           el.setAttribute('y2', String(q.y));
         };
         set(p.line, A, B);
-        set(p.ext1, at(d.a, 60), at(d.a, OFFSET + EXT));
-        set(p.ext2, at(d.b, 60), at(d.b, OFFSET + EXT));
+        set(p.ext1, at(d.a, Math.min(60, off)), at(d.a, off ? off + EXT : 0));
+        set(p.ext2, at(d.b, Math.min(60, off)), at(d.b, off ? off + EXT : 0));
         const ux = B.x - A.x, uy = B.y - A.y;
         const ul = Math.hypot(ux, uy) || 1;
         const tx = ((ux - uy) / ul) * 6, ty = ((uy + ux) / ul) * 6;
@@ -91,41 +90,14 @@ export function DimOverlay(props: {
         placed.push({ x: lx, y: ly, w: hw * 2, h: hh * 2 });
         p.btn.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -50%)`;
       }
-      for (const t of targets ?? []) {
-        const el = plus.current[t.edge];
-        if (!el) continue;
-        const dx = t.b.x - t.a.x, dy = t.b.y - t.a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const q = scene.project((t.a.x + t.b.x) / 2 + (dy / len) * 450, (t.a.y + t.b.y) / 2 - (dx / len) * 450, 0.01);
-        el.style.display = q.ok ? '' : 'none';
-        el.style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)`;
-      }
     };
     return scene.onViewChange(place);
-  }, [scene, dims, targets]);
+  }, [scene, dims]);
 
   const ref = (k: string, part: keyof Parts) => (el: SVGLineElement | HTMLButtonElement | null) => {
     if (!el) return;
     (parts.current[k] ??= {})[part] = el as never;
   };
-
-  if (targets)
-    return (
-      <>
-        {targets.map((t) => (
-          <button
-            key={t.edge}
-            ref={(el) => void (plus.current[t.edge] = el)}
-            type="button"
-            className="add-target"
-            aria-label={T.addPart}
-            onClick={() => props.onTarget?.(t.edge)}
-          >
-            +
-          </button>
-        ))}
-      </>
-    );
 
   return (
     <>
