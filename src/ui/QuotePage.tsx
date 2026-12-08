@@ -1,58 +1,85 @@
 import { useState } from 'react';
-import type { Brand, GroutColor, Product } from '../catalog/types';
-import type { Quote } from '../engine/estimate';
+import { brandOf } from '../catalog/demo';
 import { bbox } from '../engine/geometry';
-import type { Layout, Polygon } from '../engine/types';
+import type { Layout } from '../engine/types';
+import { transitions, type FloorGroup } from '../plan/floors';
+import { edgeGeom } from '../plan/poly';
+import type { PlanQuote } from '../plan/quote';
+import type { Plan } from '../plan/types';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
-import { seenDate } from './SummaryStep';
+import { accessoryName, groutName, productOf, seenDate } from './SummaryStep';
 
-/** Top view of the laid floor, cut pieces in amber: the same pieces the quote counted. */
-function PlanSvg(props: { outline: Polygon; holes: Polygon[]; layout: Layout; fill: string }) {
-  const b = bbox(props.outline);
-  const pad = 200;
+/** Top view of the whole unit: every floor's pieces (cut ones amber), room names and areas, transition strips. */
+function PlanSvg(props: { plan: Plan; floors: { group: FloorGroup; layout: Layout }[]; areaM2: Record<string, number> }) {
+  const pts = props.plan.rooms.flatMap((r) => r.poly);
+  const b = bbox(pts);
+  const pad = 300;
   const w = b.maxX - b.minX + pad * 2, h = b.maxY - b.minY + pad * 2;
   const pt = (p: { x: number; y: number }) => `${p.x - b.minX + pad},${b.maxY - p.y + pad}`;
+  const strips = new Set(transitions(props.plan).map((t) => t.openingId));
+  const font = Math.max(160, Math.min(w, h) / 28);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="plan" role="img" aria-label={T.planTitle}>
-      {props.layout.pieces.flatMap((p, i) =>
-        [p.poly, ...(p.extra ?? [])].map((poly, j) => (
-          <polygon key={`${i}-${j}`} points={poly.map(pt).join(' ')} fill={p.kind === 'cut' ? '#f59e0b' : props.fill} stroke="#8d8a84" strokeWidth={8} />
-        )),
+    <svg viewBox={`0 0 ${w} ${h}`} className="plan" role="img" aria-label={T.planUnit}>
+      {props.floors.flatMap(({ group, layout }) => {
+        const p = productOf(group.finish.productId);
+        const fill = p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
+        return layout.pieces.flatMap((q, i) =>
+          [q.poly, ...(q.extra ?? [])].map((poly, j) => (
+            <polygon key={`${group.key}-${i}-${j}`} points={poly.map(pt).join(' ')} fill={q.kind === 'cut' ? '#f59e0b' : fill} stroke="#8d8a84" strokeWidth={8} />
+          )),
+        );
+      })}
+      {props.floors.flatMap(({ group }) =>
+        group.region.holes.map((hole, i) => <polygon key={`${group.key}h${i}`} points={hole.map(pt).join(' ')} fill="#cfcac0" stroke="#0f172a" strokeWidth={12} />),
       )}
-      {props.holes.map((h, i) => (
-        <polygon key={`h${i}`} points={h.map(pt).join(' ')} fill="#cfcac0" stroke="#0f172a" strokeWidth={12} />
+      {props.plan.rooms.map((r) => (
+        <polygon key={r.id} points={r.poly.map(pt).join(' ')} fill={r.finish ? 'none' : '#ece8e1'} stroke="#0f172a" strokeWidth={30} />
       ))}
-      <polygon points={props.outline.map(pt).join(' ')} fill="none" stroke="#0f172a" strokeWidth={30} />
+      {props.plan.rooms.flatMap((r) => (r.holes ?? []).map((h, i) => <polygon key={`${r.id}h${i}`} points={h.map(pt).join(' ')} fill="#fff" stroke="#0f172a" strokeWidth={30} />))}
+      {props.plan.openings
+        .filter((o) => strips.has(o.id))
+        .map((o) => {
+          const room = props.plan.rooms.find((r) => r.id === o.roomA);
+          if (!room) return null;
+          const e = edgeGeom(room.poly, o.edgeA);
+          const at = (s: number) => ({ x: e.a.x + e.t.x * s + e.normal.x * 50, y: e.a.y + e.t.y * s + e.normal.y * 50 });
+          const [s, t] = [at(o.offsetMm), at(o.offsetMm + o.widthMm)];
+          return <polyline key={o.id} points={`${pt(s)} ${pt(t)}`} stroke="#b45309" strokeWidth={70} />;
+        })}
+      {props.plan.rooms.map((r) => {
+        const rb = bbox(r.poly);
+        const c = { x: (rb.minX + rb.maxX) / 2, y: (rb.minY + rb.maxY) / 2 };
+        const [x, y] = pt(c).split(',').map(Number);
+        return (
+          <text key={`t${r.id}`} x={x} y={y} textAnchor="middle" fontSize={font} fill="#0f172a" stroke="#fff" strokeWidth={font / 8} paintOrder="stroke">
+            <tspan x={x}>{r.name}</tspan>
+            <tspan x={x} dy={font * 1.2}>
+              {r.finish ? `${fmt(props.areaM2[r.id] ?? 0)} ${T.units.m2}` : T.notTiled}
+            </tspan>
+          </text>
+        );
+      })}
     </svg>
   );
 }
 
-export function QuotePage(props: {
-  q: Quote;
-  product: Product;
-  brand: Brand;
-  grout: GroutColor;
-  outline: Polygon;
-  holes: Polygon[];
-  layout: Layout | null;
-  snapshot: string | null;
-  onClose: () => void;
-}) {
-  const { q, product, brand } = props;
+export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: FloorGroup; layout: Layout }[]; snapshot: string | null; onClose: () => void }) {
+  const { pq, plan } = props;
   const [contact, setContact] = useState(false);
   const today = new Date();
   const until = new Date(today.getTime() + 7 * 86400000);
   const d = (x: Date) => x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-  const accName = (id: string) => brand.accessories.find((a) => a.kind === id)?.name ?? id;
-  const fill = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
+  const brandNames = [...new Set(pq.materials.map((m) => brandOf(productOf(m.productId)).name))];
+  const firstBrand = pq.materials.length ? brandOf(productOf(pq.materials[0].productId)) : null;
+  const strips = transitions(plan).length;
   return (
     <div className="quote-page" role="dialog" aria-label={T.quoteTitle}>
       <div className="quote-sheet">
         <header className="quote-head">
           <div>
             <b>Pisa</b>
-            <span>{brand.name}</span>
+            <span>{brandNames.join(' · ')}</span>
           </div>
           <div className="num">
             {T.quoteTitle}
@@ -64,29 +91,34 @@ export function QuotePage(props: {
           </div>
         </header>
         {props.snapshot && <img src={props.snapshot} alt={T.viewRoom} className="quote-img" />}
-        {props.layout && <PlanSvg outline={props.outline} holes={props.holes} layout={props.layout} fill={fill} />}
-        <p className="hint">
-          {product.name} {T.sizeCm(product.tile.lengthMm, product.tile.widthMm)}, {T.area(fmt(q.areaM2))}
-        </p>
+        <PlanSvg plan={plan} floors={props.floors} areaM2={Object.fromEntries(pq.rooms.map((r) => [r.roomId, r.areaM2]))} />
+        {strips > 0 && <p className="hint">{T.transitionsAt(strips)}</p>}
         <table className="quote-table">
           <tbody>
             <tr className="sec">
               <td colSpan={3}>{T.blocks.materials}</td>
             </tr>
-            <tr>
-              <td>{T.tileLine}</td>
-              <td className="num">
-                {q.boxes} {T.units.box}
-              </td>
-              <td className="num">{T.baht(q.totals.materials)}</td>
-            </tr>
+            {pq.materials.map((m) => {
+              const p = productOf(m.productId);
+              return (
+                <tr key={m.productId}>
+                  <td>
+                    {p.name} {T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}
+                  </td>
+                  <td className="num">
+                    {m.qty} {T.units.box}
+                  </td>
+                  <td className="num">{T.baht(m.costThb)}</td>
+                </tr>
+              );
+            })}
             <tr className="sec">
               <td colSpan={3}>{T.blocks.supplies}</td>
             </tr>
-            {q.supplies.map((s) => (
-              <tr key={s.id}>
+            {pq.supplies.map((s) => (
+              <tr key={`${s.brandId}${s.id}${s.groutId ?? ''}`}>
                 <td>
-                  {s.id === 'grout' ? T.groutLine(s.qty, props.grout.name) : accName(s.id)}
+                  {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.brandId, s.groutId)) : accessoryName(s.brandId, s.id)}
                   {s.estimate && <em className="tag">{T.estimateTag}</em>}
                 </td>
                 <td className="num">
@@ -98,32 +130,38 @@ export function QuotePage(props: {
             <tr className="sec">
               <td colSpan={3}>{T.blocks.labor}</td>
             </tr>
-            {q.labor.map((l) => (
-              <tr key={l.id}>
-                <td>
-                  {T.labor[l.id]}
-                  <em className="tag">{T.estimateTag}</em>
-                  {l.source === 'none' && <small> ({T.noSource})</small>}
+            {pq.rooms.map((r) => [
+              <tr key={r.roomId} className="room-row">
+                <td colSpan={3}>
+                  <b>{r.name}</b> {r.finish ? T.area(fmt(r.areaM2)) : T.notTiled}
                 </td>
-                <td className="num">
-                  {fmt(l.qty, l.unit === 'm' ? 1 : 2)} {T.units[l.unit]}
-                </td>
-                <td className="num">{T.baht(l.costThb)}</td>
-              </tr>
-            ))}
+              </tr>,
+              ...r.labor.map((l) => (
+                <tr key={`${r.roomId}${l.id}`}>
+                  <td>
+                    {T.labor[l.id]}
+                    <em className="tag">{T.estimateTag}</em>
+                    {l.source === 'none' && <small> ({T.noSource})</small>}
+                  </td>
+                  <td className="num">
+                    {fmt(l.qty, l.unit === 'm' ? 1 : 2)} {T.units[l.unit]}
+                  </td>
+                  <td className="num">{T.baht(l.costThb)}</td>
+                </tr>
+              )),
+            ])}
             <tr className="total">
               <td colSpan={2}>{T.total}</td>
-              <td className="num">{T.baht(q.totals.all)}</td>
+              <td className="num">{T.baht(pq.totals.all)}</td>
             </tr>
           </tbody>
         </table>
-        <p className="hint">{T.vat(q.vatIncluded)}</p>
+        <p className="hint">{T.vat(pq.vatIncluded)}</p>
         <p className="hint">{T.priceNote}</p>
         <p className="hint">
           {T.sourcesTitle}{' '}
-          {[...new Set(q.labor.filter((l) => l.source !== 'none').map((l) => `${l.source.split(':')[0]} (${T.rateSeen(seenDate(l.seen))})`))].join(', ')}
+          {[...new Set(pq.labor.filter((l) => l.source !== 'none').map((l) => `${l.source.split(':')[0]} (${T.rateSeen(seenDate(l.seen))})`))].join(', ')}
         </p>
-        {!q.byLayout && <p className="hint">{T.byFormula}</p>}
         <p className="hint">{T.simulatedNote}</p>
       </div>
       <div className="quote-actions">
@@ -133,11 +171,11 @@ export function QuotePage(props: {
         <button type="button" className="ghost" onClick={() => window.print()}>
           {T.printSave}
         </button>
-        <button type="button" className="primary" onClick={() => setContact(true)}>
+        <button type="button" className="primary" disabled={!firstBrand} onClick={() => setContact(true)}>
           {T.askDealer}
         </button>
       </div>
-      {contact && <ContactDealer brandId={brand.id} onClose={() => setContact(false)} />}
+      {contact && firstBrand && <ContactDealer brandId={firstBrand.id} onClose={() => setContact(false)} />}
     </div>
   );
 }

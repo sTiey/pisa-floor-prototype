@@ -1,0 +1,46 @@
+import { loadProject } from '../project/storage';
+import { fromV1 } from './migrate';
+import { isSimpleOrthogonal, validRoomShape } from './poly';
+import type { Plan } from './types';
+
+const KEY = 'pisa-floor:v2';
+const FLOORS = ['flat', 'uneven', 'overlay', 'remove'];
+
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const str = (v: unknown) => typeof v === 'string';
+
+/** A save from another build can have another shape: check before the screens touch it. */
+function validPlan(p: Plan): boolean {
+  if (p?.version !== 2 || !Array.isArray(p.rooms) || !p.rooms.length || !Array.isArray(p.openings)) return false;
+  if (!num(p.wallMm?.inner) || !num(p.wallMm?.outer) || !FLOORS.includes(p.floorState)) return false;
+  const roomsOk = p.rooms.every(
+    (r) =>
+      str(r?.id) && str(r.name) && Array.isArray(r.poly) && r.poly.every((q) => num(q?.x) && num(q?.y)) && isSimpleOrthogonal(r.poly) &&
+      (r.holes === undefined || (Array.isArray(r.holes) && r.holes.every((h) => Array.isArray(h) && h.every((q) => num(q?.x) && num(q?.y))) && validRoomShape(r.poly, r.holes))) &&
+      Array.isArray(r.obstacles) && (r.finish === null || str(r.finish?.productId)) && typeof r.site?.wet === 'boolean',
+  );
+  const ids = new Set(p.rooms.map((r) => r.id));
+  const openingsOk = p.openings.every(
+    (o) => str(o?.id) && (o.kind === 'door' || o.kind === 'open') && ids.has(o.roomA) && num(o.edgeA) && num(o.offsetMm) && num(o.widthMm) && (o.roomB === undefined || ids.has(o.roomB)) && (o.hingeEnd === undefined || typeof o.hingeEnd === 'boolean'),
+  );
+  return roomsOk && openingsOk;
+}
+
+/** The saved plan; a save from the single-room build is turned into a plan the first time. */
+export function loadPlan(s: Pick<Storage, 'getItem'>): Plan | null {
+  try {
+    const raw = s.getItem(KEY);
+    if (!raw) {
+      const v1 = loadProject(s);
+      return v1 ? fromV1(v1) : null;
+    }
+    const p = JSON.parse(raw) as Plan;
+    return validPlan(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlan(s: Pick<Storage, 'setItem'>, p: Plan): void {
+  s.setItem(KEY, JSON.stringify(p));
+}

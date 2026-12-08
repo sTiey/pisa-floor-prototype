@@ -197,7 +197,7 @@ const ON_WALL_MM = 5;
 
 const ccw = (p: Polygon): Polygon => (signedArea(p) < 0 ? [...p].reverse() : p);
 
-function obstaclePath(o: Obstacle): Polygon {
+export function obstaclePath(o: Obstacle): Polygon {
   if (o.kind === 'column-round') {
     const r = o.w / 2, cx = o.x + r, cy = o.y + r;
     return Array.from({ length: ROUND_SEGMENTS }, (_, i) => {

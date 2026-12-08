@@ -13,6 +13,8 @@ export interface KeypadSpec {
   decimal?: boolean;
   /** Small line under the value, e.g. the length in metres. */
   note?: (v: number) => string;
+  /** One more thing to do with what is being sized, next to the close button (e.g. take a split out). */
+  extra?: { label: string; onClick: () => void };
 }
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -57,6 +59,11 @@ export function Keypad(props: KeypadSpec & { onOk: (v: number) => string | null;
     <div className="sheet keypad" role="dialog" aria-label={props.title}>
       <div className="sheet-head">
         <b>{props.title}</b>
+        {props.extra && (
+          <button type="button" className="chip kp-extra" onClick={props.extra.onClick}>
+            {props.extra.label}
+          </button>
+        )}
         <button type="button" className="round-btn" aria-label={T.close} onClick={props.onClose}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />

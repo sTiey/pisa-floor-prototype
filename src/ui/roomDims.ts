@@ -1,59 +1,23 @@
 import type { Door, Obstacle, Pt, Polygon } from '../engine/types';
-import { partOf, type AddedPart, type Room } from '../project/model';
+import type { AddedPart } from '../project/model';
 import { T } from '../text';
-import type { DimDef } from './DimOverlay';
+
+/** A size shown on the plan and typed on the number pad. */
+export interface DimDef {
+  key: string;
+  /** What the size is, for the number pad title and screen readers. */
+  label: string;
+  /** Line being measured, plan mm, in the room's counter-clockwise direction. */
+  a: Pt;
+  b: Pt;
+  valueMm: number;
+  /** Label on the room side (left of a->b) rather than outside. */
+  inside?: boolean;
+  /** Distance from the measured line to the dimension line. */
+  offsetMm?: number;
+}
 
 /** Labels for a room entered as a template with added parts. Keys: w d a b, e<i>len e<i>depth e<i>offset. */
-export function partDims(room: Room): DimDef[] {
-  if (room.shape.mode !== 'parts') return [];
-  const { template: t, dims, extra } = room.shape;
-  const { w, d, a, b } = dims;
-  const out: DimDef[] = [];
-  if (t === 'T') out.push({ key: 'w', label: T.dimLabel.w, a: { x: w, y: d }, b: { x: 0, y: d }, valueMm: w });
-  else out.push({ key: 'w', label: T.dimLabel.w, a: { x: 0, y: 0 }, b: { x: w, y: 0 }, valueMm: w });
-  out.push({ key: 'd', label: T.dimLabel.d, a: { x: 0, y: d }, b: { x: 0, y: 0 }, valueMm: d });
-  if (t === 'L') {
-    out.push({ key: 'a', label: T.dimLabel.a.L, a: { x: w, y: d - b }, b: { x: w - a, y: d - b }, valueMm: a, inside: true });
-    out.push({ key: 'b', label: T.dimLabel.b.L, a: { x: w - a, y: d - b }, b: { x: w - a, y: d }, valueMm: b, inside: true });
-  }
-  if (t === 'U') {
-    out.push({ key: 'a', label: T.dimLabel.a.U, a: { x: (w + a) / 2, y: d - b }, b: { x: (w - a) / 2, y: d - b }, valueMm: a, inside: true });
-    out.push({ key: 'b', label: T.dimLabel.b.U, a: { x: (w + a) / 2, y: d }, b: { x: (w + a) / 2, y: d - b }, valueMm: b, inside: true });
-  }
-  if (t === 'T') {
-    out.push({ key: 'a', label: T.dimLabel.a.T, a: { x: (w - a) / 2, y: 0 }, b: { x: (w + a) / 2, y: 0 }, valueMm: a });
-    out.push({ key: 'b', label: T.dimLabel.b.T, a: { x: w, y: d - b }, b: { x: w, y: d }, valueMm: b });
-  }
-  extra.forEach((e, i) => out.push(...addedPartDims(e, i)));
-  return out;
-}
-
-function addedPartDims(e: AddedPart, i: number): DimDef[] {
-  const p = partOf(e);
-  const x0 = p.x, x1 = p.x + p.w, y0 = p.y, y1 = p.y + p.d;
-  const wallStart: Pt = e.along === 'x' ? { x: e.wallMin, y: e.wallAt } : { x: e.wallAt, y: e.wallMin };
-  const partStart: Pt = e.along === 'x' ? { x: x0, y: e.wallAt } : { x: e.wallAt, y: y0 };
-  let far: [Pt, Pt], side: [Pt, Pt];
-  if (e.along === 'x') {
-    far = e.out > 0 ? [{ x: x1, y: y1 }, { x: x0, y: y1 }] : [{ x: x0, y: y0 }, { x: x1, y: y0 }];
-    side = [{ x: x1, y: y0 }, { x: x1, y: y1 }];
-  } else {
-    far = e.out > 0 ? [{ x: x1, y: y0 }, { x: x1, y: y1 }] : [{ x: x0, y: y1 }, { x: x0, y: y0 }];
-    side = [{ x: x1, y: y1 }, { x: x0, y: y1 }];
-  }
-  return [
-    { key: `e${i}len`, label: T.dimLabel.len, a: far[0], b: far[1], valueMm: e.len },
-    { key: `e${i}depth`, label: T.dimLabel.depth, a: side[0], b: side[1], valueMm: e.depth },
-    { key: `e${i}offset`, label: T.dimLabel.offset, a: wallStart, b: partStart, valueMm: e.offset, inside: true },
-  ];
-}
-
-/** Detail mode: every wall's measured length on its edge. Keys wall<i>. */
-export function wallDims(poly: Polygon, lengths: number[]): DimDef[] {
-  return poly.map((a, i) => ({ key: `wall${i}`, label: T.wallN(i + 1), a, b: poly[(i + 1) % poly.length], valueMm: lengths[i] ?? 0 }));
-}
-
-/** "+" spots in the middle of each straight wall of the outline, for adding a part there. */
 export function addTargets(outer: Polygon): { edge: number; a: Pt; b: Pt }[] {
   return outer
     .map((a, i) => ({ edge: i, a, b: outer[(i + 1) % outer.length] }))

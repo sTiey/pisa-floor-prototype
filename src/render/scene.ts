@@ -3,8 +3,15 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Product } from '../catalog/types';
-import { bbox, rotate } from '../engine/geometry';
+import { bbox, nestHoles, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
+import { adjacency, roomOpenings } from '../plan/adjacency';
+import { difference, FillRule, union } from 'clipper2-ts';
+import { fromClip, toClip } from '../engine/region';
+import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline } from './annotations';
+import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
+import type { FloorGroup } from '../plan/floors';
+import type { Plan } from '../plan/types';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
@@ -21,6 +28,9 @@ import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from 
 
 const WALL_H = 2.6;
 const DOOR_H = 2.0;
+/** Height a wall drops to when it stands between the camera and the room, and when walls are switched off. */
+const WALL_CUT_H = 0.3;
+const WALL_DOWN_H = 0.06;
 const OBSTACLE_H: Record<Obstacle['kind'], number> = { column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 };
 const ROUGHNESS: Record<Product['finish'], number> = { polished: 0.06, gloss: 0.16, matte: 0.55, structured: 0.72 };
 const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss: 0.3, matte: 0.6, structured: 1 };
@@ -28,21 +38,25 @@ const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss:
 // (vault lesson ambient-light-flattens-normal-maps), less for glossy faces where it would read as ripples.
 const NORMAL_SCALE_REAL: Record<Product['finish'], number> = { polished: 0.6, gloss: 1.1, matte: 2.2, structured: 3 };
 
-export type ViewMode = 'room' | 'top';
+/** room: a 3D look at the floor; plan: nearly straight down, the angle that reads a plan best; top: straight down. */
+export type ViewMode = 'room' | 'plan' | 'top';
 
 
-/** A plain box (or cylinder, or a few steps) standing where the obstacle stands. Selected ones are tinted. */
-function obstacleMesh(o: Obstacle, selected: boolean): THREE.Object3D {
-  const color = selected ? '#9db6d6' : o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca';
+/**
+ * A plain box (or cylinder, or a few steps) standing where the obstacle stands; `flat`: just its
+ * footprint, like the walls drawn as a 2D plan. Selected ones are tinted.
+ */
+function obstacleMesh(o: Obstacle, selected: boolean, flat = false): THREE.Object3D {
+  const color = selected ? '#9db6d6' : flat ? '#d4d9e1' : o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca';
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
-  const h = OBSTACLE_H[o.kind];
+  const h = flat ? 0.035 : OBSTACLE_H[o.kind];
   const g = new THREE.Group();
   const cx = (o.x + o.w / 2) / 1000, cz = -(o.y + o.d / 2) / 1000;
   if (o.kind === 'column-round') {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(o.w / 2000, o.w / 2000, h, 32), mat);
     m.position.set(cx, h / 2, cz);
     g.add(m);
-  } else if (o.kind === 'stair') {
+  } else if (o.kind === 'stair' && !flat) {
     for (let k = 0; k < 4; k++) {
       const sh = (h * (k + 1)) / 4;
       const m = new THREE.Mesh(new THREE.BoxGeometry(o.w / 1000, sh, o.d / 4000), mat);
@@ -66,8 +80,59 @@ function obstacleMesh(o: Obstacle, selected: boolean): THREE.Object3D {
 
 const VIEW_DIR: Record<ViewMode, THREE.Vector3> = {
   room: new THREE.Vector3(-0.38, 0.8, 0.95).normalize(),
+  plan: new THREE.Vector3(-0.12, 1, 0.36).normalize(),
   top: new THREE.Vector3(0, 1, 0.001).normalize(),
 };
+/** A grab handle on the floor: an arrow pushing an edge, or a knob sliding a split point. */
+export interface Handle {
+  key: string;
+  kind: 'edge' | 'split';
+  /** Plan point (mm) it stands on, and the plan direction it points / slides along. */
+  at: Pt;
+  dir: Pt;
+  /** The edge it belongs to: hidden when that edge is too short on screen to grab. */
+  span: [Pt, Pt];
+  /** Pushed out along dir by mm + screen px (each frame), so it clears the wall at any zoom. */
+  out?: { mm: number; px: number };
+  active?: boolean;
+}
+
+const HANDLE_PX = 58; // arrow length on screen, whatever the zoom
+/** How far past the walls the arrows, and the overall sizes beyond them, reach on screen. */
+const OVERLAY_PX = { arrows: 72, marks: 16 };
+/** How long a camera move takes: slow enough to follow, short enough not to wait for. */
+const CAMERA_MS = 700;
+const NAVY = '#1e3a5f', AMBER = '#f59e0b';
+/** The grab arrows' dye (Tai 2026-12-07: "ย้อมสี Midnight"). */
+const MIDNIGHT = '#191970';
+
+const PILL_H = 0.08; // arrowhead thickness (in handle units, 1 = its length on screen)
+
+/**
+ * An arrowhead pointing out along +x (away from the room): a slim triangle with a soft tip and a
+ * base that curves in, raised with rounded edges. A dot behind it is where to take hold.
+ */
+function headsGeometry(): THREE.BufferGeometry {
+  const head = (sx: number) => {
+    const s = new THREE.Shape();
+    const p = (x: number, y: number) => [x * sx, y] as const;
+    s.moveTo(...p(0.16, -0.22));
+    s.lineTo(...p(0.465, -0.03));
+    s.quadraticCurveTo(...p(0.5, 0), ...p(0.465, 0.03));
+    s.lineTo(...p(0.16, 0.22));
+    s.quadraticCurveTo(...p(0.3, 0), ...p(0.16, -0.22)); // the base curves in towards the tip
+    return s;
+  };
+  const g = new THREE.ExtrudeGeometry([head(1)], { depth: PILL_H - 0.03, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 3, curveSegments: 16 });
+  g.rotateX(-Math.PI / 2); // shape's y -> plan "into the room" (-z), extrusion goes up
+  g.translate(0, 0.015, 0);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The dot to take hold of, just behind the head (as in the reference: arrowhead over a dot). */
+const dotGeometry = () => new THREE.SphereGeometry(0.075, 24, 12).scale(1, 0.55, 1).translate(0.04, 0.04, 0);
+
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class FloorScene {
@@ -83,8 +148,22 @@ export class FloorScene {
   private aoGroup = new THREE.Group();
   private grid = gridFloor();
   private sun = new THREE.DirectionalLight(0xfff1e0, 2.6);
-  private room: Polygon = [];
-  private floor: FloorRegion = { outer: [], holes: [], islands: [], areaMm2: 0, perimeterMm: 0, skirtingMm: 0, transitions: 0, transitionMm: 0 };
+  private plan: Plan | null = null;
+  private groups: FloorGroup[] = [];
+  /** Every room corner: what the view is fitted to. */
+  private corners: Pt[] = [];
+  private selectedRoom: string | null = null;
+  private selGroup = new THREE.Group();
+  private handleGroup = new THREE.Group();
+  private ann = new Annotations();
+  private planWalls = new PlanWalls();
+  private footprint: Polygon[] = [];
+  private handles: { h: Handle; obj: THREE.Group }[] = [];
+  private skirtGroup = new THREE.Group();
+  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; p: Pt; n: Pt }[] = [];
+  private wallsUp = true;
+  private wallsMoving = false;
+  private wallClock = 0;
   private dirty = true;
   private listeners = new Set<() => void>();
   private raf = 0;
@@ -94,7 +173,6 @@ export class FloorScene {
   private tween: { from: { p: THREE.Vector3; t: THREE.Vector3; o: number }; to: { p: THREE.Vector3; t: THREE.Vector3; o: number }; t0: number } | null = null;
   private selected: string | null = null;
   private fitted = false;
-  private obstacles: Obstacle[] = [];
   private raycaster = new THREE.Raycaster();
 
   constructor(private host: HTMLElement) {
@@ -121,12 +199,24 @@ export class FloorScene {
     this.sun.shadow.intensity = 0.85;
     this.sun.shadow.radius = 9;
     this.sun.shadow.blurSamples = 16;
-    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.grid.mesh, shadowGround());
+    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, shadowGround());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.maxPolarAngle = THREE.MathUtils.degToRad(84);
+    // no lower than about 18 degrees above the floor: lower, the floor turns to glare and tells nothing
+    this.controls.maxPolarAngle = THREE.MathUtils.degToRad(72);
     this.controls.addEventListener('change', () => (this.dirty = true));
+    // a mouse over something to drag (an arrow, a door) shows a hand
+    this.renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const c = this.renderer.domElement.style;
+      if (e.buttons) {
+        if (c.cursor === 'grab') c.cursor = 'grabbing';
+        return;
+      }
+      const over = !!this.pickHandle(e.clientX, e.clientY) || this.pickAnnotation(e.clientX, e.clientY)?.kind === 'opening';
+      c.cursor = over ? 'grab' : '';
+    });
 
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(host);
@@ -135,7 +225,12 @@ export class FloorScene {
       this.raf = requestAnimationFrame(loop);
       if (this.tween) this.step();
       if (this.controls.update()) this.dirty = true;
+      if (this.dirty || this.wallsMoving) this.wallsMoving = this.updateWalls();
+      if (this.wallsMoving) this.dirty = true;
+      if (this.ann.pulse(performance.now())) this.dirty = true;
       if (this.dirty) {
+        this.updateClip();
+        this.placeOverlays();
         this.renderer.render(this.scene, this.camera);
         this.dirty = false;
         for (const f of this.listeners) f();
@@ -171,41 +266,165 @@ export class FloorScene {
     g.clear();
   }
 
-  setRoom(outline: Polygon, floor: FloorRegion, obstacles: Obstacle[] = [], doors: Door[] = []) {
-    this.lastDoors = doors;
-    this.room = outline;
-    this.floor = floor;
-    this.obstacles = obstacles;
+  /** A room's doors and open gaps as gaps in its own walls. */
+  private gapsOf(roomId: string) {
+    return this.plan ? roomOpenings(this.plan, roomId) : [];
+  }
+
+  /**
+   * Solid walls with their real thickness, built round each room: a wall between two rooms is two
+   * halves back to back (inner / 2 each), an outer wall is `outer` thick. Corners close by running
+   * each wall on past a convex corner (and stopping short of a concave one) by the next wall's
+   * thickness. Doors keep the wall over them; open gaps go up to the ceiling.
+   */
+  private buildWalls(plan: Plan) {
+    this.walls = [];
+    this.footprint = [];
+    // a touch below white so the walls frame the floor instead of glaring next to it; dark tops read as a cut, like a plan
+    const side = new THREE.MeshStandardMaterial({ color: '#e9e4db', roughness: 0.92 });
+    const cap = new THREE.MeshStandardMaterial({ color: '#5d5a54', roughness: 0.95 });
+    const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
+    const shared = new Map<string, [number, number][]>();
+    for (const sh of adjacency(plan))
+      for (const sd of [sh.a, sh.b]) {
+        const k = `${sd.room}:${sd.edge}`;
+        shared.set(k, [...(shared.get(k) ?? []), [sd.from, sd.to]]);
+      }
+    const half = plan.wallMm.inner / 2, outer = plan.wallMm.outer;
+    for (const room of plan.rooms) {
+      const P = room.poly, n = P.length;
+      const thick = (i: number, s: number) => ((shared.get(`${room.id}:${(i + n) % n}`) ?? []).some(([a, b]) => s > a - 0.5 && s < b + 0.5) ? half : outer);
+      const gaps = this.gapsOf(room.id);
+      for (let i = 0; i < n; i++) {
+        const e = edgeGeom(P, i), next = edgeGeom(P, i + 1);
+        const cuts = [...new Set([0, e.len, ...(shared.get(`${room.id}:${i}`) ?? []).flat()].filter((c) => c >= 0 && c <= e.len).map((c) => Math.round(c * 10) / 10))].sort((x, y) => x - y);
+        const stretches = cuts.slice(1).map((c, k): [number, number, number] => [cuts[k], c, thick(i, (cuts[k] + c) / 2)]).filter(([a, b]) => b - a > 0.5);
+        if (!stretches.length) continue;
+        const turn = e.t.x * next.t.y - e.t.y * next.t.x;
+        const tNext = thick(i + 1, 1);
+        const last = stretches[stretches.length - 1];
+        last[1] += turn > 0.5 ? tNext : turn < -0.5 ? -tNext : 0;
+        const holes = gaps.filter((g) => g.edge === i).map((g) => ({ a: g.offsetMm, b: g.offsetMm + g.widthMm, door: g.opening.kind === 'door' }));
+        for (const [s0, s1, t] of stretches) {
+          if (s1 - s0 < 0.5) continue;
+          // full-height pieces between the openings, and the wall over each door
+          let at = s0;
+          for (const h of holes.filter((h) => h.b > s0 && h.a < s1).sort((p, q) => p.a - q.a)) {
+            if (h.a > at) this.addWall(e, at, h.a, t, 0, WALL_H, side, cap);
+            if (h.door) this.addWall(e, Math.max(h.a, s0), Math.min(h.b, s1), t, DOOR_H, WALL_H, side, cap);
+            at = Math.max(at, h.b);
+          }
+          if (s1 > at) this.addWall(e, at, s1, t, 0, WALL_H, side, cap);
+        }
+        // skirting along the room side of the solid stretches
+        let at = 0;
+        const at2 = (d: number) => ({ x: e.a.x + e.t.x * d, y: e.a.y + e.t.y * d });
+        for (const h of [...holes].sort((p, q) => p.a - q.a)) {
+          if (h.a > at) this.skirtGroup.add(this.wallQuad(at2(at), at2(h.a), 0, 0.08, 0.012, skirtMat));
+          at = Math.max(at, h.b);
+        }
+        if (e.len > at) this.skirtGroup.add(this.wallQuad(at2(at), at2(e.len), 0, 0.08, 0.012, skirtMat));
+      }
+    }
+    // round a hole: an inner wall standing in the hole along each of its edges, skirting on the floor side
+    for (const room of plan.rooms)
+      for (const H of room.holes ?? [])
+        H.forEach((_, i) => {
+          const e = edgeGeom(H, i), next = edgeGeom(H, i + 1);
+          const turn = e.t.x * next.t.y - e.t.y * next.t.x;
+          const end = e.len + (turn > 0.5 ? plan.wallMm.inner : turn < -0.5 ? -plan.wallMm.inner : 0);
+          this.addWall(e, 0, end, plan.wallMm.inner, 0, WALL_H, side, cap);
+          this.skirtGroup.add(this.wallQuad(e.a, e.b, 0, 0.08, 0.012, skirtMat));
+        });
+    this.wallsMoving = true;
+    // the same walls as a 2D plan: one outline round all the blocks
+    const ccw = (q: Polygon) => (signedArea(q) < 0 ? [...q].reverse() : q);
+    const res = union(this.footprint.map((q) => toClip(ccw(q))), [], FillRule.NonZero).map(fromClip);
+    const outers = res.filter((q) => signedArea(q) > 0), holes = res.filter((q) => signedArea(q) < 0);
+    this.planWalls.set(nestHoles(outers, holes));
+  }
+
+  /** One block of wall along edge e from s0 to s1 mm, t mm thick on the outer side, from y0 to y1 m. */
+  private addWall(e: ReturnType<typeof edgeGeom>, s0: number, s1: number, t: number, y0: number, y1: number, side: THREE.Material, cap: THREE.Material) {
+    const L = (s1 - s0) / 1000;
+    if (L <= 0) return;
+    if (y0 === 0) {
+      // its footprint, for the walls drawn as a 2D plan
+      const p = (s: number, k: number) => ({ x: e.a.x + e.t.x * s + e.normal.x * k, y: e.a.y + e.t.y * s + e.normal.y * k });
+      this.footprint.push([p(s0, 0), p(s1, 0), p(s1, t), p(s0, t)]);
+      // walls stand on the workshop ground, not on the floor slab's top
+      y0 = -PLINTH_M;
+    }
+    const mid = (s0 + s1) / 2;
+    const cx = e.a.x + e.t.x * mid + (e.normal.x * t) / 2, cy = e.a.y + e.t.y * mid + (e.normal.y * t) / 2;
+    const geo = new THREE.BoxGeometry(L, 1, t / 1000);
+    geo.translate(0, 0.5, 0);
+    // faces: +x, -x, top, bottom, +z, -z
+    const mesh = new THREE.Mesh(geo, [side, side, cap, side, side, side]);
+    mesh.position.set(cx / 1000, y0, -cy / 1000);
+    mesh.rotation.y = Math.atan2(e.t.y, e.t.x);
+    mesh.scale.y = y1 - y0;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.wallGroup.add(mesh);
+    this.walls.push({ mesh, y0, y1, h: y1, p: { x: e.a.x + e.t.x * mid, y: e.a.y + e.t.y * mid }, n: e.normal });
+  }
+
+  /**
+   * Walls step out of the way like in a game: a wall standing between the camera and the spot the
+   * camera looks at drops to a low cut; the walls behind stay up. Looking down from above, or with the
+   * walls switched off, every wall is a low line. Heights ease towards their target; true while moving.
+   */
+  private updateWalls(): boolean {
+    if (!this.walls.length) return false;
+    const cam = { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000 };
+    const tgt = { x: this.controls.target.x * 1000, y: -this.controls.target.z * 1000 };
+    const topDown = this.controls.getPolarAngle() < 0.35;
+    const now = performance.now();
+    const k = Math.min(1, (now - this.wallClock) / 140);
+    this.wallClock = now;
+    let moving = false;
+    for (const w of this.walls) {
+      const sc = (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y;
+      const st = (tgt.x - w.p.x) * w.n.x + (tgt.y - w.p.y) * w.n.y;
+      const between = (sc > 50 && st < 0) || (sc < -50 && st > 0);
+      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || between ? WALL_CUT_H : w.y1;
+      const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
+      if (h !== w.h) moving = true;
+      w.h = h;
+      const shown = Math.min(h, w.y1) - w.y0;
+      w.mesh.visible = shown > 0.001;
+      w.mesh.scale.y = Math.max(0.001, shown);
+    }
+    return moving;
+  }
+
+  /** The rooms of a plan: walls round each room with gaps for its openings, the slab under the floors, the things standing in the rooms. */
+  setPlan(plan: Plan, groups: FloorGroup[]) {
+    this.plan = plan;
+    this.groups = groups;
+    this.corners = plan.rooms.flatMap((r) => r.poly);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
-    // a touch below white so the walls frame the floor instead of glaring next to it
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#e9e4db', roughness: 0.92 });
-    wallMat.shadowSide = THREE.DoubleSide;
-    const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
-    const n = outline.length;
-    wallSpans(outline, doors).forEach((spans, i) => {
-      const a = outline[i], b = outline[(i + 1) % n];
-      const L = Math.hypot(b.x - a.x, b.y - a.y);
-      if (L <= 0) return;
-      const at = (t: number) => ({ x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L });
-      let t = 0;
-      for (const s of spans) {
-        if (s.from > t) this.wallGroup.add(this.wallQuad(at(t), at(s.from), DOOR_H, WALL_H, 0, wallMat)); // over a door
-        this.wallGroup.add(this.wallQuad(at(s.from), at(s.to), 0, WALL_H, 0, wallMat));
-        this.wallGroup.add(this.wallQuad(at(s.from), at(s.to), 0, 0.08, 0.012, skirtMat));
-        t = s.to;
-      }
-      if (t < L) this.wallGroup.add(this.wallQuad(at(t), at(L), DOOR_H, WALL_H, 0, wallMat));
+    this.clear(this.skirtGroup);
+    this.buildWalls(plan);
+    for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp));
+    // the floors' base: a slab with a light edge, like an architect's model on the workshop table;
+    // a room left bare shows just the slab
+    // the base is under the floors only; walls drawn as a plan lie flat on the ground beside it
+    const ccwP = (q: Polygon) => (signedArea(q) < 0 ? [...q].reverse() : q);
+    const parts = [...groups.flatMap((g) => [g.region.outer, ...g.region.islands]), ...plan.rooms.filter((r) => !r.finish).map((r) => r.poly)].filter((q) => q.length >= 3);
+    // a room's holes go right through it: no slab there
+    const voids = plan.rooms.flatMap((r) => r.holes ?? []).map((q) => toClip(ccwP(q)));
+    const joined = union(parts.map((q) => toClip(ccwP(q))), [], FillRule.NonZero);
+    const baseRes = (voids.length ? difference(joined, voids, FillRule.NonZero) : joined).map(fromClip);
+    const v2 = (p: Pt) => new THREE.Vector2(p.x / 1000, p.y / 1000);
+    const shapes = nestHoles(baseRes.filter((q) => signedArea(q) > 0), baseRes.filter((q) => signedArea(q) < 0)).map(({ outer, holes }) => {
+      const s = new THREE.Shape(outer.map(v2));
+      s.holes = holes.map((h) => new THREE.Path(h.map(v2)));
+      return s;
     });
-    // a gap the room closes all round (clockwise, so each wall faces the room)
-    for (const v of floor.voids ?? [])
-      v.forEach((a, i) => {
-        const b = v[(i + 1) % v.length];
-        this.wallGroup.add(this.wallQuad(a, b, 0, WALL_H, 0, wallMat));
-        this.wallGroup.add(this.wallQuad(a, b, 0, 0.08, 0.012, skirtMat));
-      });
-    // the floor's base: a slab with a light edge, like an architect's model on the workshop table
-    const slabGeo = new THREE.ExtrudeGeometry(regionShapes(floor), { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
+    const slabGeo = new THREE.ExtrudeGeometry(shapes, { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
     slabGeo.rotateX(-Math.PI / 2);
     slabGeo.translate(0, -PLINTH_M, 0);
     const slab = new THREE.Mesh(slabGeo, [
@@ -215,16 +434,15 @@ export class FloorScene {
     slab.receiveShadow = true;
     slab.castShadow = true;
     this.roomGroup.add(slab);
-    for (const o of obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected));
 
-    const b = bbox(outline);
+    const b = bbox(this.corners.length ? this.corners : [{ x: 0, y: 0 }]);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
-    const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000;
+    const span = Math.max(1, Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000);
     // high sun: short wall shadows, so the whole floor stays readable
     this.sun.position.set(cx - span * 0.6, span * 2, cz + span * 0.9);
     this.sun.target.position.set(cx, 0, cz);
     const sc = this.sun.shadow.camera;
-    // wide enough for the walls' shadows on the ground outside the room
+    // wide enough for the walls' shadows on the ground outside the rooms
     sc.left = sc.bottom = -span * 1.5;
     sc.right = sc.top = span * 1.5;
     sc.near = 0.1;
@@ -232,7 +450,24 @@ export class FloorScene {
     sc.updateProjectionMatrix();
 
     this.grid.place(cx, cz, span);
+    this.drawSelection();
+    this.dirty = true;
+  }
 
+  /** The selected room's outline, drawn on its floor. */
+  private drawSelection(grow = false) {
+    // a plain edge round the picked room, lying on its floor
+    const room = this.plan?.rooms.find((r) => r.id === this.selectedRoom);
+    this.ann.setGlow(room ? ringsOf(room) : null, (this.roomTop.get(room?.id ?? '') ?? 0) + 0.004, grow);
+    this.dirty = true;
+  }
+  private roomTop = new Map<string, number>();
+
+  /** Outline one room as selected (or none). */
+  setSelectedRoom(id: string | null) {
+    if (id === this.selectedRoom) return;
+    this.selectedRoom = id;
+    this.drawSelection(true);
     this.dirty = true;
   }
 
@@ -254,6 +489,25 @@ export class FloorScene {
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
+  }
+
+  /** The grab arrows' material: Metal032 (ambientCG, CC0) tinted by `color`, its grain and wear from the maps. */
+  private metal(color: string): THREE.MeshStandardMaterial {
+    const at = (f: string) => `${import.meta.env.BASE_URL}textures/metal/metal032/${f}.jpg`;
+    const tex = (f: string, c: boolean) => {
+      const t = this.texture(at(f), c);
+      t.repeat.set(2, 2);
+      return t;
+    };
+    return new THREE.MeshStandardMaterial({
+      color,
+      map: tex('color', true),
+      normalMap: tex('normal', false),
+      roughnessMap: tex('roughness', false),
+      roughness: 1,
+      metalness: 0.85,
+      envMapIntensity: 1.6,
+    });
   }
 
   /** A material image, loaded once and kept while the page is open (switching products back is instant). */
@@ -307,18 +561,65 @@ export class FloorScene {
   }
   private product = '';
 
-  setFloor(layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
-    this.product = p.id;
-    this.meter(p);
+  /** Lays every floor, metering the exposure on the largest one. */
+  setFloors(items: { group: FloorGroup; layout: Layout; product: Product; groutHex: string }[], showCuts: boolean) {
     this.clear(this.floorGroup);
     this.clear(this.cutGroup);
+    this.clear(this.aoGroup);
+    const main = items.reduce<(typeof items)[number] | null>((m, it) => (!m || it.group.region.areaMm2 > m.group.region.areaMm2 ? it : m), null);
+    if (main) {
+      this.product = main.product.id;
+      this.meter(main.product);
+    }
+    const top = new Map<string, number>();
+    for (const it of items) {
+      this.addTiles(it.group.region, it.layout, it.product, it.groutHex, showCuts);
+      for (const id of it.group.roomIds) top.set(id, it.product.thicknessMm / 1000);
+    }
+    this.roomTop = top;
+    this.drawSelection();
+    // soft shading where the walls and the things in each room meet its floor
+    for (const room of this.plan?.rooms ?? []) {
+      const y = (top.get(room.id) ?? 0) + 0.0008;
+      const n = room.poly.length;
+      const doors: Door[] = this.gapsOf(room.id).map((g) => ({ id: g.opening.id, edge: g.edge, offsetMm: g.offsetMm, widthMm: g.widthMm, otherFloor: false }));
+      const wallEdges = wallSpans(room.poly, doors).flatMap((spans) =>
+        spans.map((sp): [Pt, Pt] => {
+          const a = room.poly[sp.wall], b = room.poly[(sp.wall + 1) % n];
+          const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const at = (d: number) => ({ x: a.x + ((b.x - a.x) * d) / L, y: a.y + ((b.y - a.y) * d) / L });
+          return [at(sp.from), at(sp.to)];
+        }),
+      );
+      const wallShade = contactShade(wallEdges, 260, y, 0.2);
+      if (wallShade) this.aoGroup.add(wallShade);
+      const around = room.obstacles.flatMap((o): [Pt, Pt][] => {
+        // edges going clockwise, so the shading falls outside the obstacle
+        const ring: Pt[] =
+          o.kind === 'column-round'
+            ? Array.from({ length: 20 }, (_, k) => {
+                const ang = (-k / 20) * Math.PI * 2;
+                return { x: o.x + o.w / 2 + (Math.cos(ang) * o.w) / 2, y: o.y + o.d / 2 + (Math.sin(ang) * o.d) / 2 };
+              })
+            : [{ x: o.x, y: o.y }, { x: o.x, y: o.y + o.d }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x + o.w, y: o.y }];
+        return ring.map((q, k) => [q, ring[(k + 1) % ring.length]]);
+      });
+      const obstacleShade = contactShade(around, 160, y, 0.16);
+      if (obstacleShade) this.floorGroup.add(obstacleShade);
+    }
+    this.dirty = true;
+  }
+
+  /** One floor's tiles, grout and (when asked) its cut pieces. */
+  private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
     const t = p.thicknessMm / 1000;
     const L = p.tile.lengthMm, W = p.tile.widthMm;
     const bevel = p.rectified ? 0.0007 : 0.0016;
 
     const grout = new THREE.Mesh(
-      new THREE.ShapeGeometry(regionShapes(this.floor)),
-      new THREE.MeshStandardMaterial({ color: groutHex, roughness: 0.95 }),
+      new THREE.ShapeGeometry(regionShapes(region)),
+      // pushed back in depth: the grout sits 1.2 mm under the tile tops and must never show through them
+      new THREE.MeshStandardMaterial({ color: groutHex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     );
     grout.geometry.rotateX(-Math.PI / 2);
     grout.position.y = t - 0.0012;
@@ -390,50 +691,21 @@ export class FloorScene {
       this.floorGroup.add(mesh);
     });
 
-    // soft shading where the walls and the things in the room meet the floor
-    this.clear(this.aoGroup);
-    const top = t + 0.0008;
-    const n = this.room.length;
-    const wallEdges = wallSpans(this.room, this.lastDoors).flatMap((spans) =>
-      spans.map((s): [Pt, Pt] => {
-        const a = this.room[s.wall], b = this.room[(s.wall + 1) % n];
-        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const at = (d: number) => ({ x: a.x + ((b.x - a.x) * d) / L, y: a.y + ((b.y - a.y) * d) / L });
-        return [at(s.from), at(s.to)];
-      }),
-    );
-    for (const v of this.floor.voids ?? []) v.forEach((a, i) => wallEdges.push([a, v[(i + 1) % v.length]]));
-    const wallShade = contactShade(wallEdges, 260, top, 0.2);
-    if (wallShade) this.aoGroup.add(wallShade);
-    const around = this.obstacles.flatMap((o): [Pt, Pt][] => {
-      // edges going clockwise, so the shading falls outside the obstacle
-      const ring: Pt[] =
-        o.kind === 'column-round'
-          ? Array.from({ length: 20 }, (_, k) => {
-              const ang = (-k / 20) * Math.PI * 2;
-              return { x: o.x + o.w / 2 + (Math.cos(ang) * o.w) / 2, y: o.y + o.d / 2 + (Math.sin(ang) * o.d) / 2 };
-            })
-          : [{ x: o.x, y: o.y }, { x: o.x, y: o.y + o.d }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x + o.w, y: o.y }];
-      return ring.map((q, k) => [q, ring[(k + 1) % ring.length]]);
-    });
-    const obstacleShade = contactShade(around, 160, top, 0.16);
-    if (obstacleShade) this.floorGroup.add(obstacleShade);
-
     if (showCuts) {
       const cut = layout.pieces.filter((q) => q.kind === 'cut');
       const mk = (pieces: typeof cut, color: string) => {
         if (!pieces.length) return;
         const g = mergeGeometries(pieces.map((q) => new THREE.ShapeGeometry(pieceShapes(q))));
         g.rotateX(-Math.PI / 2);
-        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false }));
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
         m.position.y = t + 0.002;
         this.cutGroup.add(m);
       };
       mk(cut.filter((q) => !q.sliver), '#f59e0b');
       mk(cut.filter((q) => q.sliver), '#dc2626');
     }
-    this.dirty = true;
   }
+
 
   /** Bars and sheets covering the top and bottom of the view, in CSS pixels. The next fit keeps the floor between them. */
   setInsets(insets: Insets) {
@@ -441,13 +713,38 @@ export class FloorScene {
   }
 
   /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
+  /** Turns the camera to look straight down, round the spot it looks at, at the same distance (no zoom). */
+  tiltToTop() {
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const to = { p: this.controls.target.clone().addScaledVector(VIEW_DIR.top, dist), t: this.controls.target.clone(), o: this.offsetY };
+    if (to.p.distanceTo(this.camera.position) < 1e-3) return;
+    if (reduceMotion()) {
+      this.tween = null;
+      this.apply(to);
+    } else this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now() };
+    this.dirty = true;
+  }
+
   setView(mode?: ViewMode) {
     const h = this.host.clientHeight, w = this.host.clientWidth;
-    if (!w || !h || !this.room.length) return;
+    if (!w || !h || !this.corners.length) return;
     let dir = mode ? VIEW_DIR[mode] : this.camera.position.clone().sub(this.controls.target).normalize();
     if (!Number.isFinite(dir.x) || dir.lengthSq() < 0.5) dir = VIEW_DIR.room;
-    const f = fitView(bbox(this.room), { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir, insets: this.insets, marginM: 0.6 });
+    const opts = { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir, insets: this.insets };
+    // the arrows sit a set number of pixels outside the walls all round: keep that many pixels free at
+    // the screen's edges; with no arrows (the tile step, a sheet up) only a little, so the floor being
+    // tried on stays big (Tai 2026-12-08)
+    const arrows = this.handles.length > 0, marks = arrows || this.ann.hasMarks();
+    const px = arrows ? OVERLAY_PX.arrows : marks ? OVERLAY_PX.marks : 0;
+    const f = fitView(bbox(this.corners), {
+      ...opts,
+      marginM: marks ? 0.25 : 0.6,
+      padPx: px ? { left: px, bottom: px, right: px, top: px } : undefined,
+    });
     const to = { p: f.position, t: f.target, o: f.offsetY };
+    // zoom out at most to 3x the whole-room view: further, the room is a dot
+    this.controls.maxDistance = f.position.distanceTo(f.target) * 3;
+    this.controls.minDistance = 0.8;
     if (!this.fitted || reduceMotion()) {
       this.fitted = true;
       this.tween = null;
@@ -458,6 +755,20 @@ export class FloorScene {
     this.dirty = true;
   }
 
+  /**
+   * Near and far follow the zoom, so depth precision is spent where the camera is: with a fixed near of
+   * 5 cm, layers a millimetre apart (grout under tile tops) fought when zoomed far out (Tai, 2026-12-07).
+   */
+  private updateClip() {
+    const d = this.camera.position.distanceTo(this.controls.target);
+    const near = Math.max(0.05, d * 0.03), far = Math.max(60, d * 6);
+    if (Math.abs(near / this.camera.near - 1) > 0.05 || Math.abs(far / this.camera.far - 1) > 0.05) {
+      this.camera.near = near;
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   private apply(v: { p: THREE.Vector3; t: THREE.Vector3; o: number }) {
     this.offsetY = v.o;
     this.controls.target.copy(v.t);
@@ -466,27 +777,47 @@ export class FloorScene {
     this.dirty = true;
   }
 
+  /**
+   * One frame of a camera move: eased in and out over CAMERA_MS, swinging round the spot it looks at.
+   * Tilt, compass turn and distance each go from start to end together, so going to the view from
+   * above tilts down and turns north-up in one movement (turned as a direction, the compass turn
+   * would all come at the end, where looking straight down makes it snap round).
+   */
   private step() {
     const tw = this.tween!;
-    const k = Math.min(1, (performance.now() - tw.t0) / 320);
-    const e = 1 - (1 - k) ** 3;
-    this.apply({ p: tw.from.p.clone().lerp(tw.to.p, e), t: tw.from.t.clone().lerp(tw.to.t, e), o: tw.from.o + (tw.to.o - tw.from.o) * e });
+    const k = Math.min(1, (performance.now() - tw.t0) / CAMERA_MS);
+    const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+    const t = tw.from.t.clone().lerp(tw.to.t, e);
+    const a = new THREE.Spherical().setFromVector3(tw.from.p.clone().sub(tw.from.t));
+    const b = new THREE.Spherical().setFromVector3(tw.to.p.clone().sub(tw.to.t));
+    let dTheta = b.theta - a.theta;
+    dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta)); // the short way round
+    const now = new THREE.Spherical(a.radius + (b.radius - a.radius) * e, a.phi + (b.phi - a.phi) * e, a.theta + dTheta * e);
+    this.apply({ p: t.clone().add(new THREE.Vector3().setFromSpherical(now)), t, o: tw.from.o + (tw.to.o - tw.from.o) * e });
     if (k >= 1) this.tween = null;
   }
 
+  /** Walls up (stepping out of the camera's way), or down to a low line that still shows where they stand. */
   setWalls(on: boolean) {
+    const changed = on !== this.wallsUp;
+    this.wallsUp = on;
+    // off: the walls are a 2D plan drawn at floor level, and nothing stands between the eye and the floor
     this.wallGroup.visible = on;
+    this.planWalls.group.visible = !on;
     this.aoGroup.visible = on;
+    this.skirtGroup.visible = on;
+    this.wallsMoving = true;
     this.dirty = true;
+    // columns and cabinets stand up with the walls, and lie flat with them
+    if (changed && this.plan) this.setPlan(this.plan, this.groups);
   }
 
   /** Tint one obstacle as selected (or none). */
   setSelected(id: string | null) {
     if (id === this.selected) return;
     this.selected = id;
-    this.setRoom(this.room, this.floor, this.obstacles, this.lastDoors);
+    if (this.plan) this.setPlan(this.plan, this.groups);
   }
-  private lastDoors: Door[] = [];
 
   /** Turn finger rotation off while something is being dragged. */
   setOrbit(on: boolean) {
@@ -499,16 +830,154 @@ export class FloorScene {
     return this.raycaster;
   }
 
+  /** Grab handles on the floor (rebuilt when the list changes). */
+  setHandles(list: Handle[]) {
+    this.clear(this.handleGroup);
+    this.handles = [];
+    const heads = headsGeometry();
+    const dot = dotGeometry();
+    const knob = new THREE.CylinderGeometry(0.22, 0.22, 0.08, 40).translate(0, 0.04, 0);
+    const hit = new THREE.CircleGeometry(0.62, 24).rotateX(-Math.PI / 2);
+    for (const h of list) {
+      const obj = new THREE.Group();
+      const geo = h.kind === 'edge' ? heads.clone() : knob.clone();
+      // arrowheads and dot in brushed metal dyed Midnight; the picked edge's turn amber
+      const color = h.kind === 'split' ? '#ffffff' : h.active ? AMBER : MIDNIGHT;
+      const solid = new THREE.Mesh(geo, h.kind === 'edge' ? this.metal(color) : new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0 }));
+      solid.castShadow = true;
+      // a faint copy drawn over everything, so a handle behind a wall still shows where it is
+      const ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: NAVY, transparent: true, opacity: 0.18, depthTest: false, depthWrite: false, toneMapped: false }));
+      ghost.renderOrder = 10;
+      const top =
+        h.kind === 'edge'
+          ? new THREE.Mesh(dot.clone(), this.metal(color))
+          : new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 10, 40).rotateX(Math.PI / 2).translate(0, 0.08, 0), new THREE.MeshStandardMaterial({ color: NAVY, roughness: 0.4 }));
+      top.castShadow = true;
+      const pad = new THREE.Mesh(hit, new THREE.MeshBasicMaterial({ visible: false }));
+      pad.userData.handleKey = h.key;
+      obj.add(ghost, solid, pad, top);
+      obj.position.set(h.at.x / 1000, 0.03, -h.at.y / 1000);
+      obj.rotation.y = Math.atan2(h.dir.y, h.dir.x);
+      this.handleGroup.add(obj);
+      this.handles.push({ h, obj });
+    }
+    this.dirty = true;
+  }
+
+  /** Millimetres one screen pixel covers at the spot the camera looks at. */
+  mmPerPx() {
+    const H = this.host.clientHeight || 1;
+    return ((2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / H) * this.camera.position.distanceTo(this.controls.target) * 1000;
+  }
+
+  /** Handles and drawing marks for this view: sizes and clearances held in screen pixels. */
+  private placeOverlays() {
+    this.camera.updateMatrixWorld();
+    const mpp = this.mmPerPx();
+    const H = this.host.clientHeight || 1;
+    const k = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / H;
+    for (const { h, obj } of this.handles) {
+      const o = h.out ? h.out.mm + h.out.px * mpp : 0;
+      // arrows lie outside the walls, on the ground; split knobs sit on the wall line, on the base
+      // an arrow lies on whatever is under it: a room's floor (its own hole's side, or the room beyond a
+      // shared wall), else the ground outside; under another room's tiles it would only show as a ghost
+      const at = { x: h.at.x + h.dir.x * o, y: h.at.y + h.dir.y * o };
+      const under = h.kind === 'edge' ? this.plan?.rooms.find((r) => onFloor(at, r)) : undefined;
+      const y = under ? (this.roomTop.get(under.id) ?? 0) + 0.004 : h.kind === 'edge' ? GROUND_Y : BASE_Y;
+      obj.position.set(at.x / 1000, y, -at.y / 1000);
+      const d = this.camera.position.distanceTo(obj.position);
+      obj.scale.setScalar(d * k * (h.kind === 'edge' ? HANDLE_PX : HANDLE_PX * 0.55));
+      const a = this.project(h.span[0].x, h.span[0].y), b = this.project(h.span[1].x, h.span[1].y);
+      // an edge too short on screen to grab gets no arrow, unless it is the one picked
+      obj.visible = h.kind === 'split' || !!h.active || Math.hypot(b.x - a.x, b.y - a.y) > 60;
+    }
+    // arrows never lie on each other: the picked one first, then the longer edges; a crowded one waits
+    // until its edge is picked (a tap near the edge)
+    const spot = new Map<THREE.Group, { x: number; y: number }>();
+    const len = (h: Handle) => Math.hypot(h.span[1].x - h.span[0].x, h.span[1].y - h.span[0].y);
+    const order = this.handles.filter((x) => x.h.kind === 'edge' && x.obj.visible).sort((p, q) => Number(!!q.h.active) - Number(!!p.h.active) || len(q.h) - len(p.h));
+    for (const { obj } of order) {
+      const s = this.project(obj.position.x * 1000, -obj.position.z * 1000, 0.03);
+      if ([...spot.values()].some((q) => Math.hypot(q.x - s.x, q.y - s.y) < HANDLE_PX * 0.9)) obj.visible = false;
+      else spot.set(obj, s);
+    }
+    this.ann.update(mpp, (x, y) => this.project(x, y, 0.03));
+    this.planWalls.update(mpp);
+  }
+
+  /** The drawing marks on the floor: dimensions and length labels, door swings. */
+  setAnnotations(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null) {
+    this.ann.set(dims, doors, outline);
+    this.dirty = true;
+  }
+
+  /** The length label or door under the finger, if any. */
+  pickAnnotation(clientX: number, clientY: number) {
+    return this.ann.pick(this.ray(clientX, clientY));
+  }
+
+  /** The handle under the finger, if any. */
+  pickHandle(clientX: number, clientY: number): string | null {
+    const pads = this.handles.filter((x) => x.obj.visible).map((x) => x.obj.children[2]);
+    const hit = this.ray(clientX, clientY).intersectObjects(pads, false)[0];
+    return hit ? (hit.object.userData.handleKey as string) : null;
+  }
+
   /** The obstacle under the finger, if any. */
   pickObstacle(clientX: number, clientY: number): string | null {
     const hit = this.ray(clientX, clientY).intersectObjects(this.roomGroup.children, true).find((h) => h.object.userData.obstacleId);
     return hit ? (hit.object.userData.obstacleId as string) : null;
   }
 
+  /** The room under the finger, if any. */
+  pickRoom(clientX: number, clientY: number): string | null {
+    const p = this.floorPoint(clientX, clientY);
+    return (p && this.plan?.rooms.find((r) => onFloor(p, r))?.id) || null;
+  }
+
   /** Plan point (mm) on the floor under the finger, or null when the finger is above the horizon. */
   floorPoint(clientX: number, clientY: number): Pt | null {
     const p = this.ray(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     return p ? { x: p.x * 1000, y: -p.z * 1000 } : null;
+  }
+
+  /**
+   * Where a grab arrow is on screen (px in the view), and the screen direction from its edge out to it;
+   * null when it is not shown.
+   */
+  handleOnScreen(key: string): { x: number; y: number; dx: number; dy: number } | null {
+    const it = this.handles.find((x) => x.h.key === key);
+    if (!it || !it.obj.visible) return null;
+    const p = it.obj.position;
+    const o = this.project(p.x * 1000, -p.z * 1000, p.y);
+    const base = this.project(it.h.at.x, it.h.at.y, p.y);
+    if (!o.ok) return null;
+    const L = Math.hypot(o.x - base.x, o.y - base.y) || 1;
+    const dx = (o.x - base.x) / L, dy = (o.y - base.y) / L;
+    // the handle stands on its dot; the arrowhead's middle is a little further out
+    const head = HANDLE_PX * 0.3;
+    return { x: o.x + dx * head, y: o.y + dy * head, dx, dy };
+  }
+
+  /** A plan point (mm) on screen, on the floor of the room it is in (or the ground), as a card anchor. */
+  pointOnScreen(p: Pt, lift = 0): { x: number; y: number; dx: number; dy: number } | null {
+    const under = this.plan?.rooms.find((r) => onFloor(p, r));
+    const s = this.project(p.x, p.y, (under ? this.roomTop.get(under.id) ?? 0 : 0) + lift);
+    return s.ok ? { x: s.x, y: s.y, dx: 0, dy: 0 } : null;
+  }
+
+  /** A room's box on screen (px), from its corners on its floor; null when it is off screen. */
+  roomBoxOnScreen(roomId: string): { cx: number; cy: number; w: number; h: number } | null {
+    const room = this.plan?.rooms.find((r) => r.id === roomId);
+    if (!room) return null;
+    const y = this.roomTop.get(room.id) ?? 0;
+    const pts = room.poly.map((q) => this.project(q.x, q.y, y));
+    if (pts.some((q) => !q.ok)) return null;
+    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) return null;
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
   }
 
   /** Called after every frame that moved; for HTML labels that follow the floor. */
@@ -519,6 +988,17 @@ export class FloorScene {
   }
 
   /** Plan point (mm) at height h (m) -> CSS pixels inside the host. */
+  /** The whole room is on screen, clear of the bars at the top and bottom. */
+  roomInView(roomId: string | null): boolean {
+    const room = this.plan?.rooms.find((r) => r.id === roomId);
+    if (!room) return true;
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    return room.poly.every((p) => {
+      const s = this.project(p.x, p.y);
+      return s.ok && s.x >= 0 && s.x <= w && s.y >= this.insets.top && s.y <= h - this.insets.bottom;
+    });
+  }
+
   project(x: number, y: number, h = 0): { x: number; y: number; ok: boolean } {
     const v = new THREE.Vector3(x / 1000, h, -y / 1000).project(this.camera);
     return {
@@ -533,12 +1013,12 @@ export class FloorScene {
     return { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000, topDown: this.controls.getPolarAngle() < 0.35 };
   }
 
-  /** Picture of the room for the quote: the view cropped to the room (walls included when shown), not the whole screen. */
+  /** Picture of the plan for the quote: the view cropped to the rooms (walls included when shown), not the whole screen. */
   snapshot(): string {
     this.renderer.render(this.scene, this.camera);
     const src = this.renderer.domElement;
     const k = src.width / (this.host.clientWidth || 1);
-    const pts = this.room.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallGroup.visible ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
+    const pts = this.corners.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallsUp ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
     if (!pts.length) return src.toDataURL('image/png');
     const pad = 24;
     const x0 = Math.max(0, Math.min(...pts.map((q) => q.x)) - pad) * k, x1 = Math.min(this.host.clientWidth, Math.max(...pts.map((q) => q.x)) + pad) * k;
@@ -558,7 +1038,12 @@ export class FloorScene {
     this.clear(this.cutGroup);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
+    this.clear(this.skirtGroup);
     this.clear(this.aoGroup);
+    this.clear(this.selGroup);
+    this.clear(this.handleGroup);
+    this.ann.clear();
+    this.planWalls.clear();
     for (const t of this.textures.values()) t.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

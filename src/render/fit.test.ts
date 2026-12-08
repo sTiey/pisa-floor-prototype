@@ -44,6 +44,22 @@ describe('fitView', () => {
     for (const p of cornersOnScreen(room3d, insets)) inside(p, insets);
   });
 
+  it('keeps the asked pixels free at the screen edges for marks drawn outside the walls', () => {
+    const insets = { top: 72, bottom: 150 };
+    const padPx = { left: 96, right: 72, top: 72, bottom: 96 };
+    const plan = new THREE.Vector3(-0.12, 1, 0.36).normalize();
+    const cam = new THREE.PerspectiveCamera(40, W / H, 0.05, 100);
+    applyFit(cam, fitView(room, { fovDeg: 40, aspect: W / H, heightPx: H, dir: plan, insets, marginM: 0, padPx }), W, H);
+    for (const [x, y] of [[room.minX, room.minY], [room.maxX, room.minY], [room.maxX, room.maxY], [room.minX, room.maxY]]) {
+      const v = new THREE.Vector3(x / 1000, 0, -y / 1000).project(cam);
+      const sx = ((v.x + 1) / 2) * W, sy = ((1 - v.y) / 2) * H;
+      expect(sx).toBeGreaterThanOrEqual(padPx.left - 1);
+      expect(sx).toBeLessThanOrEqual(W - padPx.right + 1);
+      expect(sy).toBeGreaterThanOrEqual(insets.top + padPx.top - 1);
+      expect(sy).toBeLessThanOrEqual(H - insets.bottom - padPx.bottom + 1);
+    }
+  });
+
   it('fits a long narrow room seen from above', () => {
     const insets = { top: 72, bottom: 150 };
     for (const p of cornersOnScreen(top, insets, { minX: 0, maxX: 12000, minY: 0, maxY: 2000 })) inside(p, insets);

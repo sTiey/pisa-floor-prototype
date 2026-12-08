@@ -128,7 +128,7 @@ export function contactShade(edges: [Pt, Pt][], widthMm: number, y: number, stre
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
-  const mat = new THREE.MeshBasicMaterial({ map: stripFade(), transparent: true, opacity: strength, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ map: stripFade(), transparent: true, opacity: strength, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const m = new THREE.Mesh(geo, mat);
   m.renderOrder = 4;
   return m;

@@ -1,96 +1,103 @@
-import type { Brand, GroutColor } from '../catalog/types';
-import type { Quote } from '../engine/estimate';
+import { brands, products } from '../catalog/demo';
+import type { FloorGroup } from '../plan/floors';
+import type { PlanQuote } from '../plan/quote';
+import type { Plan } from '../plan/types';
 import { fmt, T } from '../text';
 import { Stepper } from './controls';
 
 const shortSource = (s: string) => (s === 'none' ? T.noSource : s.split(':')[0].replace(/\s*\(.*\)/, ''));
 export const seenDate = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+export const productOf = (id: string) => products.find((p) => p.id === id) ?? products[0];
+export const accessoryName = (brandId: string, kind: string) => brands.find((b) => b.id === brandId)?.accessories.find((a) => a.kind === kind)?.name ?? kind;
+export const groutName = (brandId: string, groutId?: string) => brands.find((b) => b.id === brandId)?.groutColors.find((g) => g.id === groutId)?.name ?? '';
 
+/** The whole unit: each floor's counts, then one receipt (materials per product, supplies, labour room by room). */
 export function SummaryStep(props: {
-  error?: string;
-  q: Quote;
-  brand: Brand;
-  grout: GroutColor;
-  spare: number;
+  pq: PlanQuote;
+  plan: Plan;
+  groups: FloorGroup[];
   showCuts: boolean;
-  onSpare: (v: number) => void;
   onShowCuts: (v: boolean) => void;
+  onSpare: (groupKey: string, v: number) => void;
 }) {
-  const { q, brand } = props;
-  const c = q.count;
-  const accName = (id: string) => brand.accessories.find((a) => a.kind === id)?.name ?? id;
+  const { pq, plan } = props;
+  const roomName = (id: string) => plan.rooms.find((r) => r.id === id)?.name ?? '';
   return (
     <div className="step">
-      {props.error && <p className="warn">{props.error}</p>}
-      <div className="receipt">
-        <div className="row">
-          <span>{T.roomArea}</span>
-          <span>{fmt(q.areaM2)} ตร.ม.</span>
-        </div>
-        {c ? (
-          <>
+      {pq.floors.map(({ key, quote: q }) => {
+        const g = props.groups.find((x) => x.key === key);
+        if (!g) return null;
+        const c = q.count;
+        return (
+          <div key={key} className="receipt">
+            <span className="label block-title">
+              {g.roomIds.map(roomName).join(' + ')} · {productOf(g.finish.productId).name}
+            </span>
             <div className="row">
-              <span>{T.fullTiles}</span>
-              <span>{T.tiles(c.fullTiles)}</span>
-            </div>
-            <button type="button" className="row tap" aria-pressed={props.showCuts} onClick={() => props.onShowCuts(!props.showCuts)}>
+              <span>{T.roomArea}</span>
               <span>
-                <i className="dot" style={{ background: 'var(--c-cut)' }} />
-                {T.cutPieces}
-                <small>{T.reused(c.reusedPieces)}</small>
+                {fmt(q.areaM2)} {T.units.m2}
               </span>
-              <b>{T.pieces(c.cutPieces)}</b>
-            </button>
-            {c.slivers > 0 && (
-              <button type="button" className="row tap" onClick={() => props.onShowCuts(true)}>
-                <span>
-                  <i className="dot" style={{ background: 'var(--c-sliver)' }} />
-                  {T.slivers}
-                </span>
-                <b style={{ color: 'var(--c-sliver)' }}>{T.pieces(c.slivers)}</b>
-              </button>
+            </div>
+            {c && (
+              <>
+                <div className="row">
+                  <span>{T.fullTiles}</span>
+                  <span>{T.tiles(c.fullTiles)}</span>
+                </div>
+                <button type="button" className="row tap" aria-pressed={props.showCuts} onClick={() => props.onShowCuts(!props.showCuts)}>
+                  <span>
+                    <i className="dot" style={{ background: 'var(--c-cut)' }} />
+                    {T.cutPieces}
+                    <small>{T.reused(c.reusedPieces)}</small>
+                  </span>
+                  <b>{T.pieces(c.cutPieces)}</b>
+                </button>
+                {c.slivers > 0 && (
+                  <button type="button" className="row tap" onClick={() => props.onShowCuts(true)}>
+                    <span>
+                      <i className="dot" style={{ background: 'var(--c-sliver)' }} />
+                      {T.slivers}
+                    </span>
+                    <b style={{ color: 'var(--c-sliver)' }}>{T.pieces(c.slivers)}</b>
+                  </button>
+                )}
+                <div className="row">
+                  <span>{T.tilesUsed}</span>
+                  <span>{T.tiles(c.tilesNeeded)}</span>
+                </div>
+              </>
             )}
             <div className="row">
-              <span>{T.tilesUsed}</span>
-              <span>{T.tiles(c.tilesNeeded)}</span>
+              <span>{T.spare}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
+                <Stepper label={T.spare} value={g.finish.sparePercent} min={0} max={20} step={1} format={(v) => `${v}%`} onChange={(v) => props.onSpare(key, v)} />
+                {c && <span>+{c.spareTiles}</span>}
+              </span>
             </div>
-          </>
-        ) : (
-          <p className="warn">{T.byFormula}</p>
-        )}
-        <div className="row">
-          <span>{T.spare}</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
-            <Stepper label={T.spare} value={props.spare} min={0} max={20} step={1} format={(v) => `${v}%`} onChange={props.onSpare} />
-            {c && <span>+{c.spareTiles}</span>}
-          </span>
-        </div>
-        <div className="row strong">
-          <span>
-            {T.buy}
-            <small>{c ? T.boxDetail(fmt(q.purchasedM2), q.extraTiles) : `${fmt(q.purchasedM2)} ${T.units.m2}`}</small>
-          </span>
-          <b>{T.boxes(q.boxes)}</b>
-        </div>
-      </div>
+          </div>
+        );
+      })}
 
       <div className="receipt">
         <span className="label block-title">{T.blocks.materials}</span>
-        <div className="row">
-          <span>
-            {T.tileLine}
-            <small>
-              {T.boxes(q.boxes)} × {T.baht(q.materials[0].priceThb)}
-            </small>
-          </span>
-          <span>{T.baht(q.totals.materials)}</span>
-        </div>
+        {pq.materials.map((m) => (
+          <div key={m.productId} className="row">
+            <span>
+              {productOf(m.productId).name}
+              <small>
+                {T.boxes(m.qty)} × {T.baht(m.priceThb)}
+              </small>
+            </span>
+            <span>{T.baht(m.costThb)}</span>
+          </div>
+        ))}
 
         <span className="label block-title">{T.blocks.supplies}</span>
-        {q.supplies.map((s) => (
-          <div key={s.id} className="row">
+        {pq.supplies.map((s) => (
+          <div key={`${s.brandId}${s.id}${s.groutId ?? ''}`} className="row">
             <span>
-              {s.id === 'grout' ? T.groutLine(s.qty, props.grout.name) : accName(s.id)}
+              {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.brandId, s.groutId)) : accessoryName(s.brandId, s.id)}
               <small>
                 {s.qty} {T.units[s.unit]} × {T.baht(s.priceThb)}
                 {s.estimate && <em className="tag">{T.estimateTag}</em>}
@@ -101,31 +108,42 @@ export function SummaryStep(props: {
         ))}
 
         <span className="label block-title">{T.blocks.labor}</span>
-        {q.labor.map((l) => (
-          <div key={l.id} className="row">
-            <span>
-              {T.labor[l.id]}
-              <small>
-                {fmt(l.qty, l.unit === 'm' ? 1 : 2)} {T.units[l.unit]} × {T.baht(l.rateThb)}
-                <em className={l.source === 'none' ? 'tag none' : 'tag'}>{T.estimateTag}</em>
-                <br />
-                {shortSource(l.source)}
-                {l.source !== 'none' && ` ${T.rateSeen(seenDate(l.seen))}`}
-              </small>
-            </span>
-            <span>{T.baht(l.costThb)}</span>
+        {pq.rooms.map((r) => (
+          <div key={r.roomId}>
+            <div className="row room-head">
+              <b>{r.name}</b>
+              <small className="num">{r.finish ? T.area(fmt(r.areaM2)) : T.notTiled}</small>
+            </div>
+            {r.labor.map((l) => (
+              <div key={l.id} className="row">
+                <span>
+                  {T.labor[l.id]}
+                  <small>
+                    {fmt(l.qty, l.unit === 'm' ? 1 : 2)} {T.units[l.unit]} × {T.baht(l.rateThb)}
+                    <em className={l.source === 'none' ? 'tag none' : 'tag'}>{T.estimateTag}</em>
+                    <br />
+                    {shortSource(l.source)}
+                    {l.source !== 'none' && ` ${T.rateSeen(seenDate(l.seen))}`}
+                  </small>
+                </span>
+                <span>{T.baht(l.costThb)}</span>
+              </div>
+            ))}
           </div>
         ))}
 
         <div className="row total">
           <span>{T.total}</span>
-          <span>{T.baht(q.totals.all)}</span>
+          <span>{T.baht(pq.totals.all)}</span>
         </div>
       </div>
       <div className="notes">
-        <p className="hint">{T.perM2Avg(fmt(q.costPerM2, 0))}</p>
-        <p className="hint">{T.waste(fmt(q.wastePercent, 1))}</p>
-        <p className="hint">{T.vat(q.vatIncluded)}</p>
+        {pq.floors.map(({ key, quote: q }) => (
+          <p key={key} className="hint">
+            {T.waste(fmt(q.wastePercent, 1))}
+          </p>
+        ))}
+        <p className="hint">{T.vat(pq.vatIncluded)}</p>
         <p className="hint">{T.priceNote}</p>
       </div>
     </div>

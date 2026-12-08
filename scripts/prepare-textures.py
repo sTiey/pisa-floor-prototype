@@ -1,5 +1,5 @@
 """
-Make the web copies of the material images Tai prepared in mat/ (ambientCG, CC0).
+Make the web copies of the material images Tai prepared in mat/ (ambientCG, CC0): floors and the grab arrows.
 
     python -I scripts/prepare-textures.py
 
@@ -22,6 +22,8 @@ SETS = {  # public/textures/<name> -> (folder in mat/, ambientCG set, average hu
     'wood/teak': ('ไม้', 'Wood066_1K-PNG', None),
     'stone/grey-marble': ('หินอ่อน', 'Marble012_2K-JPG', None),
     'stone/white-onyx': ('หินอ่อน', 'Onyx015_2K-JPG', None),
+    # Tai 2026-12-07: the grab arrows in brushed metal, dyed Midnight in the material colour
+    'metal/metal032': ('mat โมเดล', 'Metal032_1K-JPG', None),
 }
 
 

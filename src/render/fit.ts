@@ -20,8 +20,10 @@ export interface Fit {
  */
 export function fitView(
   box: { minX: number; maxX: number; minY: number; maxY: number },
-  o: { fovDeg: number; aspect: number; heightPx: number; dir: THREE.Vector3; insets: Insets; marginM: number },
+  o: { fovDeg: number; aspect: number; heightPx: number; dir: THREE.Vector3; insets: Insets; marginM: number; padPx?: { left: number; right: number; top: number; bottom: number } },
 ): Fit {
+  // pixels kept free inside the band, for marks drawn a set number of pixels outside the walls
+  const pad = o.padPx ?? { left: 0, right: 0, top: 0, bottom: 0 };
   const m = o.marginM * 1000;
   const cx = (box.minX + box.maxX) / 2000, cz = -(box.minY + box.maxY) / 2000;
   const target = new THREE.Vector3(cx, 0, cz);
@@ -40,7 +42,7 @@ export function fitView(
     return corners.every((c) => {
       const v = c.clone().project(cam);
       const x = ((v.x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
-      return v.z < 1 && x >= 0 && x <= W && y >= top && y <= H - bottom;
+      return v.z < 1 && x >= pad.left && x <= W - pad.right && y >= top + pad.top && y <= H - bottom - pad.bottom;
     });
   };
   let lo = 0.5, hi = 200;

@@ -1,33 +1,46 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { brandOf, pricePerM2, products } from './catalog/demo';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { brandOf } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Look, Product } from './catalog/types';
-import { quoteFromArea, quoteFromLayout } from './engine/estimate';
-import { bbox, rectRoom } from './engine/geometry';
+import { FillRule, xor } from 'clipper2-ts';
+import { bbox, signedArea } from './engine/geometry';
+import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
 import { layoutRoom } from './engine/layout';
-import { buildRegion, quadFromSides, templateParts, unionParts, wallsOf } from './engine/region';
-import type { FloorRegion, ObstacleKind, PatternId, Polygon } from './engine/types';
-import { discardsWork, enterDetail, newProject, newRoomShape, resizeTemplate, roomOutline, roomRegion, wallsPolygon, type Room } from './project/model';
-import { loadProject, saveProject } from './project/storage';
+import type { Layout, ObstacleKind, PatternId, Pt } from './engine/types';
+import type { Finish } from './project/model';
+import { addRoom, adjacency, cleanOpenings, removeRoom, roomOpenings } from './plan/adjacency';
+import { addHole, alignSnap, moveSplit, pushEdge, removeHole, setEdgeLength, snap, splitEdge, unsplit } from './plan/edit';
+import { floorGroups, sameFinish } from './plan/floors';
+import { History } from './plan/history';
+import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEdge } from './plan/poly';
+import { planQuote } from './plan/quote';
+import { loadPlan, savePlan } from './plan/storage';
+import { defaultFinish, newId, newPlan, WET_PRESETS, type Opening, type Plan, type PlanRoom } from './plan/types';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode } from './render/scene';
 import { fmt, T } from './text';
 import { Switch } from './ui/controls';
-import { CornerOverlay } from './ui/CornerOverlay';
-import { DimOverlay, type DimDef } from './ui/DimOverlay';
 import { Keypad, type KeypadSpec } from './ui/Keypad';
 import { moveWithin } from './ui/move';
-import { angleFor, dirOptions, PatternStep, type Dir } from './ui/PatternStep';
-import { PatternThumb } from './ui/PatternThumb';
-import { Pins, type Pin } from './ui/Pins';
+import { angleFor, dirOptions, PatternStep } from './ui/PatternStep';
 import { QuotePage } from './ui/QuotePage';
-import { addTargets, alongWall, doorDims, newPartOnWall, obstacleDims, partDims, wallDims } from './ui/roomDims';
+import { doorSpecOf } from './ui/doors';
+import { roomAnchor } from './ui/cardPlace';
+import { FloatCard, type CardTool } from './ui/FloatCard';
+import { Coach } from './ui/Coach';
+import { coachSeen, markCoachSeen } from './ui/coachSeen';
+import { isTypingTarget, shortcutOf } from './ui/keys';
+import { MoreMenu } from './ui/MoreMenu';
+import { PlanBar } from './ui/PlanBar';
+import { freeMiddle, roomHandles, type PlanHandle } from './ui/handles';
+import { RoomNameSheet } from './ui/RoomNameSheet';
+import { doorDims, obstacleDims, type DimDef } from './ui/roomDims';
+import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { Sheet } from './ui/Sheet';
-import { ShapeIcon, ShapeSheet, type Mode } from './ui/ShapeSheet';
-import { SummaryStep } from './ui/SummaryStep';
+import { productOf, SummaryStep } from './ui/SummaryStep';
 import { swatchUrl } from './ui/swatch';
-import { TileStep } from './ui/TileStep';
+import { SheetHead, ShopSheet, StepSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
 
 const DEFAULT_GROUT: Record<Look, string> = { wood: 'brown', stone: 'white', plain: 'light-grey' };
@@ -38,12 +51,15 @@ const OBSTACLE_SIZE: Record<ObstacleKind, { w: number; d: number }> = {
   stair: { w: 900, d: 2400 },
   bathtub: { w: 1700, d: 750 },
 };
-const WALLS_KEY = 'pisa-floor:walls';
-const uid = () => Math.random().toString(36).slice(2, 8);
+const FLOORS: FloorState[] = ['flat', 'uneven', 'overlay', 'remove'];
 const cm = (mm: number) => `${fmt(mm / 10, 0)} ${T.cmUnit}`;
+const EDGE_TAP_MM = 220; // a tap this close to an edge of the selected room picks the edge
+/** Taps on these are theirs, not the 3D view's under them. */
+const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
+const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'shape' | 'add' | 'tile' | 'pattern' | 'price' | 'steps';
-type Sel = { kind: 'obstacle' | 'door'; id: string } | null;
+type SheetKind = 'name' | 'tile' | 'pattern' | 'apply' | 'price' | 'steps';
+type Sel = { kind: 'obstacle' | 'opening'; id: string } | null;
 
 const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -59,20 +75,110 @@ const ICON = {
   cuts: 'M6 4v16M18 4v16M4 8h16M4 16h16',
   plus: 'M12 5v14M5 12h14',
   door: 'M6 21V4h10v17M4 21h16M13 12h.01',
+  split: 'M3 12h6M15 12h6M12 6v12',
+  addRoom: 'M3 5h11v11H3zM19 13v8M15 17h8',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  center: 'M4 6v12M20 6v12M8 12h8M8 12l3-3M8 12l3 3M16 12l-3-3M16 12l-3 3',
+  gapOpen: 'M4 20V6M20 20V6M4 12h3M10 12h4M17 12h3',
+  flip: 'M7 7h10l-3-3M17 17H7l3 3',
+  tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  name: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  hole: 'M4 4h16v16H4zM9 9h6v6H9z',
+  stair: 'M4 20h5v-5h5v-5h5V5',
+  pattern: 'M4 20L20 4M4 12l8-8M12 20l8-8',
+  copy: 'M8 8h12v12H8zM4 16V4h12',
+  none: 'M5 5l14 14M4 12a8 8 0 1016 0 8 8 0 10-16 0',
+  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3',
 };
 
+/** The drag joins two parts of a room: holes come or go, or (a split point) the edge becomes one again. */
+function joins(base: Plan, next: Plan, roomId: string, split: boolean): boolean {
+  const a = base.rooms.find((r) => r.id === roomId), b = next.rooms.find((r) => r.id === roomId);
+  if (!a || !b) return false;
+  if ((a.holes ?? []).length !== (b.holes ?? []).length) return true;
+  return split && edgeCount(b) < edgeCount(a);
+}
+
+/** The other rooms whose outline a drag has changed (they share the wall being moved): their new outlines. */
+function movedWith(base: Plan | null, now: Plan, roomId: string): Pt[][] {
+  if (!base) return [];
+  return now.rooms.filter((r) => r.id !== roomId && JSON.stringify(r.poly) !== JSON.stringify(base.rooms.find((b) => b.id === r.id)?.poly)).map((r) => r.poly);
+}
+
+/** Where a room's floor would come or go between the plan a drag started from and now (counter-clockwise). */
+function joinArea(base: Plan | null, now: PlanRoom): Pt[][] {
+  const was = base?.rooms.find((r) => r.id === now.id);
+  if (!was) return [];
+  const floor = (r: PlanRoom) => ringsOf(r).map((q) => toClip(q));
+  return xor(floor(was), floor(now), FillRule.NonZero)
+    .map(fromClip)
+    .map((q) => (signedArea(q) < 0 ? [...q].reverse() : q))
+    .filter((q) => Math.abs(signedArea(q)) > 100);
+}
+
+function nearestEdge(room: PlanRoom, q: Pt): { edge: number; dist: number } {
+  let best = { edge: 0, dist: Infinity };
+  Array.from({ length: edgeCount(room) }, (_, i) => i).forEach((i) => {
+    const e = roomEdge(room, i);
+    const s = Math.max(0, Math.min(e.len, (q.x - e.a.x) * e.t.x + (q.y - e.a.y) * e.t.y));
+    const dist = Math.hypot(e.a.x + e.t.x * s - q.x, e.a.y + e.t.y * s - q.y);
+    if (dist < best.dist) best = { edge: i, dist };
+  });
+  return best;
+}
+
 export default function App() {
-  const [project, setProject] = useState(() => loadProject(localStorage) ?? newProject());
+  const [plan, setPlan] = useState<Plan>(() => loadPlan(localStorage) ?? newPlan());
+  const hist = useRef<History<Plan> | null>(null);
+  if (!hist.current) hist.current = new History(plan);
+  // a drag shows its result live and goes into the undo list once, when the finger lifts
+  const [live, setLiveState] = useState<Plan | null>(null);
+  const liveRef = useRef<Plan | null>(null);
+  const setLive = (p: Plan | null) => {
+    liveRef.current = p;
+    setLiveState(p);
+  };
+  const dragBase = useRef<Plan | null>(null);
+  const blocked = useRef(false);
+  const shown = live ?? plan;
+
+  const [roomId, setRoomId] = useState(() => plan.rooms[0].id);
   const [step, setStep] = useState(0);
-  const [view, setView] = useState<ViewMode>('room');
+  // the plan step looks nearly straight down (reads like a drawing); the other steps look into the rooms
+  const [view, setView] = useState<ViewMode>('plan');
+  const stepView = (s: number): ViewMode => (s === 0 ? 'plan' : 'room');
   const [showCuts, setShowCuts] = useState(false);
-  const [walls, setWalls] = useState(() => localStorage.getItem(WALLS_KEY) !== 'off');
+  // the floor is what is sold: walls are a 2D plan drawing unless someone asks to see them stand up
+  const [wallsByStep, setWallsByStep] = useState([false, false, false]);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [pad, setPad] = useState<string | null>(null);
-  const [addMode, setAddMode] = useState<'part' | 'door' | null>(null);
   const [sel, setSel] = useState<Sel>(null);
+  const [edgeSel, setEdgeSel] = useState<number | null>(null);
+  // a hole picked (tap inside it): its arrows show instead of the room's
+  const [holeSel, setHoleSel] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  // the picked room's own card (a tap on its floor); other picks close it
+  const [roomCard, setRoomCard] = useState(false);
+  // the price step: a room tapped on the plan, its row found and lit in the sheet
+  const [focusRoom, setFocusRoom] = useState<string | null>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!focusRoom) return;
+    if (detailsRef.current) detailsRef.current.open = true;
+    document.querySelector(`[data-room="${focusRoom}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const t = window.setTimeout(() => setFocusRoom(null), 1200);
+    return () => window.clearTimeout(t);
+  }, [focusRoom]);
+  // the first-run guide: once per phone, again from the ⋯ menu
+  const [coach, setCoach] = useState(() => !coachSeen(localStorage));
+  const [dragEdge, setDragEdge] = useState<number | null>(null);
+  // letting go now would join two parts: the outline pulses amber and a note says so
+  const [merging, setMerging] = useState(false);
+  const [guide, setGuide] = useState<{ axis: 'x' | 'y'; pos: number; lo: number; hi: number } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
   const [fitKey, setFitKey] = useState(0);
-  const [seen, setSeen] = useState<Record<string, boolean>>({});
   const [quoteShot, setQuoteShot] = useState<string | null | undefined>(undefined);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, bottom: 0 });
@@ -82,8 +188,12 @@ export default function App() {
   const dockRef = useRef<HTMLDivElement>(null);
   const refit = () => setFitKey((k) => k + 1);
 
-  useEffect(() => saveProject(localStorage, project), [project]);
-  useEffect(() => localStorage.setItem(WALLS_KEY, walls ? 'on' : 'off'), [walls]);
+  useEffect(() => savePlan(localStorage, plan), [plan]);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 2600);
+    return () => clearTimeout(t);
+  }, [flash]);
 
   // The bars at the top and the dock at the bottom cover the 3D view: keep the floor between them.
   useLayoutEffect(() => {
@@ -103,163 +213,318 @@ export default function App() {
     return () => ro.disconnect();
   }, []);
 
-  const room = project.rooms[project.activeRoom];
-  const updateRoom = (f: (r: Room) => Room) =>
-    setProject((p) => ({ ...p, updatedAt: new Date().toISOString(), rooms: p.rooms.map((r, i) => (i === p.activeRoom ? f(r) : r)) }));
-  const fin = room.finish;
-  const setFinish = (patch: Partial<Room['finish']>) => updateRoom((r) => ({ ...r, finish: { ...r.finish, ...patch } }));
+  /** Keeps an edit (and makes it undoable); false when the edit was refused. */
+  const commit = (next: Plan): boolean => {
+    const was = hist.current!.present;
+    // a tap that changes nothing is not an undo step
+    if (next === was || JSON.stringify(next) === JSON.stringify(was)) return false;
+    hist.current!.push(next);
+    setPlan(next);
+    return true;
+  };
+  const travel = (to: Plan | null) => {
+    if (!to) return;
+    setPlan(to);
+    setSel(null);
+    setEdgeSel(null);
+    setHoleSel(null);
+    setRoomCard(false);
+    // the picked room may be gone (undo of an added room): no card follows it to another room
+    if (!to.rooms.some((r) => r.id === roomId)) setRoomId(to.rooms[0].id);
+    setPad(null);
+    refit();
+  };
 
-  const product = products.find((p) => p.id === fin.productId) ?? products[0];
-  const brand = brandOf(product);
-  const grout = brand.groutColors.find((g) => g.id === fin.groutId) ?? brand.groutColors[0];
+  const room = shown.rooms.find((r) => r.id === roomId) ?? shown.rooms[0];
+  const box = bbox(room.poly);
+  const updateRoom = (f: (r: PlanRoom) => PlanRoom, id = room.id) => commit({ ...plan, rooms: plan.rooms.map((r) => (r.id === id ? f(r) : r)) });
 
-  // The floor to show and count. Area-only rooms show a square of the same area.
-  const regionRes = useMemo(() => roomRegion(room), [room]);
-  const { region, outline, error, areaOnly } = useMemo((): { region: FloorRegion; outline: Polygon; error?: string; areaOnly?: { areaM2: number; perimeterM: number } } => {
-    if ('region' in regionRes) {
-      const o = roomOutline(room);
-      return { region: regionRes.region, outline: 'error' in o ? regionRes.region.outer : o };
-    }
-    if ('areaM2' in regionRes) {
-      const side = Math.sqrt(regionRes.areaM2) * 1000;
-      const sq = rectRoom(side, side);
-      return { region: buildRegion(sq, [], []), outline: sq, areaOnly: regionRes };
-    }
-    // a detached added part: show the template alone and say why
-    const s = room.shape.mode === 'parts' ? room.shape : newRoomShape();
-    const fallback = s.mode === 'parts' ? unionParts(templateParts(s.template, s.dims)) : { error: 'empty' as const };
-    const o = 'outer' in fallback ? fallback.outer : rectRoom(4200, 3400);
-    return { region: buildRegion(o, room.obstacles, room.doors), outline: o, error: T.disjoint };
-  }, [regionRes, room]);
-
-  const box = bbox(outline);
-  const b = bbox(region.outer);
-  const roomWider = b.maxX - b.minX >= b.maxY - b.minY;
-  const angleDeg = angleFor(fin.pattern, fin.dir, roomWider);
-  const params = useMemo(
-    () => ({ tile: product.tile, jointMm: fin.jointMm, pattern: fin.pattern, angleDeg, start: fin.start, seed: 11 }),
-    [product.tile, fin.jointMm, fin.pattern, angleDeg, fin.start],
+  // ---- the floors: worked out from the plan a moment behind the finger, laid once per shape
+  // while an edge is being dragged the floors stay as they were (laying tiles every frame would lag
+  // behind the finger); the room's new outline is drawn live, and the floor is laid once on release
+  const [shaping, setShaping] = useState(false);
+  const dPlan = useDeferredValue(shaping ? plan : shown);
+  const groups = useMemo(() => floorGroups(dPlan), [dPlan]);
+  const cache = useRef(new Map<string, Layout>());
+  const laid = useMemo(
+    () =>
+      groups.map((group) => {
+        const f = group.finish;
+        const product = productOf(f.productId);
+        const brand = brandOf(product);
+        const b = bbox(group.region.outer.length ? group.region.outer : [{ x: 0, y: 0 }]);
+        const angleDeg = angleFor(f.pattern, f.dir, b.maxX - b.minX >= b.maxY - b.minY);
+        const params = { tile: product.tile, jointMm: f.jointMm, pattern: f.pattern, angleDeg, start: f.start, seed: 11 };
+        const key = JSON.stringify([group.region.outer, group.region.holes, group.region.islands, params]);
+        let layout = cache.current.get(key);
+        if (!layout) {
+          if (cache.current.size > 40) cache.current.clear();
+          layout = layoutRoom(group.region, params);
+          cache.current.set(key, layout);
+        }
+        const grout = brand.groutColors.find((g) => g.id === f.groutId) ?? brand.groutColors[0];
+        return { group, layout, angleDeg, product, groutHex: grout.hex };
+      }),
+    [groups],
   );
-  const input = useDeferredValue({ region, outline, params });
-  const layout = useMemo(() => layoutRoom(input.region, input.params), [input]);
-  const opts = { jointMm: fin.jointMm, sparePercent: fin.sparePercent, pattern: fin.pattern, angleDeg };
-  const quote = areaOnly
-    ? quoteFromArea(areaOnly.areaM2, areaOnly.perimeterM, product, brand, room.site, opts)
-    : quoteFromLayout(input.region, layout, product, brand, room.site, opts);
+  const pq = useMemo(() => planQuote(dPlan, laid), [dPlan, laid]);
 
+  // ---- the selected room's finish
+  const fin = room.finish;
+  const product = productOf(fin?.productId ?? defaultFinish().productId);
+  const brand = brandOf(product);
+  const grout = brand.groutColors.find((g) => g.id === fin?.groutId) ?? brand.groutColors[0];
+  const myFloor = groups.find((g) => g.roomIds.includes(room.id));
+  const fb = myFloor?.region.outer.length ? bbox(myFloor.region.outer) : box;
+  const roomWider = fb.maxX - fb.minX >= fb.maxY - fb.minY;
+  const setFinish = (patch: Partial<Finish>) => updateRoom((r) => ({ ...r, finish: { ...(r.finish ?? defaultFinish()), ...patch } }));
   const chooseProduct = (p: Product) => {
+    const base = fin ?? defaultFinish();
     const r = effectiveRules(p, brandOf(p));
     setFinish({
       productId: p.id,
       jointMm: r.jointMm,
       sparePercent: r.sparePercent,
-      pattern: r.patterns.includes(fin.pattern) ? fin.pattern : r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0],
-      ...(p.look !== product.look ? { groutId: DEFAULT_GROUT[p.look] } : {}),
+      pattern: r.patterns.includes(base.pattern) ? base.pattern : r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0],
+      ...(p.look !== product.look || !fin ? { groutId: DEFAULT_GROUT[p.look] } : {}),
     });
   };
-  const choosePattern = (id: PatternId) => setFinish({ pattern: id, ...(dirOptions(product, id).includes(fin.dir) ? {} : { dir: 'along' }) });
+  const choosePattern = (id: PatternId) => setFinish({ pattern: id, ...(dirOptions(product, id).includes(fin?.dir ?? 'along') ? {} : { dir: 'along' }) });
 
-  // ---- room sizes, edited on the 3D view
-  const wallsInfo = useMemo(() => {
-    if (room.shape.mode !== 'walls') return null;
-    const wp = wallsPolygon(room.shape);
-    const w = room.shape.walls;
-    const n = w.length;
-    const lengths = w.map((x) => x.lengthMm);
-    return {
-      poly: wp.poly,
-      lengths,
-      angles: w.map((_, i) => 180 - w[(i - 1 + n) % n].turnDeg),
-      gapMm: wp.gapMm,
-      mismatchMm: n === 4 ? Math.max(Math.abs(lengths[0] - lengths[2]), Math.abs(lengths[1] - lengths[3])) : 0,
-      diagonalMm: n === 4 ? Math.hypot(wp.poly[2].x - wp.poly[0].x, wp.poly[2].y - wp.poly[0].y) : 0,
+  // ---- dragging edges and split points
+  const onEdgeDrag = (edge: number, d: number) => {
+    const base = dragBase.current ?? (dragBase.current = plan);
+    setDragEdge(edge);
+    // near the line of another edge, it lands on that line (a guide shows which)
+    const mpp = sceneRef.current?.mmPerPx() ?? 10;
+    const al = alignSnap(base, room.id, edge, d, SNAP_PX * mpp);
+    d = al.d;
+    setGuide(al.guide);
+    if (snap(d) === 0) {
+      setMerging(false);
+      return setLive(null);
+    }
+    const next = pushEdge(base, room.id, edge, d);
+    blocked.current = next === base;
+    if (next !== base) {
+      setLive(next);
+      setMerging(joins(base, next, room.id, false));
+    }
+  };
+  const onSplitDrag = (vertex: number, along: number) => {
+    const base = dragBase.current ?? (dragBase.current = plan);
+    const next = moveSplit(base, room.id, vertex, along);
+    if (next !== base) {
+      setLive(next);
+      setMerging(joins(base, next, room.id, true));
+    }
+  };
+  const startDrag = () => {
+    dragBase.current = plan;
+    blocked.current = false;
+    setShaping(true);
+    setLive(null);
+  };
+  // the plan from above: already there, the camera only turns back to straight down where it looks (the
+  // person may have turned it), keeping the zoom
+  const toTop = () => (view === 'top' ? sceneRef.current?.tiltToTop() : setView('top'));
+  const tapHandle = (h: PlanHandle) => {
+    setShaping(false);
+    setRoomCard(false);
+    dragBase.current = null;
+    toTop(); // working an arrow: the plan from above
+    if (h.kind === 'split') return openPad(`split${h.index}`);
+    setEdgeSel(h.index);
+    setSheet(null);
+    setPad(null);
+  };
+  const onDragEnd = (fromArrow = true) => {
+    const next = liveRef.current;
+    dragBase.current = null;
+    setShaping(false);
+    setLive(null);
+    setDragEdge(null);
+    setGuide(null);
+    setMerging(false);
+    if (fromArrow) toTop(); // after an arrow drag: the plan from above
+    // corners may have come or gone: the picked edge number would point at another edge
+    const count = (p: Plan) => {
+      const r = p.rooms.find((x) => x.id === room.id);
+      return r ? ringsOf(r).map((q) => q.length).join(',') : '';
     };
-  }, [room.shape]);
+    if (next && count(next) !== count(plan)) setEdgeSel(null);
+    if (next) commit(next);
+    else if (blocked.current) setFlash(T.tooNarrow);
+    blocked.current = false;
+  };
 
+  // ---- what is selected
   const selObstacle = sel?.kind === 'obstacle' ? room.obstacles.find((o) => o.id === sel.id) : undefined;
-  const selDoorIdx = sel?.kind === 'door' ? room.doors.findIndex((d) => d.id === sel.id) : -1;
-  const selDoor = selDoorIdx >= 0 ? room.doors[selDoorIdx] : undefined;
-  const roomDims: DimDef[] = wallsInfo
-    ? [
-        ...wallDims(wallsInfo.poly, wallsInfo.lengths),
-        ...(wallsInfo.lengths.length === 4
-          ? [{ key: 'diag', label: T.diagonal, a: wallsInfo.poly[0], b: wallsInfo.poly[2], valueMm: wallsInfo.diagonalMm, inside: true, offsetMm: 0 }]
-          : []),
-      ]
-    : partDims(room);
-  const editDims: DimDef[] = selObstacle ? obstacleDims(selObstacle, box) : selDoor ? doorDims(selDoor, outline) : roomDims;
-  const dims: DimDef[] = step !== 0 || areaOnly || addMode ? [] : editDims;
+  const selOpening = sel?.kind === 'opening' ? shown.openings.find((o) => o.id === sel.id) : undefined;
+  const openingRoom = selOpening ? shown.rooms.find((r) => r.id === selOpening.roomA) : undefined;
+  const openingNo = selOpening ? shown.openings.indexOf(selOpening) + 1 : 0;
+  const edge = edgeSel !== null && edgeSel < edgeCount(room) ? roomEdge(room, edgeSel) : null;
+  const holeEdge = edgeSel !== null && ringEdge(room, edgeSel).ring > 0;
 
+  const roomGaps = roomOpenings(shown, room.id);
+  const edgeDims: DimDef[] = Array.from({ length: edgeCount(room) }, (_, i) => {
+    const e = roomEdge(room, i);
+    return { key: `edge${i}`, label: T.edgeN(i + 1), a: e.a, b: e.b, valueMm: e.len, inside: true };
+  });
+  const selDims: DimDef[] = selObstacle
+    ? obstacleDims(selObstacle, box)
+    : selOpening && openingRoom
+      ? doorDims({ id: selOpening.id, edge: selOpening.edgeA, offsetMm: selOpening.offsetMm, widthMm: selOpening.widthMm, otherFloor: false }, openingRoom.poly)
+      : [];
+  const focus = dragEdge ?? edgeSel;
+
+  /*
+   * The drawing on the floor, in fixed slots out from every edge: inside, the edge's length; then the
+   * wall; then the arrow; outermost, the room's overall width and depth with extension lines from its
+   * real corners. Nothing is placed by guessing where there is space, so nothing lands on anything.
+   */
+  const annotations = useMemo(() => {
+    if (step !== 0) return { dims: [] as DimSpec[], doors: [] as DoorSpec[], outline: null };
+    const len = (mm: number) => `${fmt(mm / 1000)} ${T.metre}`;
+    // every mark lies on the surface under it: a room's tiles, or the ground outside the walls
+    const floorTop = (roomId: string) => {
+      const f = laid.find((l) => l.group.roomIds.includes(roomId));
+      return (f ? f.product.thicknessMm / 1000 : 0) + 0.002;
+    };
+    const ground = { y: GROUND_Y, extGapMm: plan.wallMm.outer };
+    let dims: DimSpec[];
+    if (selDims.length)
+      dims = selDims.map((d, i) =>
+        selOpening
+          ? // a door's sizes run along its wall, outside it (the swing stays clear), one row each
+            { key: d.key, a: d.a, b: d.b, side: -1, mm: plan.wallMm.outer, px: 24 + i * 30, text: len(d.valueMm), line: true, active: pad === d.key, ...ground }
+          : { key: d.key, a: d.a, b: d.b, side: d.inside ? 1 : -1, mm: d.offsetMm ?? 380, px: 0, text: len(d.valueMm), line: true, active: pad === d.key, y: floorTop(room.id) },
+      );
+    else
+      // every edge's length, inside the room along it (no overall sizes outside: ไท้ 2026-12-07)
+      dims = edgeDims.flatMap((d, i): DimSpec[] => {
+        const e = roomEdge(room, i);
+        const gaps = roomGaps.filter((g) => g.edge === i).sort((p, q) => p.offsetMm - q.offsetMm);
+        // round a hole the arrows lie on the floor, so its lengths go inside the hole, past its wall
+        const inHole = ringEdge(room, i).ring > 0;
+        const place = inHole ? { side: -1 as const, mm: plan.wallMm.inner, y: GROUND_Y } : { side: 1 as const, mm: 120, y: floorTop(room.id) };
+        const active = focus === i || pad === d.key;
+        if (!gaps.length || active)
+          return [{ key: d.key, a: d.a, b: d.b, ...place, px: 16, text: len(e.len), line: false, labelAt: e.len ? freeMiddle(e.len, gaps) / e.len : 0.5, minPx: 110, active }];
+        // a wall cut by doors or open gaps: each stretch its own length, like a builder's plan
+        const at = (s: number) => ({ x: e.a.x + e.t.x * s, y: e.a.y + e.t.y * s });
+        const parts: DimSpec[] = [];
+        let from = 0;
+        gaps.forEach((g, k) => {
+          if (g.offsetMm - from > 1) parts.push({ key: `seg${i}_${k}`, a: at(from), b: at(g.offsetMm), ...place, px: 16, text: len(g.offsetMm - from), line: false, minPx: 60 });
+          parts.push({ key: `door:${g.opening.id}`, a: at(g.offsetMm), b: at(g.offsetMm + g.widthMm), ...place, px: 16, text: len(g.widthMm), line: false, minPx: 60 });
+          from = Math.max(from, g.offsetMm + g.widthMm);
+        });
+        if (e.len - from > 1) parts.push({ key: `seg${i}_end`, a: at(from), b: at(e.len), ...place, px: 16, text: len(e.len - from), line: false, minPx: 60 });
+        return parts;
+      });
+    const doors: DoorSpec[] = shown.openings.flatMap((o) => doorSpecOf(shown, o, floorTop(o.roomA), sel?.kind === 'opening' && sel.id === o.id) ?? []);
+    // the room's outline as the finger moves it (the floor follows on release)
+    const outline = shaping && live ? { poly: room.poly, holes: room.holes ?? [], y: floorTop(room.id), guide, merging, joinArea: merging ? joinArea(dragBase.current, room) : undefined, others: movedWith(dragBase.current, shown, room.id) } : null;
+    return { dims, doors, outline };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, shown, room, sel, focus, pad, selObstacle, selOpening, laid, shaping, live, guide, merging]);
+
+  // ---- the number pad
   const rangeOf = (key: string): [number, number] => {
     if (key === 'ow' || key === 'od') return [50, 20000];
-    if (key === 'ox' || key === 'oy' || key === 'doff') return [0, 30000];
     if (key === 'dw') return [400, 6000];
-    if (key === 'diag') return [300, 60000];
-    if (room.shape.mode !== 'parts') return [300, 30000];
-    const { w, d } = room.shape.dims;
-    if (key === 'w' || key === 'd') return [600, 30000];
-    if (key === 'a') return [300, w - 300];
-    if (key === 'b') return [300, d - 300];
-    if (key.endsWith('offset')) return [0, 20000];
-    return [300, 20000];
+    return [0, 30000];
   };
-  const setAngle = (i: number, deg: number) =>
-    updateRoom((r) => {
-      if (r.shape.mode !== 'walls') return r;
-      const n = r.shape.walls.length;
-      const walls = r.shape.walls.map((w, j) => (j === (i - 1 + n) % n ? { ...w, turnDeg: 180 - deg } : w));
-      return { ...r, shape: { ...r.shape, walls } };
-    });
-  const setDim = (key: string, mm: number) =>
-    updateRoom((r) => {
-      if (selObstacle && ['ow', 'od', 'ox', 'oy'].includes(key)) {
-        const o = selObstacle;
-        const next =
-          key === 'ow' ? { ...o, w: mm, ...(o.kind === 'column-round' ? { d: mm } : {}) } : key === 'od' ? { ...o, d: mm } : key === 'ox' ? { ...o, x: box.minX + mm } : { ...o, y: box.minY + mm };
-        return { ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? moveWithin(next, next.x, next.y, box) : x)) };
-      }
-      if (selDoor && (key === 'dw' || key === 'doff')) {
-        const len = alongWall(outline, selDoor.edge, 0).len;
-        const widthMm = key === 'dw' ? Math.min(mm, len) : selDoor.widthMm;
-        const offsetMm = Math.max(0, Math.min(key === 'doff' ? mm : selDoor.offsetMm, len - widthMm));
-        return { ...r, doors: r.doors.map((d) => (d.id === selDoor.id ? { ...d, widthMm, offsetMm } : d)) };
-      }
-      const wm = /^wall(\d+)$/.exec(key);
-      if (wm && r.shape.mode === 'walls') {
-        const walls = r.shape.walls.map((w, j) => (j === Number(wm[1]) ? { ...w, lengthMm: mm } : w));
-        return { ...r, shape: { ...r.shape, walls } };
-      }
-      if (r.shape.mode !== 'parts') return r;
-      const m = /^e(\d+)(len|depth|offset)$/.exec(key);
-      if (m) {
-        const extra = r.shape.extra.map((e, i) => (i === Number(m[1]) ? { ...e, [m[2]]: mm } : e));
-        return { ...r, shape: { ...r.shape, extra } };
-      }
-      return resizeTemplate(r, { ...r.shape.dims, [key]: mm });
-    });
-
-  // ---- the number pad: which value, its range, and what OK does
+  /** A stretch of wall beside a door (key seg<edge>_<the gap after it, or end>): where it runs and how long it is. */
+  const segInfo = (key: string) => {
+    const m = /^seg(\d+)_(\w+)$/.exec(key);
+    if (!m) return null;
+    const i = Number(m[1]);
+    const gaps = roomGaps.filter((g) => g.edge === i).sort((p, q) => p.offsetMm - q.offsetMm);
+    const k = m[2] === 'end' ? gaps.length : Number(m[2]);
+    const e = roomEdge(room, i);
+    const from = k === 0 ? 0 : gaps[k - 1].offsetMm + gaps[k - 1].widthMm;
+    const to = k === gaps.length ? e.len : gaps[k].offsetMm;
+    return { i, k, gaps, e, len: to - from };
+  };
   const padSpec = (key: string): KeypadSpec | null => {
-    if (key === 'area') return { id: key, title: T.areaInput, unit: T.areaUnit, value: room.shape.mode === 'area' ? room.shape.areaM2 : Math.round(quote.areaM2 * 100) / 100, min: 0.5, max: 2000, decimal: true };
-    const am = /^angle(\d+)$/.exec(key);
-    if (am && wallsInfo) {
-      const i = Number(am[1]);
-      return { id: key, title: T.cornerN(i + 1), unit: '°', value: Math.round(wallsInfo.angles[i] * 10) / 10, min: 30, max: 270, decimal: true, note: () => T.angleHint };
+    const seg = segInfo(key);
+    if (seg) return { id: key, title: T.edgeN(seg.i + 1), unit: T.cmUnit, value: Math.round(seg.len / 10), min: 0, max: 60000 / 10, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
+    const sm = /^split(\d+)$/.exec(key);
+    if (sm) {
+      const { ring, k } = ringEdge(room, Number(sm[1]));
+      const P = ringsOf(room)[ring];
+      const before = edgeGeom(P, k - 1), after = edgeGeom(P, k);
+      // halves back in one line: the split can go, and the edge is one again
+      const inLine = before.pos === after.pos;
+      const extra = inLine
+        ? {
+            label: T.joinEdge,
+            onClick: () => {
+              commit(unsplit(plan, room.id, Number(sm[1])));
+              setEdgeSel(null);
+              setPad(null);
+            },
+          }
+        : undefined;
+      return { id: key, title: `${T.splitPoint} · ${T.fromCorner}`, unit: T.cmUnit, value: Math.round(before.len / 10), min: 30, max: Math.floor((before.len + after.len) / 10) - 30, note: (x) => `= ${fmt(x / 100)} ${T.metre}`, extra };
     }
-    const d = editDims.find((x) => x.key === key);
+    const d = (key.startsWith('edge') ? edgeDims : selDims).find((x) => x.key === key);
     if (!d) return null;
-    const [min, max] = rangeOf(key);
-    return { id: key, title: d.label, unit: T.cmUnit, value: d.valueMm / 10, min: Math.ceil(min / 10), max: Math.floor(max / 10), note: (v) => `= ${fmt(v / 100)} ${T.metre}` };
+    const [min, max] = key.startsWith('edge') ? [300, 60000] : rangeOf(key);
+    // a door's sizes: one tap puts it in the middle of its wall
+    const extra = selOpening && (key === 'dw' || key === 'doff') ? { label: T.centerDoor, onClick: centerDoor } : undefined;
+    return { id: key, title: d.label, unit: T.cmUnit, value: Math.round(d.valueMm) / 10, min: Math.ceil(min / 10), max: Math.floor(max / 10), note: (v) => `= ${fmt(v / 100)} ${T.metre}`, extra };
+  };
+  /** The selected door in the middle of the wall it can stand on (cleanOpenings keeps it on the shared stretch). */
+  const centerDoor = () => {
+    if (!selOpening || !openingRoom) return;
+    const e = edgeGeom(openingRoom.poly, selOpening.edgeA);
+    const free = adjacency(plan)
+      .flatMap((sh) => [sh.a, sh.b].filter((sd) => sd.room === openingRoom.id && sd.edge === selOpening.edgeA && (sh.a.room === selOpening.roomB || sh.b.room === selOpening.roomB)))
+      .map((sd) => [sd.from, sd.to] as [number, number]);
+    const [lo, hi] = selOpening.roomB && free.length ? free[0] : [0, e.len];
+    const offsetMm = Math.round((lo + hi - selOpening.widthMm) / 2);
+    commit(cleanOpenings({ ...plan, openings: plan.openings.map((o) => (o.id === selOpening.id ? { ...o, offsetMm } : o)) }));
+    setPad(null);
   };
   const onPadOk = (key: string, v: number): string | null => {
-    if (key === 'area') updateRoom((r) => ({ ...r, shape: { mode: 'area', areaM2: v } }));
-    else if (key.startsWith('angle')) setAngle(Number(key.slice(5)), v);
-    else if (key === 'diag') {
-      if (!wallsInfo || wallsInfo.lengths.length !== 4) return null;
-      const q = quadFromSides(wallsInfo.lengths as [number, number, number, number], v * 10);
-      if ('error' in q) return T.diagImpossible;
-      updateRoom((r) => (r.shape.mode === 'walls' ? { ...r, shape: { ...r.shape, walls: wallsOf(q) } } : r));
-    } else setDim(key, Math.round(v * 10));
+    const mm = Math.round(v * 10);
+    const seg = segInfo(key);
+    if (seg) {
+      // the wall beside a door: typing it slides the door along the wall (the room keeps its size; to
+      // change the room, drag an arrow or type the whole edge): the door after this stretch, or before
+      // the last one (Tai 2026-12-07: the room must not grow outward)
+      const delta = mm - seg.len;
+      const { k, gaps } = seg;
+      const g = k < gaps.length ? gaps[k] : gaps[k - 1];
+      const along = k < gaps.length ? delta : -delta;
+      // a door kept on the other room's edge counts from that edge's start, which runs the other way
+      const shift = g.opening.roomA === room.id ? along : -along;
+      const want = g.opening.offsetMm + shift;
+      const next = cleanOpenings({ ...plan, openings: plan.openings.map((x) => (x.id === g.opening.id ? { ...x, offsetMm: want } : x)) });
+      const moved = next.openings.find((x) => x.id === g.opening.id);
+      // the door would leave its wall, or get narrower: say so instead of placing it somewhere else
+      if (delta && (!moved || Math.abs(moved.offsetMm - want) > 0.5 || moved.widthMm !== g.opening.widthMm)) return T.doorNoRoom;
+      if (delta) commit(next);
+      setPad(null);
+      return null;
+    }
+    const em = /^edge(\d+)$/.exec(key);
+    const sm = /^split(\d+)$/.exec(key);
+    if (em) {
+      const same = Math.abs(roomEdge(room, Number(em[1])).len - mm) < 5;
+      if (!same && !commit(setEdgeLength(plan, room.id, Number(em[1]), mm))) return T.tooNarrow;
+    } else if (sm) commit(moveSplit(plan, room.id, Number(sm[1]), mm));
+    else if (selObstacle && ['ow', 'od', 'ox', 'oy'].includes(key)) {
+      const o = selObstacle;
+      const next = key === 'ow' ? { ...o, w: mm, ...(o.kind === 'column-round' ? { d: mm } : {}) } : key === 'od' ? { ...o, d: mm } : key === 'ox' ? { ...o, x: box.minX + mm } : { ...o, y: box.minY + mm };
+      updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? moveWithin(next, next.x, next.y, box) : x)) }));
+    } else if (selOpening && (key === 'dw' || key === 'doff')) {
+      const patch = key === 'dw' ? { widthMm: mm } : { offsetMm: mm };
+      commit(cleanOpenings({ ...plan, openings: plan.openings.map((o) => (o.id === selOpening.id ? { ...o, ...patch } : o)) }));
+    }
     setPad(null);
     refit();
     return null;
@@ -267,115 +532,244 @@ export default function App() {
   const openPad = (key: string) => {
     setSheet(null);
     setPad(key);
-    setSeen((s) => ({ ...s, dim: true }));
   };
 
+  // a sheet over the floor (tiles, patterns, price): the room being worked on stays in sight; when
+  // the sheet hides it, the plan is shown from above (the rule for anything off screen)
+  // and when the sheet closes, the view it was in comes back
+  const viewBeforeSheet = useRef<ViewMode | null>(null);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!sheet) {
+      if (viewBeforeSheet.current) setView(viewBeforeSheet.current);
+      viewBeforeSheet.current = null;
+      return;
+    }
+    if (sheet === 'steps' || sheet === 'name' || !scene) return;
+    // already looking down for a sheet: a taller or shorter one gets the floor fitted to the band it leaves
+    if (viewBeforeSheet.current) return scene.setView('top');
+    if (scene.roomInView(room.id)) return;
+    if (view === 'top') scene.setView('top');
+    else {
+      viewBeforeSheet.current = view;
+      setView('top');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet, insets.bottom]);
+  // ---- a computer's keyboard: undo/redo, delete what is picked, Esc closes (read through a ref: set once)
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e) => {
+    if (pad || isTypingTarget(e.target)) return; // the number pad has its own keys
+    const k = shortcutOf(e);
+    if (!k) return;
+    e.preventDefault();
+    if (k === 'undo') travel(hist.current!.undo());
+    else if (k === 'redo') travel(hist.current!.redo());
+    else if (k === 'close') {
+      if (menu) return setMenu(false);
+      if (sheet) return setSheet(null);
+      setSel(null);
+      setEdgeSel(null);
+      setHoleSel(null);
+      setRoomCard(false);
+    } else if (step === 0) {
+      if (selObstacle) {
+        updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== selObstacle.id) }));
+        setSel(null);
+      } else if (selOpening) {
+        commit({ ...plan, openings: plan.openings.filter((x) => x.id !== selOpening.id) });
+        setSel(null);
+      } else if (holeSel !== null && room.holes?.[holeSel]) {
+        commit(removeHole(plan, room.id, edgeCount({ poly: room.poly, holes: room.holes.slice(0, holeSel) })));
+        setHoleSel(null);
+      } else if (roomCard && !sheet && edgeSel === null && !sel && holeSel === null && plan.rooms.length > 1) {
+        const next = removeRoom(plan, room.id);
+        if (commit(next)) {
+          setRoomId(next.rooms[0].id);
+          setRoomCard(false);
+        }
+      }
+    }
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+  const restart = () => {
+    const fresh = newPlan();
+    commit(fresh);
+    setRoomId(fresh.rooms[0].id);
+    goStep(0);
+    refit();
+  };
   const goStep = (i: number) => {
     setStep(i);
-    setSheet(i === 3 ? 'price' : null);
+    // the tile step opens on the current room: its card, or the tile shop while it has no tile yet
+    const shop = i === 1 && !room.finish;
+    setRoomCard(i === 1 && !shop);
+    // with the shop up, look down at the floor straight away (the step's own view comes back when it closes)
+    viewBeforeSheet.current = shop ? stepView(i) : null;
+    setView(shop ? 'top' : stepView(i));
+    setSheet(i === 2 ? 'price' : shop ? 'tile' : null);
     setPad(null);
-    setAddMode(null);
     setSel(null);
+    setEdgeSel(null);
+    setHoleSel(null);
   };
   const openSheet = (k: SheetKind) => {
     setPad(null);
     setSheet(k);
-    if (k === 'tile' || k === 'pattern') setSeen((s) => ({ ...s, [k]: true }));
   };
 
-  const setMode = (m: Mode) => {
-    if (m === room.shape.mode) return;
-    if (discardsWork(room, m) && !window.confirm(m === 'walls' ? T.detailWarn : T.discardWarn)) return;
-    if (m === 'walls') updateRoom((r) => enterDetail(r));
-    else if (m === 'area') updateRoom((r) => ({ ...r, shape: { mode: 'area', areaM2: Math.round(quote.areaM2 * 100) / 100 || 12 } }));
-    else updateRoom((r) => ({ ...r, shape: newRoomShape() }));
-    setSel(null);
-    setAddMode(null);
-    refit();
+  // ---- edits from the bars
+  const addOpening = (kind: Opening['kind'], e: number) => {
+    setRoomCard(false);
+    const g = edgeGeom(room.poly, e);
+    const shared = adjacency(plan)
+      .flatMap((s) =>
+        s.a.room === room.id && s.a.edge === e ? [{ from: s.a.from, to: s.a.to, other: s.b.room }] : s.b.room === room.id && s.b.edge === e ? [{ from: s.b.from, to: s.b.to, other: s.a.room }] : [],
+      )
+      .sort((p, q) => q.to - q.from - (p.to - p.from))[0];
+    const [lo, hi] = shared ? [shared.from, shared.to] : [0, g.len];
+    const len = hi - lo;
+    // an open gap between rooms opens the whole shared wall; to the outside, a wide opening
+    const w = kind === 'open' ? (shared ? len : Math.min(len, 1800)) : Math.min(800, len);
+    const o: Opening = { id: newId(), kind, roomA: room.id, edgeA: e, offsetMm: lo + (len - w) / 2, widthMm: w, ...(shared ? { roomB: shared.other } : {}) };
+    commit(cleanOpenings({ ...plan, openings: [...plan.openings, o] }));
+    setEdgeSel(null);
+    setSel({ kind: 'opening', id: o.id });
   };
-
   const addObstacle = (kind: ObstacleKind) => {
+    setRoomCard(false);
     const s = OBSTACLE_SIZE[kind];
-    const o = { id: uid(), kind, w: s.w, d: s.d, x: Math.round((box.minX + box.maxX - s.w) / 2), y: Math.round((box.minY + box.maxY - s.d) / 2), tiledUnder: false };
+    const o = { id: newId(), kind, w: s.w, d: s.d, x: Math.round((box.minX + box.maxX - s.w) / 2), y: Math.round((box.minY + box.maxY - s.d) / 2), tiledUnder: false };
     updateRoom((r) => ({ ...r, obstacles: [...r.obstacles, o] }));
     setSheet(null);
     setSel({ kind: 'obstacle', id: o.id });
   };
-  const onWallTarget = (edge: number) => {
-    if (addMode === 'part') {
-      const a = outline[edge], bb = outline[(edge + 1) % outline.length];
-      updateRoom((r) => (r.shape.mode === 'parts' ? { ...r, shape: { ...r.shape, extra: [...r.shape.extra, newPartOnWall(a, bb)] } } : r));
-      refit();
-    } else if (addMode === 'door') {
-      const len = alongWall(outline, edge, 0).len;
-      const widthMm = Math.min(800, len);
-      const door = { id: uid(), edge, offsetMm: Math.max(0, Math.round((len - widthMm) / 2)), widthMm, otherFloor: false };
-      updateRoom((r) => ({ ...r, doors: [...r.doors, door] }));
-      setSel({ kind: 'door', id: door.id });
-    }
-    setAddMode(null);
-  };
-
-  // ---- pins on the room: + on walls while adding, a marker on every door
-  const pins: Pin[] = [];
-  if (step === 0 && !areaOnly) {
-    const out = (edge: number, t: number, by: number) => {
-      const w = alongWall(outline, edge, t);
-      return { x: w.p.x + w.dir.y * by, y: w.p.y - w.dir.x * by };
-    };
-    if (addMode) {
-      const edges = addMode === 'part' ? addTargets(outline).map((t) => t.edge) : outline.map((_, i) => i).filter((i) => alongWall(outline, i, 0).len >= 500);
-      for (const e of edges)
-        pins.push({ key: `add${e}`, at: out(e, alongWall(outline, e, 0).len / 2, 450), label: '+', aria: `${addMode === 'part' ? T.addPart : T.addDoor} ${T.wallN(e + 1)}`, className: 'pin add', onTap: () => onWallTarget(e) });
-    } else if (!sel) {
-      room.doors.forEach((d, i) =>
-        pins.push({
-          key: d.id,
-          at: out(d.edge, d.offsetMm + d.widthMm / 2, -350),
-          label: (
-            <>
-              <Icon d={ICON.door} size={16} />
-              {i + 1}
-            </>
-          ),
-          aria: T.doorN(i + 1),
-          className: 'pin door',
-          onTap: () => setSel({ kind: 'door', id: d.id }),
-        }),
-      );
-    }
-  }
 
   // ---- taps and drags on the 3D view (latest state read through refs: listeners are set once)
   const tapRef = useRef<(x: number, y: number) => void>(() => {});
   tapRef.current = (x, y) => {
     const scene = sceneRef.current;
     if (!scene || pad) return;
-    if (step === 0 && !addMode && !areaOnly) {
-      const id = scene.pickObstacle(x, y);
-      if (id) {
-        setSel({ kind: 'obstacle', id });
+    if (step === 0) {
+      // a length on the floor opens the number pad; a door swing picks the door
+      const mark = scene.pickAnnotation(x, y);
+      if (mark?.kind === 'dim') {
+        // a door's width picks the door and opens its width to type; any other length opens its number pad
+        if (mark.key.startsWith('door:')) {
+          setSel({ kind: 'opening', id: mark.key.slice(5) });
+          setEdgeSel(null);
+          setSheet(null);
+          setPad('dw');
+          return;
+        }
+        return openPad(mark.key);
+      }
+      if (mark?.kind === 'opening') {
+        setSel({ kind: 'opening', id: mark.key });
+        setEdgeSel(null);
         setSheet(null);
-      } else if (sel) setSel(null);
-    } else if (step === 1) openSheet('tile');
-    else if (step === 2) openSheet('pattern');
+        return;
+      }
+      const oid = scene.pickObstacle(x, y);
+      if (oid) {
+        const owner = plan.rooms.find((r) => r.obstacles.some((o) => o.id === oid));
+        if (owner) setRoomId(owner.id);
+        setSel({ kind: 'obstacle', id: oid });
+        setEdgeSel(null);
+        setSheet(null);
+        return;
+      }
+      const p = scene.floorPoint(x, y);
+      const near = p ? nearestEdge(room, p) : null;
+      const inHole = p ? (room.holes ?? []).findIndex((h) => insideRing(p, h)) : -1;
+      setHoleSel(inHole >= 0 ? inHole : null);
+      if (near && near.dist < EDGE_TAP_MM) {
+        setEdgeSel(near.edge);
+        setSel(null);
+        setSheet(null);
+        return;
+      }
+      const rid = scene.pickRoom(x, y);
+      setSel(null);
+      setEdgeSel(null);
+      if (inHole >= 0) {
+        setRoomCard(false);
+        setSheet(null);
+        return;
+      }
+      if (rid) setRoomId(rid);
+      setRoomCard(!!rid);
+      return;
+    }
+    const rid = scene.pickRoom(x, y);
+    if (rid) setRoomId(rid);
+    if (step === 1) setRoomCard(!!rid);
+    if (step === 2) {
+      openSheet('price');
+      if (rid) setFocusRoom(rid);
+    }
   };
-  const live = useRef({ step, sel, room, box });
-  live.current = { step, sel, room, box };
+  const ringShown = edgeSel !== null && edgeSel < edgeCount(room) ? ringEdge(room, edgeSel).ring : holeSel !== null && holeSel < (room.holes ?? []).length ? holeSel + 1 : 0;
+  const handles = useMemo(() => (step === 0 && !sel ? roomHandles(room, edgeSel, ringShown) : []), [step, sel, room, edgeSel, ringShown]);
+  const closeCoach = () => {
+    setCoach(false);
+    markCoachSeen(localStorage);
+  };
+  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, tapHandle, coach, closeCoach });
+  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, tapHandle, coach: coach && step === 0, closeCoach };
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    let down: { x: number; y: number; t: number; drag?: { id: string; dx: number; dy: number } } | null = null;
+    let down: { x: number; y: number; t: number; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
+    let pending: { x: number; y: number } | null = null;
+    let frame = 0;
     const onDown = (e: PointerEvent) => {
       const scene = sceneRef.current;
-      if (!scene || (e.target as Element).closest('button')) return;
+      if (!scene || (e.target as Element).closest(NOT_THE_VIEW)) return;
+      const L = latest.current;
+      // the first-run guide: any touch closes it, and that touch does nothing else
+      if (L.coach) {
+        L.closeCoach();
+        e.stopPropagation();
+        down = null;
+        return;
+      }
       down = { x: e.clientX, y: e.clientY, t: performance.now() };
-      const L = live.current;
+      // a grab handle under the finger: the camera holds still; the drag starts once the finger moves
+      const hk = L.step === 0 ? scene.pickHandle(e.clientX, e.clientY) : null;
+      const h = hk ? L.handles.find((x) => x.key === hk) : undefined;
+      const p0 = h ? scene.floorPoint(e.clientX, e.clientY) : null;
+      if (h && p0) {
+        down.handle = { h, p0, moved: false };
+        L.startDrag();
+        scene.setOrbit(false);
+        e.stopPropagation();
+        return;
+      }
+      // a finger down on a door: dragging slides it along its wall (a tap still picks it)
+      const mark = L.step === 0 ? scene.pickAnnotation(e.clientX, e.clientY) : null;
+      // the door itself, or its width label lying across it
+      const doorId = mark?.kind === 'opening' ? mark.key : mark?.key.startsWith('door:') ? mark.key.slice(5) : null;
+      if (doorId) {
+        const o = L.plan.openings.find((x) => x.id === doorId);
+        const A = o && L.plan.rooms.find((r) => r.id === o.roomA);
+        const p0 = scene.floorPoint(e.clientX, e.clientY);
+        if (o && A && p0) {
+          down.door = { id: o.id, p0, t: edgeGeom(A.poly, o.edgeA).t, offset0: o.offsetMm, width: o.widthMm, base: L.plan, moved: false };
+          scene.setOrbit(false);
+          e.stopPropagation();
+          return;
+        }
+      }
       if (L.step === 0 && L.sel?.kind === 'obstacle' && scene.pickObstacle(e.clientX, e.clientY) === L.sel.id) {
         const p = scene.floorPoint(e.clientX, e.clientY);
         const o = L.room.obstacles.find((x) => x.id === L.sel!.id);
         if (p && o) {
-          down.drag = { id: o.id, dx: o.x - p.x, dy: o.y - p.y };
+          down.drag = { id: o.id, dx: o.x - p.x, dy: o.y - p.y, base: L.plan };
           scene.setOrbit(false);
           e.stopPropagation();
           try {
@@ -388,23 +782,91 @@ export default function App() {
     };
     const onMove = (e: PointerEvent) => {
       const scene = sceneRef.current;
+      if (down?.handle && scene) {
+        const g = down.handle;
+        if (!g.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) return;
+        if (!g.moved)
+          try {
+            el.setPointerCapture(e.pointerId); // only now: a tap must still reach what is under it
+          } catch {
+            // not a live pointer (some browsers): moves still arrive while the finger is over the view
+          }
+        g.moved = true;
+        // a finger reports more often than the screen draws: work out only the latest spot, once a frame
+        pending = { x: e.clientX, y: e.clientY };
+        if (!frame)
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            const q = pending, gg = down?.handle;
+            if (!q || !gg) return;
+            const p = sceneRef.current?.floorPoint(q.x, q.y);
+            if (!p) return;
+            const { h } = gg;
+            if (h.kind === 'edge') latest.current.onEdgeDrag(h.index, ((p.x - gg.p0.x) * h.dir.x + (p.y - gg.p0.y) * h.dir.y) * (h.sign ?? 1));
+            else latest.current.onSplitDrag(h.index, (p.x - h.origin!.x) * h.dir.x + (p.y - h.origin!.y) * h.dir.y);
+          });
+        return;
+      }
+      if (down?.door && scene) {
+        const g = down.door;
+        if (!g.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) return;
+        if (!g.moved) {
+          try {
+            el.setPointerCapture(e.pointerId);
+          } catch {
+            // not a live pointer (some browsers): moves still arrive while the finger is over the view
+          }
+          setSel({ kind: 'opening', id: g.id });
+          // the floors hold still under the finger and are laid again on release, as for an edge
+          latest.current.startDrag();
+        }
+        g.moved = true;
+        const p = scene.floorPoint(e.clientX, e.clientY);
+        if (!p) return;
+        const want = snap(g.offset0 + (p.x - g.p0.x) * g.t.x + (p.y - g.p0.y) * g.t.y);
+        const next = cleanOpenings({ ...g.base, openings: g.base.openings.map((o) => (o.id === g.id ? { ...o, offsetMm: want } : o)) });
+        // at the end of its wall it stops there (cleanOpenings holds it on), never narrower
+        if (next.openings.find((o) => o.id === g.id)?.widthMm === g.width) setLive(next);
+        return;
+      }
       if (!down?.drag || !scene) return;
       const p = scene.floorPoint(e.clientX, e.clientY);
       if (!p) return;
-      const { id, dx, dy } = down.drag;
-      const bx = live.current.box;
-      updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((o) => (o.id === id ? moveWithin(o, p.x + dx, p.y + dy, bx) : o)) }));
+      const { id, dx, dy, base } = down.drag;
+      const { room: r, box: bx } = latest.current;
+      setLive({ ...base, rooms: base.rooms.map((x) => (x.id === r.id ? { ...x, obstacles: x.obstacles.map((o) => (o.id === id ? moveWithin(o, p.x + dx, p.y + dy, bx) : o)) } : x)) });
     };
     const onUp = (e: PointerEvent) => {
       const d = down;
       down = null;
       if (!d) return;
+      if (d.handle) {
+        sceneRef.current?.setOrbit(true);
+        // the last spot the finger reached counts, even if its frame has not come round yet
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        const p = d.handle.moved ? sceneRef.current?.floorPoint(e.clientX, e.clientY) : null;
+        const { h, p0 } = d.handle;
+        if (p && h.kind === 'edge') latest.current.onEdgeDrag(h.index, ((p.x - p0.x) * h.dir.x + (p.y - p0.y) * h.dir.y) * (h.sign ?? 1));
+        else if (p) latest.current.onSplitDrag(h.index, (p.x - h.origin!.x) * h.dir.x + (p.y - h.origin!.y) * h.dir.y);
+        pending = null;
+        if (d.handle.moved) latest.current.onDragEnd();
+        else latest.current.tapHandle(d.handle.h);
+        return;
+      }
+      if (d.door) {
+        sceneRef.current?.setOrbit(true);
+        if (d.door.moved) return latest.current.onDragEnd(false);
+      }
       if (d.drag) {
         sceneRef.current?.setOrbit(true);
+        const next = liveRef.current;
+        setLive(null);
+        if (next) latest.current.commit(next);
         return;
       }
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
-      if ((e.target as Element).closest('button')) return;
+      if ((e.target as Element).closest(NOT_THE_VIEW)) return;
       tapRef.current(e.clientX, e.clientY);
     };
     el.addEventListener('pointerdown', onDown, true);
@@ -420,238 +882,245 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- what the line under the top bar says
-  const warn =
-    step === 0
-      ? error ?? (wallsInfo && wallsInfo.gapMm > 10 ? T.gap(fmt(wallsInfo.gapMm / 10, 1)) : wallsInfo && wallsInfo.mismatchMm > 10 ? T.mismatch(fmt(wallsInfo.mismatchMm / 10, 1)) : null)
-      : step === 3
-        ? error ?? null
-        : null;
-  const hint = addMode
-    ? addMode === 'part'
-      ? T.addPartHint
-      : T.addDoorHint
-    : step === 0 && selObstacle
-      ? T.dragHint
-      : step === 0 && !sel && !seen.dim && !areaOnly
-        ? T.dimHint
-        : step === 1 && !seen.tile
-          ? T.tapFloorTile
-          : step === 2 && !seen.pattern
-            ? T.tapFloorPattern
-            : null;
-  const notice = warn ?? hint;
+  // ---- the line under the top bar
+  // a lasting hint is gone: the first-run guide (and the cards) tell what can be done
+  const notice = flash ?? (merging && shaping ? T.releaseToJoin : null);
 
-  const dirLabel: Record<Dir, string> = { along: T.dirAlong, across: T.dirAcross, diagonal: T.dirDiagonal };
   const fill = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
   const swatch = useMemo(() => swatchUrl(product), [product]);
+  const areaM2 = roomAreaMm2(room) / 1e6;
 
-  // ---- the bar above the buttons: what is chosen in this step, and how to change it
-  const contextBar = () => {
-    if (step === 0) {
-      if (addMode)
-        return (
-          <div className="ctx">
-            <div className="ctx-text">
-              <b>{addMode === 'part' ? T.addPart : T.addDoor}</b>
-              <small>{T.pickWall}</small>
-            </div>
-            <button type="button" className="chip" onClick={() => setAddMode(null)}>
-              {T.cancel}
-            </button>
-          </div>
-        );
-      if (selObstacle) {
-        const o = selObstacle;
-        return (
-          <div className="ctx">
-            <div className="ctx-text">
-              <b>{T.obstacleKinds[o.kind]}</b>
-              <small className="num">{o.kind === 'column-round' ? `ø ${cm(o.w)}` : `${fmt(o.w / 10, 0)} × ${cm(o.d)}`}</small>
-            </div>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={o.tiledUnder}
-              onClick={() => updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? { ...x, tiledUnder: !x.tiledUnder } : x)) }))}
-            >
-              {T.tiledUnderShort}
-            </button>
-            <button
-              type="button"
-              className="chip danger"
-              onClick={() => {
-                updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== o.id) }));
-                setSel(null);
-              }}
-            >
-              {T.remove}
-            </button>
-            <button type="button" className="chip solid" onClick={() => setSel(null)}>
-              {T.done}
-            </button>
-          </div>
-        );
-      }
-      if (selDoor) {
-        const d = selDoor;
-        return (
-          <div className="ctx">
-            <div className="ctx-text">
-              <b>{T.doorN(selDoorIdx + 1)}</b>
-              <small className="num">
-                {T.width} {cm(d.widthMm)}
-              </small>
-            </div>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={d.otherFloor}
-              onClick={() => updateRoom((r) => ({ ...r, doors: r.doors.map((x) => (x.id === d.id ? { ...x, otherFloor: !x.otherFloor } : x)) }))}
-            >
-              {T.otherFloorShort}
-            </button>
-            <button
-              type="button"
-              className="chip danger"
-              onClick={() => {
-                updateRoom((r) => ({ ...r, doors: r.doors.filter((x) => x.id !== d.id) }));
-                setSel(null);
-              }}
-            >
-              {T.remove}
-            </button>
-            <button type="button" className="chip solid" onClick={() => setSel(null)}>
-              {T.done}
-            </button>
-          </div>
-        );
-      }
-      const s = room.shape;
+  // ---- the picked edge's tools, floating by its arrow
+  const edgeTools: CardTool[] =
+    edgeSel === null
+      ? []
+      : [
+          {
+            key: 'split',
+            label: T.splitEdge,
+            icon: ICON.split,
+            onClick: () => {
+              if (!commit(splitEdge(plan, room.id, edgeSel))) setFlash(T.tooNarrow);
+              setEdgeSel(null);
+            },
+          },
+          ...(holeEdge
+            ? [
+                {
+                  key: 'unhole',
+                  label: T.removeHole,
+                  icon: ICON.trash,
+                  danger: true,
+                  onClick: () => {
+                    commit(removeHole(plan, room.id, edgeSel));
+                    setEdgeSel(null);
+                  },
+                },
+              ]
+            : [
+                {
+                  key: 'room',
+                  label: T.addRoom,
+                  icon: ICON.addRoom,
+                  onClick: () => {
+                    const next = addRoom(plan, room.id, edgeSel);
+                    setRoomCard(false);
+                    if (commit(next)) {
+                      setRoomId(next.rooms[next.rooms.length - 1].id);
+                      refit();
+                    } else setFlash(T.noSpace);
+                    setEdgeSel(null);
+                  },
+                },
+                // a door or, switched to no leaf in its own bar, an open gap (Tai 2026-12-07: one button)
+                { key: 'door', label: T.door, icon: ICON.door, onClick: () => addOpening('door', edgeSel) },
+              ]),
+        ];
+
+  // a room card's pin: the point deepest inside its floor, worked out on the plan (steady as the view moves)
+  const pin = useMemo(() => roomAnchor(room.poly, room.holes ?? []), [room.poly, room.holes]);
+  /** The room card rides above its pin, tail down onto it, like the other cards (Tai 2026-12-08). */
+  const pinOn = (scene: FloorScene) => () => {
+    const a = scene.pointOnScreen(pin);
+    return a && { ...a, dy: -1 };
+  };
+  // ---- the cards of the plan step, by what was tapped
+  const doorTools = (o: Opening): CardTool[] => [
+    { key: 'center', label: T.centerDoor, icon: ICON.center, onClick: centerDoor },
+    {
+      key: 'leaf',
+      label: T.noLeaf,
+      icon: ICON.gapOpen,
+      pressed: o.kind === 'open',
+      onClick: () => commit({ ...plan, openings: plan.openings.map((x) => (x.id === o.id ? { ...x, kind: x.kind === 'door' ? 'open' : 'door' } : x)) }),
+    },
+    ...(o.kind === 'door'
+      ? [{ key: 'flip', label: T.flipDoor, icon: ICON.flip, onClick: () => commit({ ...plan, openings: plan.openings.map((x) => (x.id === o.id ? { ...x, hingeEnd: !x.hingeEnd } : x)) }) }]
+      : []),
+    {
+      key: 'del',
+      label: T.remove,
+      icon: ICON.trash,
+      danger: true,
+      onClick: () => {
+        commit({ ...plan, openings: plan.openings.filter((x) => x.id !== o.id) });
+        setSel(null);
+      },
+    },
+  ];
+  /** The tile step's card on a tapped room: its tile and price, and how to change them. Hidden while a sheet is up (it would cover the floor just changed). */
+  const tileCard = (scene: FloorScene): ReactNode => {
+    if (!roomCard || sheet || pad) return null;
+    const anchor = pinOn(scene);
+    if (!fin)
       return (
-        <div className="ctx">
-          <span className="ctx-icon">{s.mode === 'parts' ? <ShapeIcon t={s.template} size={22} /> : <Icon d={s.mode === 'walls' ? ICON.walls : ICON.top} size={22} />}</span>
-          <button type="button" className="ctx-text" onClick={() => (s.mode === 'area' ? openPad('area') : openSheet('shape'))}>
-            <b>{s.mode === 'parts' ? T.templates[s.template] : T.modes[s.mode]}</b>
-            <small className="num">{T.area(fmt(quote.areaM2))}</small>
-          </button>
-          <button type="button" className="chip" onClick={() => openSheet('shape')}>
-            {T.editShape}
-          </button>
-          {s.mode !== 'area' && (
-            <button type="button" className="chip" onClick={() => openSheet('add')}>
-              <Icon d={ICON.plus} size={16} />
-              {T.add}
-            </button>
-          )}
-        </div>
-      );
-    }
-    if (step === 1)
-      return (
-        <div className="ctx">
-          <span className="ctx-swatch" style={{ backgroundColor: fill, backgroundImage: swatch ? `url(${swatch})` : undefined }} />
-          <button type="button" className="ctx-text" onClick={() => openSheet('tile')}>
-            <b>{product.name}</b>
-            <small className="num">
-              {T.baht(pricePerM2(product))}
-              {T.perM2} · {T.sizeCm(product.tile.lengthMm, product.tile.widthMm)}
-            </small>
-          </button>
-          <button type="button" className="chip" onClick={() => openSheet('tile')}>
-            {T.change}
-          </button>
-        </div>
-      );
-    if (step === 2)
-      return (
-        <div className="ctx">
-          <span className="ctx-thumb">
-            <PatternThumb tile={product.tile} pattern={fin.pattern} angleDeg={angleFor(fin.pattern, fin.dir, true)} fill={fill} />
-          </span>
-          <button type="button" className="ctx-text" onClick={() => openSheet('pattern')}>
-            <b>{T.patterns[fin.pattern]}</b>
-            <small>
-              {dirLabel[fin.dir]} · {T.joint} {fin.jointMm} {T.mm}
-            </small>
-          </button>
-          <button type="button" className="chip" onClick={() => openSheet('pattern')}>
-            {T.change}
-          </button>
-        </div>
+        <FloatCard
+          scene={scene}
+          anchor={anchor}
+          pin
+          caption={room.name}
+          title={T.notTiled}
+          tools={[{ key: 'tile', label: T.tileThisRoom, icon: ICON.tiles, onClick: () => openSheet('tile') }]}
+          insets={insets}
+        />
       );
     return (
-      <div className="ctx">
-        <button type="button" className="ctx-text" onClick={() => openSheet('price')}>
-          <b>
-            {T.buy} {T.boxes(quote.boxes)}
-          </b>
-          <small className="num">{T.area(fmt(quote.areaM2))}</small>
-        </button>
-        <button type="button" className="chip" onClick={() => openSheet('price')}>
-          {T.details}
-        </button>
-      </div>
+      <FloatCard
+        scene={scene}
+        anchor={anchor}
+        pin
+        lead={<span className="ctx-swatch" style={{ backgroundColor: fill, backgroundImage: swatch ? `url(${swatch})` : undefined }} />}
+        caption={room.name}
+        title={product.name}
+        tools={[
+          { key: 'tile', label: T.change, icon: ICON.tiles, onClick: () => openSheet('tile') },
+          { key: 'pattern', label: T.patterns[fin.pattern], icon: ICON.pattern, onClick: () => openSheet('pattern') },
+          ...(plan.rooms.length > 1 ? [{ key: 'apply', label: T.applyOther, icon: ICON.copy, onClick: () => openSheet('apply') }] : []),
+          { key: 'none', label: T.noTile, icon: ICON.none, onClick: () => updateRoom((r) => ({ ...r, finish: null })) },
+        ]}
+        insets={insets}
+      />
+    );
+  };
+  const planCard = (scene: FloorScene): ReactNode => {
+    if (step === 1) return tileCard(scene);
+    if (step !== 0 || pad || sheet || shaping) return null;
+    if (edge && edgeSel !== null && !sel)
+      return <FloatCard scene={scene} anchor={() => scene.handleOnScreen(`e${edgeSel}`)} caption={T.edgeLength} title={`${fmt(edge.len / 1000)} ${T.metre}`} tools={edgeTools} insets={insets} />;
+    if (selOpening) {
+      const d = doorSpecOf(shown, selOpening, 0, true);
+      if (!d) return null;
+      // the middle of the doorway, a little into the room
+      const at = { x: d.hinge.x + d.along.x * (d.widthMm / 2) + d.into.x * 300, y: d.hinge.y + d.along.y * (d.widthMm / 2) + d.into.y * 300 };
+      return (
+        <FloatCard
+          scene={scene}
+          anchor={() => scene.pointOnScreen(at)}
+          caption={selOpening.kind === 'door' ? T.doorN(openingNo) : T.openN(openingNo)}
+          title={`${T.width} ${fmt(selOpening.widthMm / 1000)} ${T.metre}`}
+          tools={doorTools(selOpening)}
+          insets={insets}
+        />
+      );
+    }
+    if (selObstacle) {
+      const o = selObstacle;
+      return (
+        <FloatCard
+          scene={scene}
+          anchor={() => scene.pointOnScreen({ x: o.x + o.w / 2, y: o.y + o.d / 2 }, 0.3)}
+          caption={T.obstacleKinds[o.kind]}
+          title={o.kind === 'column-round' ? `ø ${cm(o.w)}` : `${fmt(o.w / 10, 0)} × ${cm(o.d)}`}
+          tools={[
+            { key: 'under', label: T.tiledUnderShort, icon: ICON.tiles, pressed: o.tiledUnder, onClick: () => updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? { ...x, tiledUnder: !x.tiledUnder } : x)) })) },
+            {
+              key: 'del',
+              label: T.remove,
+              icon: ICON.trash,
+              danger: true,
+              onClick: () => {
+                updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== o.id) }));
+                setSel(null);
+              },
+            },
+          ]}
+          insets={insets}
+        />
+      );
+    }
+    if (holeSel !== null && room.holes?.[holeSel]) {
+      const hb = bbox(room.holes[holeSel]);
+      return (
+        <FloatCard
+          scene={scene}
+          anchor={() => scene.pointOnScreen({ x: (hb.minX + hb.maxX) / 2, y: (hb.minY + hb.maxY) / 2 })}
+          caption={T.hole}
+          title={`${fmt((hb.maxX - hb.minX) / 10, 0)} × ${cm(hb.maxY - hb.minY)}`}
+          tools={[
+            {
+              key: 'del',
+              label: T.removeHole,
+              icon: ICON.trash,
+              danger: true,
+              onClick: () => {
+                commit(removeHole(plan, room.id, edgeCount({ poly: room.poly, holes: room.holes!.slice(0, holeSel) })));
+                setHoleSel(null);
+              },
+            },
+          ]}
+          insets={insets}
+        />
+      );
+    }
+    if (!roomCard) return null;
+    return (
+      <FloatCard
+        scene={scene}
+        anchor={pinOn(scene)}
+        pin
+        caption={room.name}
+        title={`${fmt(areaM2)} ${T.units.m2}`}
+        tools={[
+          { key: 'name', label: T.roomNameShort, icon: ICON.name, onClick: () => openSheet('name') },
+          { key: 'hole', label: T.addHole, icon: ICON.hole, onClick: () => {
+              if (!commit(addHole(plan, room.id))) setFlash(T.noHoleSpace);
+            } },
+          { key: 'stair', label: T.obstacleKinds.stair, icon: ICON.stair, onClick: () => addObstacle('stair') },
+          {
+            key: 'del',
+            label: T.removeRoom,
+            icon: ICON.trash,
+            danger: true,
+            disabled: plan.rooms.length < 2,
+            onClick: () => {
+              const next = removeRoom(plan, room.id);
+              if (commit(next)) {
+                setRoomId(next.rooms[0].id);
+                setRoomCard(false);
+                refit();
+              }
+            },
+          },
+        ]}
+        insets={insets}
+      />
     );
   };
 
+  // ---- the bar above the buttons: what is chosen, and how to change it
+
   const sheetBody = (k: SheetKind) => {
-    if (k === 'shape')
+    if (k === 'name')
       return (
-        <ShapeSheet
-          room={room}
-          areaM2={quote.areaM2}
-          onMode={setMode}
-          onTemplate={(t) => {
-            updateRoom((r) => (r.shape.mode === 'parts' ? { ...r, shape: { ...r.shape, template: t } } : r));
-            refit();
-          }}
-          onRemovePart={(i) => updateRoom((r) => (r.shape.mode === 'parts' ? { ...r, shape: { ...r.shape, extra: r.shape.extra.filter((_, j) => j !== i) } } : r))}
-          onArea={() => openPad('area')}
-          onRestart={() => {
-            updateRoom((r) => ({ ...r, shape: newRoomShape(), doors: [], obstacles: [] }));
-            setSel(null);
-            refit();
+        <RoomNameSheet
+          preset={room.preset}
+          onPick={(p) => {
+            updateRoom((r) => ({ ...r, preset: p, name: T.presets[p], site: { ...r.site, wet: WET_PRESETS.includes(p) } }));
+            setSheet(null);
           }}
         />
       );
-    if (k === 'add')
-      return (
-        <div className="add-grid">
-          {room.shape.mode === 'parts' && (
-            <button
-              type="button"
-              className="add-card"
-              onClick={() => {
-                setSheet(null);
-                setAddMode('part');
-              }}
-            >
-              <Icon d={ICON.plus} size={26} />
-              {T.addPart}
-            </button>
-          )}
-          <button
-            type="button"
-            className="add-card"
-            onClick={() => {
-              setSheet(null);
-              setAddMode('door');
-            }}
-          >
-            <Icon d={ICON.door} size={26} />
-            {T.door}
-          </button>
-          {(Object.keys(OBSTACLE_SIZE) as ObstacleKind[]).map((kind) => (
-            <button key={kind} type="button" className="add-card" onClick={() => addObstacle(kind)}>
-              <i className={`ob-icon ${kind}`} aria-hidden="true" />
-              {T.obstacleKinds[kind]}
-            </button>
-          ))}
-        </div>
-      );
-    if (k === 'tile') return <TileStep product={product} onProduct={chooseProduct} />;
-    if (k === 'pattern')
+    if (k === 'pattern' && fin)
       return (
         <PatternStep
           product={product}
@@ -669,33 +1138,102 @@ export default function App() {
           onGrout={(groutId) => setFinish({ groutId })}
         />
       );
+    if (k === 'apply')
+      return (
+        <div className="choices name-grid">
+          {plan.rooms
+            .filter((r) => r.id !== room.id)
+            .map((r) => (
+              <button key={r.id} type="button" className="choice" aria-pressed={sameFinish(r.finish, fin)} onClick={() => updateRoom((x) => ({ ...x, finish: fin }), r.id)}>
+                {r.name}
+              </button>
+            ))}
+        </div>
+      );
     if (k === 'price')
       return (
         <>
+          {/* the answer first: the total, its three parts, what to do next */}
+          <div className="step price-top">
+            <div className="price-total">
+              <b className="num">{T.baht(pq.totals.all)}</b>
+              <small>
+                {T.vat(pq.vatIncluded)} · {T.priceShort}
+              </small>
+            </div>
+            <div className="row">
+              <span>{T.blocks.materials}</span>
+              <b className="num">{T.baht(pq.totals.materials)}</b>
+            </div>
+            <div className="row">
+              <span>{T.blocks.supplies}</span>
+              <b className="num">{T.baht(pq.totals.supplies)}</b>
+            </div>
+            <div className="row">
+              <span>{T.blocks.labor}</span>
+              <b className="num">{T.baht(pq.totals.labor)}</b>
+            </div>
+            <div className="price-actions">
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  if (detailsRef.current) detailsRef.current.open = true;
+                  document.getElementById('unit-floor')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                }}
+              >
+                {T.floorBtn}
+              </button>
+            </div>
+          </div>
+          <details className="price-more" ref={detailsRef}>
+            <summary>{T.byRoomDetail}</summary>
           <div className="step site">
-            <div className="field">
-              <span className="label">{T.floorNow}</span>
+            <div className="field" id="unit-floor">
+              <span className="label">{T.unitFloor}</span>
               <div className="choices">
-                {(['flat', 'uneven', 'overlay', 'remove'] as FloorState[]).map((f) => (
-                  <button key={f} type="button" className="choice" aria-pressed={room.site.floor === f} onClick={() => updateRoom((r) => ({ ...r, site: { ...r.site, floor: f } }))}>
+                {FLOORS.map((f) => (
+                  <button key={f} type="button" className="choice" aria-pressed={plan.floorState === f} onClick={() => commit({ ...plan, floorState: f })}>
                     {T.floors[f]}
                   </button>
                 ))}
               </div>
-              <p className="hint">{T.floorHint[room.site.floor]}</p>
+              <p className="hint">{T.floorHint[plan.floorState]}</p>
             </div>
-            <Switch label={T.wet} hint={T.wetHint} checked={room.site.wet} onChange={(wet) => updateRoom((r) => ({ ...r, site: { ...r.site, wet } }))} />
+            <div className="field">
+              <span className="label">{T.byRoom}</span>
+              {plan.rooms.map((r) => (
+                <div key={r.id} className={focusRoom === r.id ? 'room-site focus' : 'room-site'} data-room={r.id}>
+                  <b>{r.name}</b>
+                  <select
+                    value={r.site.floor ?? ''}
+                    aria-label={`${T.floorNow} ${r.name}`}
+                    onChange={(e) => updateRoom((x) => ({ ...x, site: { ...x.site, floor: (e.target.value || undefined) as FloorState | undefined } }), r.id)}
+                  >
+                    <option value="">{T.asUnit}</option>
+                    {FLOORS.map((f) => (
+                      <option key={f} value={f}>
+                        {T.floors[f]}
+                      </option>
+                    ))}
+                  </select>
+                  <Switch label={T.wet} checked={r.site.wet} onChange={(wet) => updateRoom((x) => ({ ...x, site: { ...x.site, wet } }), r.id)} />
+                </div>
+              ))}
+            </div>
           </div>
           <SummaryStep
-            error={error}
-            q={quote}
-            brand={brand}
-            grout={grout}
-            spare={fin.sparePercent}
+            pq={pq}
+            plan={plan}
+            groups={groups}
             showCuts={showCuts}
-            onSpare={(sparePercent) => setFinish({ sparePercent })}
             onShowCuts={setShowCuts}
+            onSpare={(key, v) => {
+              const g = groups.find((x) => x.key === key);
+              commit({ ...plan, rooms: plan.rooms.map((r) => (g?.roomIds.includes(r.id) && r.finish ? { ...r, finish: { ...r.finish, sparePercent: v } } : r)) });
+            }}
           />
+          </details>
         </>
       );
     return (
@@ -708,40 +1246,100 @@ export default function App() {
             </button>
           </li>
         ))}
+        <li>
+          <button
+            type="button"
+            className="ghost"
+            onClick={restart}
+          >
+            {T.restart}
+          </button>
+        </li>
       </ol>
     );
   };
-  const sheetTitle: Record<SheetKind, string> = { shape: T.roomShape, add: T.addTitle, tile: T.pickTile, pattern: T.steps[2], price: T.steps[3], steps: T.allSteps };
+  const sheetTitle: Record<SheetKind, string> = { name: T.roomName, tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2], steps: T.allSteps };
   const spec = pad ? padSpec(pad) : null;
+  const walls = wallsByStep[step];
+  const last = T.steps.length - 1;
 
   return (
     <div className="app">
       <section className="stage" ref={stageRef} aria-label={T.stageLabel}>
         <div ref={setHost} className="canvas-host" />
         <Viewer
-          room={input.outline}
-          region={input.region}
-          obstacles={areaOnly ? [] : room.obstacles}
-          doors={areaOnly ? [] : room.doors}
-          layout={layout}
-          product={product}
-          groutHex={grout.hex}
+          plan={dPlan}
+          groups={groups}
+          floors={laid}
           showCuts={showCuts}
           walls={walls}
           selected={selObstacle?.id ?? null}
+          selectedRoom={room.id}
+          handles={handles}
+          annotations={annotations}
           view={view}
           fitKey={fitKey}
+          onOffScreen={() => (view === 'top' ? sceneRef.current?.setView('top') : setView('top'))}
           insets={insets}
           host={host}
           overlay={(scene) => {
             sceneRef.current = scene;
             return (
               <>
-                {step === 0 && wallsInfo && !addMode && !sel && (
-                  <CornerOverlay scene={scene} poly={wallsInfo.poly} angles={wallsInfo.angles} active={pad?.startsWith('angle') ? Number(pad.slice(5)) : null} onPick={(i) => openPad(`angle${i}`)} />
+                {coach && step === 0 && handles.some((h) => h.kind === 'edge') && (
+                  <Coach
+                    scene={scene}
+                    arrowKeys={handles.filter((h) => h.kind === 'edge').map((h) => h.key)}
+                    roomId={room.id}
+                    onDone={closeCoach}
+                  />
                 )}
-                <DimOverlay scene={scene} dims={dims} active={pad} onPick={openPad} />
-                <Pins scene={scene} pins={pins} />
+                {planCard(scene)}
+                {/* rooms are picked by a tap on their floor; for keyboards and screen readers, a button each */}
+                {step < 2 && (
+                  <div className="sr-only">
+                    {plan.rooms.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setRoomId(r.id);
+                          setSel(null);
+                          setEdgeSel(null);
+                          setHoleSel(null);
+                          setRoomCard(true);
+                        }}
+                      >
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {/* the arrows are 3D; for screen readers each edge can still be picked */}
+                {handles.some((h) => h.kind === 'edge') && (
+                  <div className="sr-only">
+                    {Array.from({ length: edgeCount(room) }, (_, i) => (
+                      <button key={i} type="button" aria-pressed={edgeSel === i} onClick={() => tapHandle(handles.find((h) => h.key === `e${i}`)!)}>
+                        {T.edgeN(i + 1)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {/* the sizes and doors are drawn on the floor in 3D; screen readers get them as buttons */}
+                {step === 0 && (
+                  <div className="sr-only">
+                    {annotations.dims.map((d) => (
+                      <button key={d.key} type="button" onClick={() => openPad(d.key)}>
+                        {d.text}
+                      </button>
+                    ))}
+                    {annotations.doors.map((d, i) => (
+                      <button key={d.key} type="button" onClick={() => setSel({ kind: 'opening', id: d.key })}>
+                        {d.kind === 'door' ? T.doorN(i + 1) : T.openN(i + 1)}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             );
           }}
@@ -749,9 +1347,13 @@ export default function App() {
       </section>
 
       <div className="topbar" ref={topRef}>
-        <button type="button" className="round-btn" aria-label={T.back}>
-          <Icon d={ICON.back} size={22} />
-        </button>
+        {step > 0 ? (
+          <button type="button" className="round-btn" aria-label={T.prev} title={T.prev} onClick={() => goStep(step - 1)}>
+            <Icon d={ICON.back} size={22} />
+          </button>
+        ) : (
+          <span className="round-gap" />
+        )}
         <button type="button" className="step-pill" onClick={() => openSheet('steps')} aria-label={T.stepOf(step + 1, T.steps.length, T.steps[step])}>
           <b>{T.steps[step]}</b>
           <span className="dashes" aria-hidden="true">
@@ -760,81 +1362,84 @@ export default function App() {
             ))}
           </span>
         </button>
-        <span className="round-spacer" />
+        <span className="top-actions">
+          <button type="button" className="round-btn" aria-label={T.undo} title={T.undo} disabled={!hist.current.canUndo} onClick={() => travel(hist.current!.undo())}>
+            <Icon d={ICON.undo} size={20} />
+          </button>
+          <button type="button" className="round-btn more-btn" aria-label={T.more} title={T.more} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <Icon d={ICON.more} size={20} />
+          </button>
+        </span>
+        {menu && (
+          <MoreMenu
+            top={view === 'top'}
+            walls={walls}
+            cuts={showCuts}
+            canRedo={hist.current.canRedo}
+            coach={step === 0}
+            onTop={() => setView(view === 'top' ? stepView(step) : 'top')}
+            onWalls={() => setWallsByStep((w) => w.map((x, i) => (i === step ? !x : x)))}
+            onCuts={() => setShowCuts(!showCuts)}
+            onRedo={() => travel(hist.current!.redo())}
+            onCoach={() => setCoach(true)}
+            onRestart={restart}
+            onClose={() => setMenu(false)}
+          />
+        )}
       </div>
 
       {notice && (
-        <p className={warn ? 'notice warn-chip' : 'notice'} style={{ top: insets.top + 8 }} role={warn ? 'alert' : undefined}>
+        <p className={flash ? 'notice warn-chip' : merging && shaping ? 'notice join' : 'notice'} style={{ top: insets.top + 8 }} role={flash ? 'alert' : undefined}>
           {notice}
         </p>
       )}
-
-      <div className="tools" style={{ top: insets.top + 8 }}>
-        <button type="button" className="tool" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'room' : 'top')}>
-          <Icon d={ICON.top} size={18} />
-          {T.toolTop}
-        </button>
-        <button type="button" className="tool" aria-pressed={walls} onClick={() => setWalls(!walls)}>
-          <Icon d={ICON.walls} size={18} />
-          {T.toolWalls}
-        </button>
-        {!areaOnly && (
-          <button type="button" className="tool" aria-pressed={showCuts} onClick={() => setShowCuts(!showCuts)}>
-            <Icon d={ICON.cuts} size={18} />
-            {T.toolCuts}
-          </button>
-        )}
-      </div>
 
       <span className="badge-sim" style={{ bottom: insets.bottom + 8 }}>
         {T.simulated}
       </span>
 
-      <div className="dock" ref={dockRef}>
+      <div className={`dock${sheet && !spec ? ' docked' : ''}`} ref={dockRef}>
         {spec ? (
           <Keypad key={spec.id} {...spec} onOk={(v) => onPadOk(spec.id, v)} onClose={() => setPad(null)} />
+        ) : sheet === 'tile' ? (
+          <ShopSheet
+            room={room.name}
+            areaM2={pq.rooms.find((r) => r.roomId === room.id)?.areaM2 ?? 0}
+            current={fin ? product : null}
+            onChoose={chooseProduct}
+            onPattern={() => openSheet('pattern')}
+            onClose={() => {
+              // back to the room, its card up: what it now has, and what else to do with it
+              setSheet(null);
+              setRoomCard(true);
+            }}
+          />
+        ) : sheet === 'pattern' ? (
+          <StepSheet label={T.pattern}>
+            <SheetHead title={T.pattern} onBack={() => openSheet('tile')} onClose={() => {
+              setSheet(null);
+              setRoomCard(true);
+            }} />
+            <div className="sheet-body shop-body">{sheetBody('pattern')}</div>
+          </StepSheet>
         ) : sheet ? (
           <Sheet title={sheetTitle[sheet]} onClose={() => setSheet(null)}>
             {sheetBody(sheet)}
           </Sheet>
-        ) : (
-          contextBar()
-        )}
-        <nav className="navbar">
-          <button type="button" className="price-pill" onClick={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))} aria-label={`${T.steps[3]} ${T.baht(quote.totals.all)}`}>
-            <b className="num">{T.baht(quote.totals.all)}</b>
-            <Icon d={ICON.up} size={16} />
-          </button>
-          <span className="nav-gap" />
-          <button type="button" className="round-btn" aria-label={T.prev} disabled={step === 0} onClick={() => goStep(step - 1)}>
-            <Icon d={ICON.back} size={22} />
-          </button>
-          {step < 3 ? (
-            <button type="button" className="primary next" onClick={() => goStep(step + 1)}>
-              {T.next}
-              <Icon d={ICON.next} size={20} />
-            </button>
-          ) : (
-            <button type="button" className="primary next" disabled={!!error} onClick={() => setQuoteShot(sceneRef.current?.snapshot() ?? null)}>
-              {T.requestQuote}
-            </button>
-          )}
-        </nav>
+        ) : null}
+        <PlanBar
+          rooms={plan.rooms.length}
+          areaM2={pq.rooms.reduce((t, r) => t + r.areaM2, 0)}
+          totalThb={pq.totals.all}
+          last={step === last}
+          canQuote={groups.length > 0}
+          onPrice={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))}
+          onNext={() => goStep(step + 1)}
+          onQuote={() => setQuoteShot(sceneRef.current?.snapshot() ?? null)}
+        />
       </div>
 
-      {quoteShot !== undefined && (
-        <QuotePage
-          q={quote}
-          product={product}
-          brand={brand}
-          grout={grout}
-          outline={outline}
-          holes={areaOnly ? [] : region.holes}
-          layout={areaOnly ? null : layout}
-          snapshot={quoteShot}
-          onClose={() => setQuoteShot(undefined)}
-        />
-      )}
+      {quoteShot !== undefined && <QuotePage pq={pq} plan={dPlan} floors={laid} snapshot={quoteShot} onClose={() => setQuoteShot(undefined)} />}
     </div>
   );
 }

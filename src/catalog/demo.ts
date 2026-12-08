@@ -2,8 +2,8 @@ import type { Brand, GroutColor, Product, SurfaceMaps } from './types';
 
 /*
  * Demo catalogue. Brand names are made up: real brands go in only after a deal.
- * Sizes, pieces per box, m2 per box, faces and prices copy real Thai retail rows
- * (HomePro, seen 2026-12-04) from data/reference_catalog.csv so the maths runs on real packs.
+ * Sizes, pieces per box, m2 per box and prices copy real Thai retail rows
+ * (HomePro and brand sites, seen 2026-12-04) from data/reference_catalog.csv so the maths runs on real packs.
  */
 
 const grout: GroutColor[] = [
@@ -25,35 +25,56 @@ const acc = (adhesive: number, groutKg: number, strip: number, adhesiveName = '�
 export const brands: Brand[] = [
   {
     id: 'a',
-    name: 'แบรนด์ตัวอย่าง A',
+    name: 'แบรนด์ A',
     tagline: 'พรีเมียม แผ่นใหญ่',
+    color: '#7a2e35',
     vatIncluded: true,
     accessories: acc(438, 63, 199, 'กาวซีเมนต์แผ่นใหญ่ 20 กก.'),
     groutColors: grout,
   },
   {
     id: 'b',
-    name: 'แบรนด์ตัวอย่าง B',
+    name: 'แบรนด์ B',
     tagline: 'ลายไม้ ราคากลาง',
+    color: '#24507a',
     vatIncluded: true,
     accessories: acc(250, 60, 149),
     groutColors: grout,
   },
   {
     id: 'c',
-    name: 'แบรนด์ตัวอย่าง C',
+    name: 'แบรนด์ C',
     tagline: 'คุ้มราคา',
+    color: '#3d5a40',
     vatIncluded: true,
     accessories: acc(139, 59, 95),
+    groutColors: grout.slice(0, 5),
+  },
+  {
+    id: 'd',
+    name: 'แบรนด์ D',
+    tagline: 'แผ่นใหญ่ ผิวหิน',
+    color: '#5b4636',
+    vatIncluded: true,
+    accessories: acc(395, 62, 179, 'กาวซีเมนต์แผ่นใหญ่ 20 กก.'),
+    groutColors: grout,
+  },
+  {
+    id: 'e',
+    name: 'แบรนด์ E',
+    tagline: 'ราคาเบา ใช้ได้ทั้งบ้าน',
+    color: '#45474d',
+    vatIncluded: true,
+    accessories: acc(145, 59, 99),
     groutColors: grout.slice(0, 5),
   },
 ];
 
 /** Material images Tai prepared (ambientCG, CC0), web copies made by scripts/prepare-textures.py. */
 const realMaps = (name: string, sizeMm: number): SurfaceMaps => ({
-  color: `/textures/${name}/color.jpg`,
-  normal: `/textures/${name}/normal.jpg`,
-  roughness: `/textures/${name}/roughness.jpg`,
+  color: `${import.meta.env.BASE_URL}textures/${name}/color.jpg`,
+  normal: `${import.meta.env.BASE_URL}textures/${name}/normal.jpg`,
+  roughness: `${import.meta.env.BASE_URL}textures/${name}/roughness.jpg`,
   sizeMm,
 });
 const WOOD_MM = 1500; // one wood image covers 1.5 m of floor
@@ -141,6 +162,56 @@ export const products: Product[] = [
     tile: { lengthMm: 400, widthMm: 400 }, thicknessMm: 8, pcsPerBox: 6, m2PerBox: 0.96,
     priceThb: 225, priceUnit: 'box', rectified: false, finish: 'matte', faces: 1, recommendedJointMm: 3,
     texture: { kind: 'cement', base: '#ddd3c2', spread: 0.05 },
+  },
+  // ---- D ----
+  {
+    id: 'd-misty-grey-60120', brandId: 'd', name: 'เทาหมอก', look: 'plain',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 599, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#b7b6b1', spread: 0.1 },
+  },
+  {
+    id: 'd-travertine-60120', brandId: 'd', name: 'ทราเวอร์ทีนทราย', look: 'stone',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 877, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#d8c6a2', vein: '#b39a70', veins: 2 },
+  },
+  {
+    id: 'd-white-grey-vein-60120', brandId: 'd', name: 'หินอ่อนขาวลายเทา', look: 'stone',
+    tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
+    priceThb: 587, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#f0efec', vein: '#8f9196', veins: 4 },
+  },
+  {
+    id: 'd-beige-r11-6060', brandId: 'd', name: 'เบจกันลื่น', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 599, priceUnit: 'box', rectified: true, finish: 'structured', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#d6c7ad', spread: 0.08 },
+  },
+  // ---- E ----
+  {
+    id: 'e-mid-grey-3060', brandId: 'e', name: 'เทากลาง', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 8.5, pcsPerBox: 8, m2PerBox: 1.44,
+    priceThb: 549, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#8d8c88', spread: 0.08 },
+  },
+  {
+    id: 'e-white-cream-6060', brandId: 'e', name: 'ขาวครีม', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.5, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 459, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#ece5d6', spread: 0.04 },
+  },
+  {
+    id: 'e-grey-stone-6060', brandId: 'e', name: 'เทาลายหิน', look: 'stone',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.5, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 529, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#a9a8a3', vein: '#d6d5d0', veins: 3 },
+  },
+  {
+    id: 'e-white-6060', brandId: 'e', name: 'ขาวด้าน', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
+    priceThb: 499, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#e8e5de', spread: 0.04 },
   },
 ];
 

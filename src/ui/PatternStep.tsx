@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Brand, Product } from '../catalog/types';
 import { effectiveRules } from '../catalog/rules';
 import { patternWarnings } from '../engine/layout';
@@ -41,12 +42,13 @@ export function PatternStep(props: {
   onGrout: (id: string) => void;
 }) {
   const { product: p } = props;
+  // the pattern is what changes the floor most; the rest waits behind one button (Tai 2026-12-08: few words)
+  const [more, setMore] = useState(false);
   const fill = p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
   const dirLabel: Record<Dir, string> = { along: T.dirAlong, across: T.dirAcross, diagonal: T.dirDiagonal };
   return (
     <div className="step">
       <div className="field">
-        <span className="label">{T.pattern}</span>
         <div className="patterns">
           {effectiveRules(p, props.brand).patterns.map((id) => (
             <button key={id} type="button" className="pattern" aria-pressed={id === props.pattern} onClick={() => props.onPattern(id)}>
@@ -57,6 +59,15 @@ export function PatternStep(props: {
         </div>
         {patternWarnings(p.tile, props.pattern).includes('offset-over-third') && <p className="warn">{T.warnOffset}</p>}
       </div>
+
+      <button type="button" className="shop-link more-toggle" aria-expanded={more} onClick={() => setMore(!more)}>
+        {T.fineTune}
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <path d={more ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {more && (
+      <>
 
       <div className="field">
         <span className="label">{T.direction}</span>
@@ -91,6 +102,8 @@ export function PatternStep(props: {
           ))}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

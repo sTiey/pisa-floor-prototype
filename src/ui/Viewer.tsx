@@ -1,32 +1,43 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Product } from '../catalog/types';
-import type { Door, FloorRegion, Layout, Obstacle, Polygon } from '../engine/types';
+import type { Layout } from '../engine/types';
+import type { FloorGroup } from '../plan/floors';
+import type { Plan } from '../plan/types';
 import type { Insets } from '../render/fit';
-import { FloorScene, type ViewMode } from '../render/scene';
+import type { DimSpec, DoorSpec, Outline } from '../render/annotations';
+import { FloorScene, type Handle, type ViewMode } from '../render/scene';
 
-/**
- * The 3D room, filling the screen. The camera refits when `view` changes (preset angle), and when
- * `fitKey` or the covered bands change (keeping the angle the person turned to).
- */
-export function Viewer(props: {
-  room: Polygon;
-  region: FloorRegion;
-  obstacles: Obstacle[];
-  doors: Door[];
+export interface FloorItem {
+  group: FloorGroup;
   layout: Layout;
   product: Product;
   groutHex: string;
+}
+
+/**
+ * The 3D plan, filling the screen. The camera refits when `view` changes (preset angle), and when
+ * the room being edited goes off screen after an edit (then from above); otherwise it stays put.
+ */
+export function Viewer(props: {
+  plan: Plan;
+  groups: FloorGroup[];
+  floors: FloorItem[];
   showCuts: boolean;
   walls: boolean;
   selected: string | null;
+  selectedRoom: string | null;
+  handles: Handle[];
+  annotations: { dims: DimSpec[]; doors: DoorSpec[]; outline: Outline | null };
   view: ViewMode;
   fitKey: number;
   insets: Insets;
   host: HTMLDivElement | null;
   overlay: (scene: FloorScene) => ReactNode;
+  /** A refit was asked for and the selected room is off screen: show the plan from above instead. */
+  onOffScreen: () => void;
 }) {
   const [scene, setScene] = useState<FloorScene | null>(null);
-  const { room, region, obstacles, doors, layout, product, groutHex, showCuts, walls, selected, view, fitKey, insets, host } = props;
+  const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, insets, host } = props;
 
   useEffect(() => {
     if (!host) return;
@@ -34,14 +45,22 @@ export function Viewer(props: {
     setScene(s);
     return () => s.dispose();
   }, [host]);
-  useEffect(() => scene?.setRoom(room, region, obstacles, doors), [scene, room, region, obstacles, doors]);
-  useEffect(() => scene?.setFloor(layout, product, groutHex, showCuts), [scene, layout, product, groutHex, showCuts]);
+  // the plan first: the floors read its rooms for the shading along the walls
+  useEffect(() => scene?.setPlan(plan, groups), [scene, plan, groups]);
+  useEffect(() => scene?.setFloors(floors, showCuts), [scene, plan, floors, showCuts]);
   useEffect(() => scene?.setWalls(walls), [scene, walls]);
   useEffect(() => scene?.setSelected(selected), [scene, selected]);
+  useEffect(() => scene?.setSelectedRoom(selectedRoom), [scene, selectedRoom]);
+  useEffect(() => scene?.setHandles(handles), [scene, handles]);
+  useEffect(() => scene?.setAnnotations(annotations.dims, annotations.doors, annotations.outline), [scene, annotations]);
   useEffect(() => scene?.setInsets(insets), [scene, insets]);
   useEffect(() => scene?.setView(view), [scene, view]);
+  // after an edit (fitKey) the camera stays where the person put it while the room is still on screen;
+  // otherwise the plan is shown from above. Never a zoom out from where they were.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => scene?.setView(), [scene, fitKey, insets]);
+  useEffect(() => {
+    if (scene && fitKey && !scene.roomInView(selectedRoom)) props.onOffScreen();
+  }, [scene, fitKey]);
 
   return <>{scene && props.overlay(scene)}</>;
 }

@@ -42,6 +42,10 @@ export interface Brand {
   id: string;
   name: string;
   tagline: string;
+  /** The brand's colour, behind its name on a tile's badge and its page. */
+  color?: string;
+  /** A picture for the brand's page (the brand sends it). Unset: its first product's material. */
+  cover?: string;
   /** Prices are shown as the brand sends them. */
   vatIncluded: boolean;
   accessories: Accessory[];
