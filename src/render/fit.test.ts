@@ -34,6 +34,21 @@ describe('fitView', () => {
   const room3d = new THREE.Vector3(-0.38, 0.8, 0.95).normalize();
   const top = new THREE.Vector3(0, 1, 0.001).normalize();
 
+  it('fits the longest room there may be (100 m) on a phone, arrows and all (Tai 2026-12-08: its ends ran off the screen)', () => {
+    const insets = { top: 72, bottom: 176 };
+    const box = { minX: 0, maxX: 100_000, minY: 0, maxY: 3000 };
+    const pad = { left: 90, right: 90, top: 90, bottom: 90 };
+    const f = fitView(box, { fovDeg: 40, aspect: W / H, heightPx: H, dir: top, insets, marginM: 0.25, padPx: pad });
+    const cam = new THREE.PerspectiveCamera(40, W / H, 0.05, 5000);
+    applyFit(cam, f, W, H);
+    for (const [x, y] of [[0, 0], [100_000, 0], [100_000, 3000], [0, 3000]]) {
+      const v = new THREE.Vector3(x / 1000, 0, -y / 1000).project(cam);
+      const sx = ((v.x + 1) / 2) * W;
+      expect(sx).toBeGreaterThanOrEqual(pad.left - 1);
+      expect(sx).toBeLessThanOrEqual(W - pad.right + 1);
+    }
+  });
+
   it('keeps the floor between the top bar and the bottom bar', () => {
     const insets = { top: 72, bottom: 150 };
     for (const p of cornersOnScreen(room3d, insets)) inside(p, insets);

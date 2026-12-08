@@ -1,6 +1,6 @@
 import { signedArea } from '../engine/geometry';
 import type { Polygon, Pt } from '../engine/types';
-import { MIN_WIDTH_MM, type PlanRoom } from './types';
+import { MAX_SPAN_MM, MIN_WIDTH_MM, type PlanRoom } from './types';
 
 /* Helpers for room outlines: counter-clockwise polygons whose edges all run along x or y. */
 
@@ -113,7 +113,18 @@ export function narrowestMm(poly: Polygon, holes: Polygon[] = []): number {
   return least;
 }
 
-export const validRoomPoly = (poly: Polygon) => isSimpleOrthogonal(poly) && narrowestMm(poly) >= MIN_WIDTH_MM - EPS;
+/** How far the outline runs along x and along y. */
+export function spanMm(poly: Polygon): { x: number; y: number } {
+  const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);
+  return { x: Math.max(...xs) - Math.min(...xs), y: Math.max(...ys) - Math.min(...ys) };
+}
+
+const withinSpan = (poly: Polygon) => {
+  const s = spanMm(poly);
+  return s.x <= MAX_SPAN_MM + EPS && s.y <= MAX_SPAN_MM + EPS;
+};
+
+export const validRoomPoly = (poly: Polygon) => isSimpleOrthogonal(poly) && withinSpan(poly) && narrowestMm(poly) >= MIN_WIDTH_MM - EPS;
 
 /* A room's floor is its outline less its holes. Its edges are counted outline first, then each hole in
  * turn, so one number names any edge of the room; doors sit on the outline, whose numbers stay put. */

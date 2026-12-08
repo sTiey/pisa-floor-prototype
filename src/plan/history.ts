@@ -15,6 +15,11 @@ export class History<T> {
     this.future = [];
   }
 
+  /** The present state changed without becoming an undo step (a choice that undo does not take back). */
+  replace(next: T) {
+    this.present = next;
+  }
+
   undo(): T | null {
     const prev = this.past.pop();
     if (prev === undefined) return null;

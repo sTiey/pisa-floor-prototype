@@ -54,6 +54,8 @@ export const WALL_MM = { inner: 100, outer: 200 } as const;
 export const SNAP_MM = 10;
 /** No part of a room may be narrower than this. */
 export const MIN_WIDTH_MM = 300;
+/** No room may run further than this either way (Tai 2026-12-08: held at the screen's edge, a room ran to 1.4 km and laying its tiles froze the page). */
+export const MAX_SPAN_MM = 100_000;
 export const BOX_MM = { w: 4000, d: 3000 } as const;
 export const WET_PRESETS: RoomPreset[] = ['bath', 'balcony'];
 

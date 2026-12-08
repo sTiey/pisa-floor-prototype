@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { brandOf, brands, pricePerM2, products } from '../catalog/demo';
 import { effectiveRules } from '../catalog/rules';
 import type { Brand, Look, Product } from '../catalog/types';
 import { T } from '../text';
 import { boxesFor, filterCount, NO_FILTER, shopList, sizeKey, sizeOptions, type ShopFilter } from './shop';
-import { swatchUrl } from './swatch';
+import { useSwatch } from './swatch';
 
 /*
  * The tile shop (Tai 2026-12-08): a sheet over the 3D view, two ways in, by tile and by brand. A tap
@@ -17,17 +17,6 @@ type View = { at: 'tiles' } | { at: 'brands' } | { at: 'brand'; id: string } | {
 const NAVY = '#1e3a5f';
 const colorOf = (b: Brand) => b.color ?? NAVY;
 const productById = (id: string) => products.find((p) => p.id === id)!;
-
-/** A product's picture: drawn after paint, so the list shows at once. */
-function useSwatch(p: Product | undefined) {
-  const [url, setUrl] = useState<string | null>(p?.maps?.color ?? null);
-  useEffect(() => {
-    if (!p) return;
-    const id = setTimeout(() => setUrl(swatchUrl(p)), 0);
-    return () => clearTimeout(id);
-  }, [p]);
-  return url;
-}
 
 function Pic(props: { p: Product; className: string; badge?: boolean }) {
   const url = useSwatch(props.p);
@@ -156,6 +145,8 @@ export function ShopSheet(props: {
   room: string;
   areaM2: number;
   current: Product | null;
+  /** Tiles just tried (in any room), newest first: one tap back to one of them (no undo on this step). */
+  recent: Product[];
   onChoose: (p: Product) => void;
   onPattern: () => void;
   onClose: () => void;
@@ -253,8 +244,15 @@ export function ShopSheet(props: {
     );
   } else {
     const n = filterCount(f);
+    const recent = props.recent.filter((p) => p.id !== current?.id);
     body = (
       <>
+        {recent.length > 0 && (
+          <div className="shop-recent">
+            <small>{T.shop.recent}</small>
+            <div className="shop-recent-row">{recent.map((p) => card(p))}</div>
+          </div>
+        )}
         <div className="shop-row">
           <Chips
             label={T.pickTile}

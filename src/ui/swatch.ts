@@ -1,32 +1,56 @@
+import { useEffect, useState } from 'react';
 import type { Product } from '../catalog/types';
-import { faceMaps } from '../render/textures';
+import { drawSwatch } from './swatchDraw';
 
 const cache = new Map<string, string>();
+const pending = new Map<string, ((url: string) => void)[]>();
+let worker: Worker | null | undefined;
 
-/** A small piece of floor (a few tiles with joints) so the card shows how the product reads when laid. */
-export function swatchUrl(p: Product): string {
-  if (p.maps) return p.maps.color; // the real material image itself
-  const hit = cache.get(p.id);
-  if (hit) return hit;
-  const w = 320, h = 240;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#c9c6bf';
-  ctx.fillRect(0, 0, w, h);
-  const L = p.tile.lengthMm, W = p.tile.widthMm;
-  const rows = L / W >= 3 ? 4 : L / W >= 1.5 ? 2.5 : 1.6;
-  const s = h / (W * rows);
-  const tl = L * s, tw = W * s, gap = 2;
-  let k = 0;
-  for (let r = 0; r * tw < h + tw; r++) {
-    const shift = L / W >= 3 ? ((r * 0.37) % 1) * tl : L / W >= 1.5 ? (r % 2) * (tl / 2) : 0;
-    for (let x = -shift; x < w; x += tl) {
-      ctx.drawImage(faceMaps(p, k++ % p.faces).color, x + gap / 2, r * tw + gap / 2, tl - gap, tw - gap);
+/** The swatch's picture if it is ready (a real material image always is). */
+export function swatchUrl(p: Product): string | null {
+  return p.maps?.color ?? cache.get(p.id) ?? null;
+}
+
+/**
+ * Draws a product's swatch away from the page, in a worker: drawing a tile face pixel by pixel takes
+ * long enough to stall a phone (seconds for the whole shop), and in a worker the page never waits.
+ * Where workers cannot draw (no OffscreenCanvas), it draws on the page, after the next paint.
+ */
+function requestSwatch(p: Product, done: (url: string) => void) {
+  const waiting = pending.get(p.id);
+  if (waiting) return void waiting.push(done);
+  pending.set(p.id, [done]);
+  if (worker === undefined) {
+    try {
+      worker = typeof OffscreenCanvas === 'undefined' ? null : new Worker(new URL('./swatch.worker.ts', import.meta.url), { type: 'module' });
+      worker?.addEventListener('message', (e: MessageEvent<{ id: string; blob: Blob }>) => {
+        if (pending.has(e.data.id)) finish(e.data.id, URL.createObjectURL(e.data.blob));
+      });
+    } catch {
+      worker = null;
     }
   }
-  const url = c.toDataURL('image/jpeg', 0.85);
-  cache.set(p.id, url);
+  if (worker) worker.postMessage(p.id);
+  else setTimeout(() => finish(p.id, (drawSwatch(p) as HTMLCanvasElement).toDataURL('image/jpeg', 0.85)), 0);
+}
+
+function finish(id: string, url: string) {
+  cache.set(id, url);
+  for (const f of pending.get(id) ?? []) f(url);
+  pending.delete(id);
+}
+
+/** A product's swatch picture: null until drawn, so a list shows at once and fills in. */
+export function useSwatch(p: Product | undefined): string | null {
+  const [state, setState] = useState<{ id?: string; url: string | null }>(() => ({ id: p?.id, url: p ? swatchUrl(p) : null }));
+  const url = state.id === p?.id ? state.url : p ? swatchUrl(p) : null;
+  useEffect(() => {
+    if (!p || swatchUrl(p)) return;
+    let live = true;
+    requestSwatch(p, (u) => live && setState({ id: p.id, url: u }));
+    return () => {
+      live = false;
+    };
+  }, [p]);
   return url;
 }

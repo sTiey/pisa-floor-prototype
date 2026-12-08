@@ -15,8 +15,11 @@ import type { Plan } from '../plan/types';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
-import { faceMaps } from './textures';
+import { requestFacePixels } from './faces';
+import type { FacePixels } from './textures';
 import { wallSpans } from './wallSpans';
+import { FloorReflection } from './reflection';
+import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
 
@@ -133,6 +136,25 @@ function headsGeometry(): THREE.BufferGeometry {
 /** The dot to take hold of, just behind the head (as in the reference: arrowhead over a dot). */
 const dotGeometry = () => new THREE.SphereGeometry(0.075, 24, 12).scale(1, 0.55, 1).translate(0.04, 0.04, 0);
 
+/** The lamp's strength at ceiling height (cd), and the exposure that keeps the floor as bright as without it (light floors kept their veins). */
+const LAMP_I = 6;
+const LAMP_EXPOSURE = 0.86;
+/** How long the view holds still before the occlusion is worked out, and how much of it is laid on. */
+const AO_WAIT_MS = 200;
+const AO_AMOUNT = 0.85;
+/**
+ * A phone's screen is 3x: drawn at 2x and stretched, veins, grout lines and the labels came out soft;
+ * the view is drawn at the screen's own ratio (up to 3). Drawing moving frames at 2x into a picture
+ * and stretching it cost as much as 3x itself on Apple's GPUs (measured), so it is not done. The
+ * reflection and the occlusion are still worked at 2x (WORK_PR): they are soft anyway.
+ */
+const WORK_PR = 2;
+/** How near the side of the view (px) a dragged edge starts the view easing out, and the most it eases out a frame. */
+const EDGE_ZOOM_PX = 56;
+/** How fast the view eases out with the finger deep in that strip: per second, not per frame (an iPhone
+ * draws 120 frames a second and zoomed out twice as fast as a 60 Hz screen). */
+const EDGE_ZOOM_PER_S = 0.25;
+
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class FloorScene {
@@ -147,7 +169,12 @@ export class FloorScene {
   /** Soft shading along the foot of the walls: shown with the walls. */
   private aoGroup = new THREE.Group();
   private grid = gridFloor();
-  private sun = new THREE.DirectionalLight(0xfff1e0, 2.6);
+  private sun = new THREE.DirectionalLight(0xfff1e0, 2.4);
+  /**
+   * A lamp over the plan, as in a room: walls brighter towards the top, columns shaded down their
+   * length, a highlight on a glossy floor. The light from all round alone lit every wall one flat tone.
+   */
+  private lamp = new THREE.PointLight(0xfff8f0, LAMP_I, 0, 2);
   private plan: Plan | null = null;
   private groups: FloorGroup[] = [];
   /** Every room corner: what the view is fitted to. */
@@ -177,19 +204,22 @@ export class FloorScene {
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     // variance shadows, blurred: soft edges like light in a room, not a stamped shape
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
+    // the shadows are laid again only when something casting one has moved (casterMoved), not every
+    // frame: turning the camera leaves them as they are, and they cost most of a frame on a phone
+    this.renderer.shadowMap.autoUpdate = false;
     host.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     // less light from every side, more from the sun: shadows and fine relief read; exposure is
     // metered on each product in setFloor (exposure.ts)
-    this.scene.environmentIntensity = 0.6;
+    this.scene.environmentIntensity = 0.62;
     this.scene.background = studioBackdrop();
 
     this.sun.castShadow = true;
@@ -199,13 +229,15 @@ export class FloorScene {
     this.sun.shadow.intensity = 0.85;
     this.sun.shadow.radius = 9;
     this.sun.shadow.blurSamples = 16;
-    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, shadowGround());
+    this.scene.add(this.sun, this.sun.target, this.lamp, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     // no lower than about 18 degrees above the floor: lower, the floor turns to glare and tells nothing
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(72);
     this.controls.addEventListener('change', () => (this.dirty = true));
+    // the person turns or zooms the view: from now on it is theirs, not refitted when the bars change
+    this.controls.addEventListener('start', () => (this.held = null));
     // a mouse over something to drag (an arrow, a door) shows a hand
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -231,19 +263,125 @@ export class FloorScene {
       if (this.dirty) {
         this.updateClip();
         this.placeOverlays();
-        this.renderer.render(this.scene, this.camera);
+        this.render();
         this.dirty = false;
+        this.movedAt = performance.now();
+        this.aoLevel = 0;
         for (const f of this.listeners) f();
-      }
+      } else this.settle(performance.now());
     };
     loop();
   }
+
+  private render() {
+    this.scene.updateMatrixWorld();
+    if (this.casterMoved()) this.renderer.shadowMap.needsUpdate = true;
+    if (this.mirrorY !== null)
+      this.reflection.update(this.renderer, this.scene, this.camera, this.mirrorY, [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh]);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Size (device pixels) the reflection and the occlusion are worked at. */
+  private workSize(): THREE.Vector2 {
+    const pr = this.renderer.getPixelRatio();
+    return this.renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(Math.min(1, WORK_PR / pr)).round();
+  }
+
+  /**
+   * Whether anything that casts a shadow, or the sun, has changed since the shadows were last laid:
+   * what is shown, its shape and where it stands. The light is fixed to the plan, not the camera.
+   */
+  private casterMoved(): boolean {
+    const now: number[] = [...this.sun.matrixWorld.elements, ...this.sun.shadow.camera.projectionMatrix.elements];
+    this.scene.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
+      now.push(o.id, o.geometry.id, ...o.matrixWorld.elements);
+    });
+    const was = this.casters;
+    this.casters = now;
+    return was.length !== now.length || now.some((v, i) => v !== was[i]);
+  }
+  private casters: number[] = [];
+
+  /** The labels, arrows and marks drawn over the room: no occlusion on them or from them. */
+  private overlays(): THREE.Object3D[] {
+    return [this.ann.group, this.handleGroup, this.selGroup, this.cutGroup];
+  }
+
+  /** Left out of the occlusion: the labels and arrows, the soft shading already laid, and the plan drawn flat on the ground (walls switched off, the grid, the ground's shadows), which a real room does not have. */
+  private notOccluding(): THREE.Object3D[] {
+    return [...this.overlays(), this.aoGroup, this.grid.mesh, this.ground, this.planWalls.group];
+  }
+
+  /** Once the view has held still: the occlusion, faded in over a few frames. */
+  private settle(now: number) {
+    if (this.aoLevel >= 1 || now - this.movedAt < AO_WAIT_MS) return;
+    if (!this.halfFloat || this.aoFailed) {
+      this.aoLevel = 1; // no occlusion: the view stays as drawn
+      return;
+    }
+    if (!this.ao) return this.loadAO();
+    if (this.aoLevel === 0) this.ao.compute(this.renderer, this.notOccluding());
+    this.aoLevel = reduceMotion() ? 1 : Math.min(1, this.aoLevel + 0.25);
+    this.renderRested(this.aoLevel);
+  }
+
+  /** The room without its labels, darkened by the occlusion, then the labels over it. */
+  private renderRested(level: number) {
+    const marks = this.overlays();
+    const shown = marks.map((o) => o.visible);
+    for (const o of marks) o.visible = false;
+    this.render();
+    this.ao!.apply(this.renderer, level * AO_AMOUNT);
+    marks.forEach((o, i) => (o.visible = shown[i]));
+    // the labels alone, over the picture (its depth kept, so they still hide behind walls)
+    const room = [this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.planWalls.group, this.grid.mesh, this.ground];
+    const was = room.map((o) => o.visible);
+    for (const o of room) o.visible = false;
+    const bg = this.scene.background, autoClear = this.renderer.autoClear;
+    this.scene.background = null;
+    this.renderer.autoClear = false;
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.autoClear = autoClear;
+    this.scene.background = bg;
+    room.forEach((o, i) => (o.visible = was[i]));
+  }
+
+  private loadAO() {
+    if (this.aoLoading) return;
+    this.aoLoading = true;
+    import('./ambientOcclusion')
+      .then((m) => {
+        const size = this.workSize();
+        this.ao = new m.RestingAO(this.scene, this.camera, size.x, size.y);
+      })
+      .catch(() => {
+        this.aoFailed = true; // no occlusion then: the picture as it is
+      });
+  }
+  private ao: RestingAO | null = null;
+  /** The reflection and the occlusion draw into half-float pictures; a phone that cannot keeps the plain view. */
+  private get halfFloat(): boolean {
+    const ext = this.renderer.extensions;
+    return ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float');
+  }
+  private aoLoading = false;
+  private aoFailed = false;
+  private aoLevel = 0;
+  private movedAt = 0;
+  private ground = shadowGround();
+  /** What glossy floors mirror; drawn only while one is laid (mirrorY = its tile tops). */
+  private reflection = new FloorReflection();
+  private mirrorY: number | null = null;
 
   private fit() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     const turned = Math.abs(w / h / this.camera.aspect - 1) > 0.15; // phone rotated, window reshaped
     this.renderer.setSize(w, h);
+    const work = this.workSize();
+    this.reflection.setSize(work.x, work.y);
+    this.ao?.setSize(work.x, work.y);
     this.camera.aspect = w / h;
     this.camera.setViewOffset(w, h, 0, this.offsetY, w, h);
     this.camera.updateProjectionMatrix();
@@ -448,6 +586,10 @@ export class FloorScene {
     sc.near = 0.1;
     sc.far = span * 5;
     sc.updateProjectionMatrix();
+    // over the middle of the plan; higher (and stronger, the same light under it) over a big plan, so the far rooms are not left dark
+    const lampH = Math.max(WALL_H - 0.15, span * 0.45);
+    this.lamp.position.set(cx, lampH, cz);
+    this.lamp.intensity = LAMP_I * (lampH / (WALL_H - 0.15)) ** 2;
 
     this.grid.place(cx, cz, span);
     this.drawSelection();
@@ -544,19 +686,39 @@ export class FloorScene {
     return sum / (d.length / 4);
   }
   private metered = new Map<string, number>();
+  private static canvasOf(rgba: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    c.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+    return c;
+  }
+
+  /** A face's pixels as a texture, set up as a canvas texture would be (same picture on the floor). */
+  private faceTexture(rgba: Uint8ClampedArray, w: number, h: number, color: boolean): THREE.Texture {
+    const t = new THREE.DataTexture(rgba, w, h);
+    t.flipY = true;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    if (color) {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    }
+    t.needsUpdate = true;
+    return t;
+  }
 
   /** Expose for the product on the floor (once its picture is known). */
   private meter(p: Product) {
     const set = (albedo: number) => {
       this.metered.set(p.id, albedo);
       if (this.product === p.id) {
-        this.renderer.toneMappingExposure = exposureFor(albedo);
+        this.renderer.toneMappingExposure = exposureFor(albedo) * LAMP_EXPOSURE;
         this.dirty = true;
       }
     };
     const known = this.metered.get(p.id);
     if (known !== undefined) return set(known);
-    if (!p.maps) return set(FloorScene.brightness(faceMaps(p, 0).color));
+    if (!p.maps) return requestFacePixels(p, 0, (px) => set(FloorScene.brightness(FloorScene.canvasOf(px.color, px.w, px.h))));
     this.texture(p.maps.color, true, (img) => set(FloorScene.brightness(img)));
   }
   private product = '';
@@ -572,6 +734,7 @@ export class FloorScene {
       this.meter(main.product);
     }
     const top = new Map<string, number>();
+    this.mirrorY = null;
     for (const it of items) {
       this.addTiles(it.group.region, it.layout, it.product, it.groutHex, showCuts);
       for (const id of it.group.roomIds) top.set(id, it.product.thicknessMm / 1000);
@@ -608,6 +771,13 @@ export class FloorScene {
       if (obstacleShade) this.floorGroup.add(obstacleShade);
     }
     this.dirty = true;
+  }
+
+  /** A polished or gloss floor mirrors the room (reflection.ts); matte ones only the room light. */
+  private mirror(mat: THREE.MeshStandardMaterial, p: Product) {
+    if (!this.halfFloat || (p.finish !== 'polished' && p.finish !== 'gloss')) return;
+    this.reflection.apply(mat);
+    this.mirrorY = Math.max(this.mirrorY ?? -Infinity, p.thicknessMm / 1000);
   }
 
   /** One floor's tiles, grout and (when asked) its cut pieces. */
@@ -668,27 +838,32 @@ export class FloorScene {
           roughnessMap: this.texture(real.roughness, false),
           roughness: Math.min(1, ROUGHNESS[p.finish] * 1.4),
         });
+        this.mirror(mat, p);
         const mesh = new THREE.Mesh(mergeGeometries(list), mat);
         for (const g of list) g.dispose();
         mesh.receiveShadow = true;
         this.floorGroup.add(mesh);
         return;
       }
-      const maps = faceMaps(p, face);
-      const map = new THREE.CanvasTexture(maps.color);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-      const normalMap = new THREE.CanvasTexture(maps.normal);
+      // the face is drawn in a worker: the tiles show the product's plain colour until it comes
       const mat = new THREE.MeshStandardMaterial({
-        map,
-        normalMap,
+        color: p.texture.kind === 'wood' ? p.texture.light : p.texture.base,
         normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
         roughness: ROUGHNESS[p.finish],
       });
+      this.mirror(mat, p);
       const mesh = new THREE.Mesh(mergeGeometries(list), mat);
       for (const g of list) g.dispose();
       mesh.receiveShadow = true;
       this.floorGroup.add(mesh);
+      requestFacePixels(p, face, (px: FacePixels) => {
+        if (!mesh.parent) return; // laid again meanwhile: this material is gone
+        mat.map = this.faceTexture(px.color, px.w, px.h, true);
+        mat.normalMap = this.faceTexture(px.normal, px.w, px.h, false);
+        mat.color.set('#ffffff');
+        mat.needsUpdate = true;
+        this.dirty = true;
+      });
     });
 
     if (showCuts) {
@@ -708,13 +883,24 @@ export class FloorScene {
 
 
   /** Bars and sheets covering the top and bottom of the view, in CSS pixels. The next fit keeps the floor between them. */
+  /**
+   * The bars and sheets over the view, measured after they have drawn. A view the app fitted (not
+   * since moved by the person) is fitted again to the band they leave: the view is often asked for in
+   * the same moment a sheet opens or closes, and was fitted to the old band (Tai 2026-12-08: back from
+   * the price sheet, the room sat small and high in the band a 446 px sheet had left, the sheet long gone).
+   */
   setInsets(insets: Insets) {
+    const changed = insets.top !== this.insets.top || insets.bottom !== this.insets.bottom;
     this.insets = insets;
+    if (changed && this.held) this.setView(this.held.mode);
   }
+  /** The view the app last fitted, while the person has not moved it since (mode undefined: the direction it had). */
+  private held: { mode?: ViewMode } | null = null;
 
   /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
   /** Turns the camera to look straight down, round the spot it looks at, at the same distance (no zoom). */
   tiltToTop() {
+    this.held = null;
     const dist = this.camera.position.distanceTo(this.controls.target);
     const to = { p: this.controls.target.clone().addScaledVector(VIEW_DIR.top, dist), t: this.controls.target.clone(), o: this.offsetY };
     if (to.p.distanceTo(this.camera.position) < 1e-3) return;
@@ -728,6 +914,7 @@ export class FloorScene {
   setView(mode?: ViewMode) {
     const h = this.host.clientHeight, w = this.host.clientWidth;
     if (!w || !h || !this.corners.length) return;
+    this.held = { mode };
     let dir = mode ? VIEW_DIR[mode] : this.camera.position.clone().sub(this.controls.target).normalize();
     if (!Number.isFinite(dir.x) || dir.lengthSq() < 0.5) dir = VIEW_DIR.room;
     const opts = { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir, insets: this.insets };
@@ -987,6 +1174,46 @@ export class FloorScene {
     return () => this.listeners.delete(fn);
   }
 
+  /** The plan's rooms take less than half the band between the bars both ways: seen from too far. */
+  planLooksSmall(): boolean {
+    if (!this.corners.length) return false;
+    const pts = this.corners.map((p) => this.project(p.x, p.y)).filter((s) => s.ok);
+    if (!pts.length) return false;
+    const w = this.host.clientWidth, band = this.host.clientHeight - this.insets.top - this.insets.bottom;
+    const across = Math.max(...pts.map((s) => s.x)) - Math.min(...pts.map((s) => s.x));
+    const down = Math.max(...pts.map((s) => s.y)) - Math.min(...pts.map((s) => s.y));
+    return across < w * 0.5 && down < band * 0.5;
+  }
+
+  /**
+   * An edge dragged with the finger near the side of the view (EDGE_ZOOM_PX): the view eases out about
+   * the spot it looks at, faster the closer the finger is, so the room can keep growing past what is on
+   * screen. True while it zooms (the caller asks again next frame).
+   */
+  edgeZoom(clientX: number, clientY: number): boolean {
+    const now = performance.now();
+    // a gap of more than a few frames (the first frame in the strip, a dropped one): one 60 Hz frame
+    const dt = now - this.edgeAt < 100 ? (now - this.edgeAt) / 1000 : 1 / 60;
+    this.edgeAt = now;
+    const r = this.host.getBoundingClientRect();
+    const x = clientX - r.left, y = clientY - r.top, w = r.width;
+    const top = this.insets.top, bottom = r.height - this.insets.bottom;
+    const into = Math.max(EDGE_ZOOM_PX - x, x - (w - EDGE_ZOOM_PX), top + EDGE_ZOOM_PX - y, y - (bottom - EDGE_ZOOM_PX));
+    if (into <= 0) return false;
+    const t = this.controls.target;
+    const off = this.camera.position.clone().sub(t);
+    // no further than the person may zoom out by hand (3x the whole-plan view): past that, the edge
+    // stops at the finger instead of running away (a room grew to 1.4 km held at the edge)
+    const max = this.controls.maxDistance, d = off.length();
+    if (d >= max - 1e-3) return false;
+    off.setLength(Math.min(max, d * Math.exp(EDGE_ZOOM_PER_S * Math.min(1, into / EDGE_ZOOM_PX) * dt)));
+    this.camera.position.copy(t).add(off);
+    this.camera.updateMatrixWorld();
+    this.dirty = true;
+    return true;
+  }
+  private edgeAt = 0;
+
   /** Plan point (mm) at height h (m) -> CSS pixels inside the host. */
   /** The whole room is on screen, clear of the bars at the top and bottom. */
   roomInView(roomId: string | null): boolean {
@@ -1015,7 +1242,12 @@ export class FloorScene {
 
   /** Picture of the plan for the quote: the view cropped to the rooms (walls included when shown), not the whole screen. */
   snapshot(): string {
-    this.renderer.render(this.scene, this.camera);
+    // the full picture, occlusion and all
+    if (this.ao) {
+      this.ao.compute(this.renderer, this.notOccluding());
+      this.renderRested(1);
+      this.aoLevel = 1;
+    } else this.render();
     const src = this.renderer.domElement;
     const k = src.width / (this.host.clientWidth || 1);
     const pts = this.corners.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallsUp ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
@@ -1045,6 +1277,8 @@ export class FloorScene {
     this.ann.clear();
     this.planWalls.clear();
     for (const t of this.textures.values()) t.dispose();
+    this.reflection.dispose();
+    this.ao?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

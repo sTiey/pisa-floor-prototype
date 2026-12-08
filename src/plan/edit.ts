@@ -4,7 +4,7 @@ import { fromClip, toClip } from '../engine/region';
 import type { Polygon, Pt } from '../engine/types';
 import { dropZeroEdges, edgeGeom, ringEdge, ringsOf, roomEdge, validRoomShape, type EdgeGeom } from './poly';
 import { cleanOpenings, overlaps, roomOpenings, sweepLimit } from './adjacency';
-import { box, MIN_WIDTH_MM, SNAP_MM, type Opening, type Plan, type PlanRoom } from './types';
+import { box, MAX_SPAN_MM, MIN_WIDTH_MM, SNAP_MM, type Opening, type Plan, type PlanRoom } from './types';
 
 /*
  * Pure edits of a plan. Each returns a new plan, or the same plan object when the edit is refused
@@ -328,6 +328,7 @@ function openingsKept(before: Plan, after: Plan): boolean {
  * of that is taken (the door keeps its width; to go further, make the door narrower or take it out).
  */
 export function pushEdge(plan: Plan, roomId: string, edge: number, dMm: number): Plan {
+  dMm = withinSpan(plan, roomId, edge, dMm);
   const full = pushEdgeFree(plan, roomId, edge, dMm);
   if (openingsKept(plan, full)) return full;
   // the steps that keep the doors run from 0 up to some step: find the last one
@@ -342,6 +343,23 @@ export function pushEdge(plan: Plan, roomId: string, edge: number, dMm: number):
     } else hi = mid;
   }
   return best;
+}
+
+/**
+ * An outline edge pushed out stops where the room would run more than MAX_SPAN_MM across: the edge
+ * lands on the limit (a whole 1 cm step inside it) rather than being refused short of it.
+ */
+function withinSpan(plan: Plan, roomId: string, edge: number, dMm: number): number {
+  const room = plan.rooms.find((r) => r.id === roomId);
+  if (!room || dMm <= 0 || ringEdge(room, edge).ring !== 0) return dMm;
+  const e = roomEdge(room, edge);
+  const n = e.axis === 'x' ? e.normal.y : e.normal.x; // +1 or -1: which way out is
+  const cs = room.poly.map((p) => (e.axis === 'x' ? p.y : p.x));
+  const lo = Math.min(...cs), hi = Math.max(...cs);
+  // furthest the edge may go out: the far side of the room, plus the limit
+  const left = n > 0 ? lo + MAX_SPAN_MM - e.pos : e.pos - (hi - MAX_SPAN_MM);
+  const most = Math.max(0, Math.floor(left / SNAP_MM) * SNAP_MM);
+  return Math.min(dMm, most);
 }
 
 function pushEdgeFree(plan: Plan, roomId: string, edge: number, dMm: number): Plan {

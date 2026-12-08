@@ -66,13 +66,19 @@ button { cursor: pointer; }
 .round-btn:disabled { opacity: 0.4; cursor: default; }
 .round-spacer { width: 48px; flex: none; pointer-events: none !important; }
 .step-pill {
-  flex: 1; max-width: 240px; margin: 0 auto; min-height: 48px; border: 0; border-radius: 999px; background: var(--c-surface);
-  box-shadow: var(--shadow); display: grid; justify-items: center; align-content: center; gap: 5px; padding: 6px var(--sp-5);
+  flex: 1; max-width: 240px; margin: 0 auto; min-height: 48px; border-radius: 999px; background: var(--c-surface); box-shadow: var(--shadow);
+  display: grid; align-content: center; gap: 7px; padding: 0 22px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
 }
+.step-pill b { text-align: center; }
 .step-pill b { font-size: var(--fs-sm); color: var(--c-ink); line-height: 1.2; }
-.dashes { display: flex; gap: 4px; }
-.dashes i { width: 22px; height: 4px; border-radius: 2px; background: var(--c-line); }
-.dashes i.on { background: var(--c-navy); }
+.dashes { display: flex; gap: 6px; }
+/* the bar across the pill, one part a step; the whole pill is the place to tap or slide (StepPill) */
+.dashes button { flex: 1; height: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--c-line); transition: background var(--dur); }
+.dashes button.on { background: var(--c-navy); }
+.step-pill.aiming { box-shadow: var(--shadow), 0 0 0 2px var(--c-navy); }
+.round-gap { width: 48px; flex: none; }
+/* undo / redo on the plan step: a small pair floating just above the bottom bar */
+.undo-row { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: var(--sp-2); display: flex; gap: var(--sp-2); }
 
 .notice {
   position: absolute; left: var(--sp-3); z-index: 4; margin: 0; max-width: calc(100% - 140px); padding: 6px var(--sp-3);
@@ -103,6 +109,12 @@ button { cursor: pointer; }
 /* ---------- sheets: slide up over the lower part of the 3D view ---------- */
 .sheet { display: flex; flex-direction: column; max-height: min(48dvh, 460px); overflow: hidden; background: var(--c-surface); border-radius: 20px; box-shadow: 0 -4px 30px rgba(15, 23, 42, 0.18); }
 .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 10px 10px 6px var(--sp-4); }
+/* put away: a chevron centred at the top of the sheet, no word (Tai 2026-12-08); the hit area reaches 44 px */
+.sheet-fold { flex: none; position: relative; align-self: center; display: grid; place-items: center; width: 56px; height: 26px; margin-top: 4px; padding: 0; border: 0; border-radius: 13px; background: none; color: var(--c-muted); cursor: pointer; touch-action: none; }
+.sheet-fold::before { content: ''; position: absolute; inset: -9px -12px; }
+.sheet-fold:hover { color: var(--c-ink); background: var(--c-bg); }
+.sheet-fold:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
+.sheet-fold + .sheet-head { padding-top: 0; }
 .sheet-head b { font-size: var(--fs-md); color: var(--c-ink); }
 .sheet-head .round-btn { width: 40px; height: 40px; box-shadow: none; background: var(--c-bg); }
 .sheet-head .kp-extra { margin-left: auto; }
@@ -128,11 +140,6 @@ button { cursor: pointer; }
 .shape-card[aria-pressed='true'] { border: 2px solid var(--c-navy); color: var(--c-navy); font-weight: 600; background: #f1f5fb; }
 .area-btn { min-height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface); font-size: var(--fs-sm); color: var(--c-text); }
 .area-btn b { font-size: var(--fs-lg); color: var(--c-ink); }
-.step-list { list-style: none; margin: 0; padding: 4px var(--sp-3) var(--sp-3); display: grid; gap: 4px; }
-.step-list button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-md); background: none; text-align: left; font-size: var(--fs-md); color: var(--c-ink); }
-.step-list button[aria-current] { background: #f1f5fb; font-weight: 600; }
-.step-list .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--c-bg); font-size: var(--fs-xs); font-weight: 700; }
-.step-list button[aria-current] .n { background: var(--c-navy); color: var(--c-on-navy); }
 
 /* sizes, doors and arrows on the plan are drawn in the 3D scene (render/annotations.ts) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -229,7 +236,8 @@ button { cursor: pointer; }
 .angle-label[aria-pressed='true'] { background: var(--c-navy); outline: 2px solid var(--c-surface); }
 .restart { min-height: 48px; border-radius: var(--r-md); border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-sliver); font-size: var(--fs-sm); font-weight: 600; }
 /* ---------- simulated-image badge ---------- */
-.badge-sim { position: absolute; right: var(--sp-3); z-index: 3; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-xs); background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
+/* level with the middle of the undo pair (48 px, 8 px over the bar), its right edge on the bar's */
+.badge-sim { position: absolute; right: var(--sp-3); z-index: 3; height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: 12px; font-size: var(--fs-xs); background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
 
 /* ---------- quote page (screen + print) ---------- */
 .quote-page { position: fixed; inset: 0; z-index: 20; background: var(--c-bg); overflow-y: auto; display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-4); }
@@ -315,21 +323,25 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .float-card, .float-card-row button { transition: none; } .float-card-card.pop { animation: none; } }
 
 /* the top bar's ⋯ menu */
-.round-gap { width: 44px; flex: none; }
-.more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; min-width: 200px; display: grid; padding: 6px; background: var(--c-surface); border-radius: 14px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); }
-.more-menu button { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font-size: var(--fs-sm); color: var(--c-ink); text-align: left; }
-.more-menu button:active, .more-menu button:focus-visible { background: var(--c-bg); }
-.more-menu button.danger { color: #b42318; border-top: 1px solid var(--c-line, #e5e7eb); border-radius: 0 0 10px 10px; }
-.more-menu .sw { width: 34px; height: 20px; border-radius: 10px; background: #cbd5e1; position: relative; flex: none; transition: background 0.12s; }
-.more-menu .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.12s; }
-.more-menu .sw.on { background: var(--c-navy); }
-.more-menu .sw.on::after { transform: translateX(14px); }
+.more-menu { position: absolute; right: var(--sp-3); top: 100%; z-index: 6; display: grid; padding: 6px; background: var(--c-surface); border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 18px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08); }
+/* the icons: the same buttons as the card on the floor (round icon, word under it, filled while on) */
+.more-tiles { justify-content: center; }
+.more-tiles button { width: 72px; }
+.more-rows { display: grid; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--c-line); }
+.more-rows button { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: none; font-size: var(--fs-sm); color: var(--c-ink); text-align: left; }
+.more-rows button svg { flex: none; color: var(--c-muted); }
+.more-rows button:active, .more-rows button:focus-visible { background: var(--c-bg); }
+.more-rows button.danger, .more-rows button.danger svg { color: #b42318; }
 
 /* the thin bar at the bottom */
-.plan-bar { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 6px 6px var(--sp-3); background: var(--c-surface); border-radius: var(--r-lg); box-shadow: var(--shadow); }
-.plan-bar-sum { flex: 1; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0; line-height: 1.3; }
+/* the bottom bar: an even 8 px round the 48 px buttons, corners concentric with theirs (24 + 8), and the
+   words as far in from the left edge as the arrow is from the right (8 + 22): balanced (Tai 2026-12-08) */
+.plan-bar { --bar-pad: 8px; display: flex; align-items: center; gap: var(--sp-2); padding: var(--bar-pad); background: var(--c-surface); border-radius: calc(24px + var(--bar-pad)); box-shadow: var(--shadow); }
+.plan-bar-sum { flex: 1; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0 0 0 22px; line-height: 1.3; }
 .plan-bar-sum b { font-size: var(--fs-sm); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-bar-sum small { font-size: var(--fs-xs); color: var(--c-muted); }
+/* back to the step before, beside next */
+.plan-back { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); display: grid; place-items: center; }
 
 /* the first-run guide */
 .coach { position: absolute; inset: 0; z-index: 8; background: rgba(15, 23, 42, 0.55); }
@@ -377,6 +389,14 @@ button { cursor: pointer; }
 .shop-filter i { font-style: normal; min-width: 18px; height: 18px; border-radius: 9px; background: var(--c-navy); color: #fff; font-size: 11px; display: grid; place-items: center; }
 .shop-filters { display: grid; gap: var(--sp-2); padding: 16px; margin: calc(var(--pad) * -0.5) 0 var(--pad); border-radius: 20px; background: var(--c-bg); }
 .shop-filters small { font-size: var(--fs-xs); color: var(--c-muted); margin-top: 4px; }
+/* tiles the room had just before: a short row above the list, one tap back */
+.shop-recent { margin: 0 0 var(--pad); }
+.shop-recent small { display: block; font-size: var(--fs-xs); color: var(--c-muted); margin: 0 0 6px; }
+.shop-recent-row { display: flex; gap: 12px; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; scrollbar-width: none; }
+.shop-recent-row > * { flex: 0 0 22%; }
+/* small: a square picture and the name, enough to know it again; the list below has the rest */
+.shop-recent-row .shop-pic { aspect-ratio: 1; border-radius: 10px; margin-bottom: 4px; }
+.shop-recent-row .shop-price, .shop-recent-row .shop-badge { display: none; }
 .shop-filter-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-2); }
 .shop-filter-foot .primary { border-radius: 999px; min-height: 40px; padding: 0 20px; }
 .shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--pad) 12px; }
@@ -427,6 +447,6 @@ button { cursor: pointer; }
 /* a sheet up: it and the bar below are one surface, sitting on the screen's bottom edge */
 .dock.docked { padding: 0; gap: 0; }
 .dock.docked .sheet { border-radius: 28px 28px 0 0; box-shadow: 0 -10px 36px rgba(15, 23, 42, 0.16); }
-.dock.docked .plan-bar { border-radius: 0; box-shadow: none; border-top: 1px solid var(--c-line); padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); }
+.dock.docked .plan-bar { border-radius: 0; box-shadow: none; border-top: 1px solid var(--c-line); padding: 10px var(--sp-3) calc(10px + env(safe-area-inset-bottom)); }
 .dock.docked .plan-bar .primary.next { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .shop-pic, .sheet.shop { transition: none; } }

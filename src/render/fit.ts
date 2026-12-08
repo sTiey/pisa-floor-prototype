@@ -35,7 +35,7 @@ export function fitView(
     [box.maxX + m, box.maxY + m],
     [box.minX - m, box.maxY + m],
   ].map(([x, y]) => new THREE.Vector3(x / 1000, 0, -y / 1000));
-  const cam = new THREE.PerspectiveCamera(o.fovDeg, o.aspect, 0.05, 1000);
+  const cam = new THREE.PerspectiveCamera(o.fovDeg, o.aspect, 0.05, 1e6);
   const top = Math.min(o.insets.top, H * 0.4), bottom = Math.min(o.insets.bottom, H * 0.6);
   const fits = (dist: number) => {
     applyFit(cam, { target, position: target.clone().addScaledVector(o.dir, dist), offsetY }, W, H);
@@ -45,7 +45,10 @@ export function fitView(
       return v.z < 1 && x >= pad.left && x <= W - pad.right && y >= top + pad.top && y <= H - bottom - pad.bottom;
     });
   };
+  // the far end of the search grows until the floor fits: a fixed 200 m left a 100 m room (the longest
+  // there may be) running off a phone's sides
   let lo = 0.5, hi = 200;
+  while (!fits(hi) && hi < 20_000) [lo, hi] = [hi, hi * 2];
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
     if (fits(mid)) hi = mid;

@@ -13,10 +13,11 @@ import { addRoom, adjacency, cleanOpenings, removeRoom, roomOpenings } from './p
 import { addHole, alignSnap, moveSplit, pushEdge, removeHole, setEdgeLength, snap, splitEdge, unsplit } from './plan/edit';
 import { floorGroups, sameFinish } from './plan/floors';
 import { History } from './plan/history';
-import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEdge } from './plan/poly';
+import { keepLook, onlyLook } from './plan/look';
+import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm } from './plan/poly';
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
-import { defaultFinish, newId, newPlan, WET_PRESETS, type Opening, type Plan, type PlanRoom } from './plan/types';
+import { defaultFinish, MAX_SPAN_MM, newId, newPlan, WET_PRESETS, type Opening, type Plan, type PlanRoom } from './plan/types';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode } from './render/scene';
 import { fmt, T } from './text';
@@ -38,8 +39,9 @@ import { RoomNameSheet } from './ui/RoomNameSheet';
 import { doorDims, obstacleDims, type DimDef } from './ui/roomDims';
 import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { Sheet } from './ui/Sheet';
+import { StepPill } from './ui/StepPill';
 import { productOf, SummaryStep } from './ui/SummaryStep';
-import { swatchUrl } from './ui/swatch';
+import { useSwatch } from './ui/swatch';
 import { SheetHead, ShopSheet, StepSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
 
@@ -58,7 +60,7 @@ const EDGE_TAP_MM = 220; // a tap this close to an edge of the selected room pic
 const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'name' | 'tile' | 'pattern' | 'apply' | 'price' | 'steps';
+type SheetKind = 'name' | 'tile' | 'pattern' | 'apply' | 'price';
 type Sel = { kind: 'obstacle' | 'opening'; id: string } | null;
 
 const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
@@ -142,6 +144,8 @@ export default function App() {
   };
   const dragBase = useRef<Plan | null>(null);
   const blocked = useRef(false);
+  // the edge reached the longest a room may be (MAX_SPAN_MM): said once the finger lifts
+  const atLimit = useRef(false);
   const shown = live ?? plan;
 
   const [roomId, setRoomId] = useState(() => plan.rooms[0].id);
@@ -218,12 +222,17 @@ export default function App() {
     const was = hist.current!.present;
     // a tap that changes nothing is not an undo step
     if (next === was || JSON.stringify(next) === JSON.stringify(was)) return false;
-    hist.current!.push(next);
+    // a tile, its laying, the old floor, a wet room: kept, but not an undo step (look.ts)
+    if (onlyLook(was, next)) hist.current!.replace(next);
+    else hist.current!.push(next);
     setPlan(next);
     return true;
   };
-  const travel = (to: Plan | null) => {
-    if (!to) return;
+  const travel = (back: Plan | null) => {
+    if (!back) return;
+    // the shape goes back; what the rooms are dressed in stays as it is now
+    const to = keepLook(back, plan);
+    hist.current!.replace(to);
     setPlan(to);
     setSel(null);
     setEdgeSel(null);
@@ -244,6 +253,12 @@ export default function App() {
   // behind the finger); the room's new outline is drawn live, and the floor is laid once on release
   const [shaping, setShaping] = useState(false);
   const dPlan = useDeferredValue(shaping ? plan : shown);
+  // the camera is fitted to the plan the view is drawing: a fit asked for with an edit (or a turn to the
+  // view from above) waits for that edit's plan to reach the view, deferred with it; fitted at once, it
+  // framed the room as it was before (Tai 2026-12-08: after a drag the room ran off the screen, after an
+  // undo the camera stayed out where the bigger room had been)
+  const dView = useDeferredValue(view);
+  const dFitKey = useDeferredValue(fitKey);
   const groups = useMemo(() => floorGroups(dPlan), [dPlan]);
   const cache = useRef(new Map<string, Layout>());
   const laid = useMemo(
@@ -279,6 +294,8 @@ export default function App() {
   const roomWider = fb.maxX - fb.minX >= fb.maxY - fb.minY;
   const setFinish = (patch: Partial<Finish>) => updateRoom((r) => ({ ...r, finish: { ...(r.finish ?? defaultFinish()), ...patch } }));
   const chooseProduct = (p: Product) => {
+    // the tile it had goes to the front of "tried lately": the way back on this step, which has no undo
+    if (fin && product.id !== p.id) setTried((t) => [product.id, ...t.filter((x) => x !== product.id && x !== p.id)].slice(0, 4));
     const base = fin ?? defaultFinish();
     const r = effectiveRules(p, brandOf(p));
     setFinish({
@@ -289,6 +306,7 @@ export default function App() {
       ...(p.look !== product.look || !fin ? { groutId: DEFAULT_GROUT[p.look] } : {}),
     });
   };
+  const [tried, setTried] = useState<string[]>([]);
   const choosePattern = (id: PatternId) => setFinish({ pattern: id, ...(dirOptions(product, id).includes(fin?.dir ?? 'along') ? {} : { dir: 'along' }) });
 
   // ---- dragging edges and split points
@@ -306,6 +324,12 @@ export default function App() {
     }
     const next = pushEdge(base, room.id, edge, d);
     blocked.current = next === base;
+    // the span the dragged edge changes (an edge along x moves in y), not the room's longest
+    const r = next.rooms.find((x) => x.id === room.id);
+    const was = base.rooms.find((x) => x.id === room.id);
+    const e = was && ringEdge(was, edge).ring === 0 ? roomEdge(was, edge) : null;
+    const sp = r ? spanMm(r.poly) : null;
+    atLimit.current = !!sp && !!e && d > 0 && (e.axis === 'x' ? sp.y : sp.x) >= MAX_SPAN_MM - 10;
     if (next !== base) {
       setLive(next);
       setMerging(joins(base, next, room.id, false));
@@ -355,7 +379,11 @@ export default function App() {
     if (next && count(next) !== count(plan)) setEdgeSel(null);
     if (next) commit(next);
     else if (blocked.current) setFlash(T.tooNarrow);
+    if (fromArrow && atLimit.current) setFlash(T.tooBig);
     blocked.current = false;
+    atLimit.current = false;
+    // a room drawn in small (or out of sight) gets the view fitted to it again
+    if (next) refit();
   };
 
   // ---- what is selected
@@ -450,7 +478,7 @@ export default function App() {
   };
   const padSpec = (key: string): KeypadSpec | null => {
     const seg = segInfo(key);
-    if (seg) return { id: key, title: T.edgeN(seg.i + 1), unit: T.cmUnit, value: Math.round(seg.len / 10), min: 0, max: 60000 / 10, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
+    if (seg) return { id: key, title: T.edgeN(seg.i + 1), unit: T.cmUnit, value: Math.round(seg.len / 10), min: 0, max: MAX_SPAN_MM / 10, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
     const sm = /^split(\d+)$/.exec(key);
     if (sm) {
       const { ring, k } = ringEdge(room, Number(sm[1]));
@@ -472,7 +500,7 @@ export default function App() {
     }
     const d = (key.startsWith('edge') ? edgeDims : selDims).find((x) => x.key === key);
     if (!d) return null;
-    const [min, max] = key.startsWith('edge') ? [300, 60000] : rangeOf(key);
+    const [min, max] = key.startsWith('edge') ? [300, MAX_SPAN_MM] : rangeOf(key);
     // a door's sizes: one tap puts it in the middle of its wall
     const extra = selOpening && (key === 'dw' || key === 'doff') ? { label: T.centerDoor, onClick: centerDoor } : undefined;
     return { id: key, title: d.label, unit: T.cmUnit, value: Math.round(d.valueMm) / 10, min: Math.ceil(min / 10), max: Math.floor(max / 10), note: (v) => `= ${fmt(v / 100)} ${T.metre}`, extra };
@@ -545,7 +573,7 @@ export default function App() {
       viewBeforeSheet.current = null;
       return;
     }
-    if (sheet === 'steps' || sheet === 'name' || !scene) return;
+    if (sheet === 'name' || !scene) return;
     // already looking down for a sheet: a taller or shorter one gets the floor fitted to the band it leaves
     if (viewBeforeSheet.current) return scene.setView('top');
     if (scene.roomInView(room.id)) return;
@@ -563,8 +591,10 @@ export default function App() {
     const k = shortcutOf(e);
     if (!k) return;
     e.preventDefault();
-    if (k === 'undo') travel(hist.current!.undo());
-    else if (k === 'redo') travel(hist.current!.redo());
+    // undo belongs to the plan step only (the one list holds plan edits too: on a later step it would
+    // quietly change the plan behind the view)
+    if (k === 'undo') step === 0 && travel(hist.current!.undo());
+    else if (k === 'redo') step === 0 && travel(hist.current!.redo());
     else if (k === 'close') {
       if (menu) return setMenu(false);
       if (sheet) return setSheet(null);
@@ -602,6 +632,8 @@ export default function App() {
     setRoomId(fresh.rooms[0].id);
     goStep(0);
     refit();
+    // one tap, no question: the old plan is one undo away, and this says so
+    setFlash(T.restarted);
   };
   const goStep = (i: number) => {
     setStep(i);
@@ -794,17 +826,22 @@ export default function App() {
         g.moved = true;
         // a finger reports more often than the screen draws: work out only the latest spot, once a frame
         pending = { x: e.clientX, y: e.clientY };
-        if (!frame)
-          frame = requestAnimationFrame(() => {
-            frame = 0;
-            const q = pending, gg = down?.handle;
-            if (!q || !gg) return;
-            const p = sceneRef.current?.floorPoint(q.x, q.y);
-            if (!p) return;
+        const dragFrame = () => {
+          frame = 0;
+          const q = pending, gg = down?.handle;
+          if (!q || !gg) return;
+          // a finger held near the edge of the view: the view eases out a little each frame and the
+          // edge goes on following the finger outwards (Tai 2026-12-08), frame after frame till it moves away
+          const zooming = sceneRef.current?.edgeZoom(q.x, q.y) ?? false;
+          const p = sceneRef.current?.floorPoint(q.x, q.y);
+          if (p) {
             const { h } = gg;
             if (h.kind === 'edge') latest.current.onEdgeDrag(h.index, ((p.x - gg.p0.x) * h.dir.x + (p.y - gg.p0.y) * h.dir.y) * (h.sign ?? 1));
             else latest.current.onSplitDrag(h.index, (p.x - h.origin!.x) * h.dir.x + (p.y - h.origin!.y) * h.dir.y);
-          });
+          }
+          if (zooming) frame = requestAnimationFrame(dragFrame);
+        };
+        if (!frame) frame = requestAnimationFrame(dragFrame);
         return;
       }
       if (down?.door && scene) {
@@ -887,7 +924,7 @@ export default function App() {
   const notice = flash ?? (merging && shaping ? T.releaseToJoin : null);
 
   const fill = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
-  const swatch = useMemo(() => swatchUrl(product), [product]);
+  const swatch = useSwatch(product);
   const areaM2 = roomAreaMm2(room) / 1e6;
 
   // ---- the picked edge's tools, floating by its arrow
@@ -1236,29 +1273,9 @@ export default function App() {
           </details>
         </>
       );
-    return (
-      <ol className="step-list">
-        {T.steps.map((s, i) => (
-          <li key={s}>
-            <button type="button" aria-current={i === step ? 'step' : undefined} onClick={() => goStep(i)}>
-              <span className="n">{i + 1}</span>
-              {s}
-            </button>
-          </li>
-        ))}
-        <li>
-          <button
-            type="button"
-            className="ghost"
-            onClick={restart}
-          >
-            {T.restart}
-          </button>
-        </li>
-      </ol>
-    );
+    return null;
   };
-  const sheetTitle: Record<SheetKind, string> = { name: T.roomName, tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2], steps: T.allSteps };
+  const sheetTitle: Record<SheetKind, string> = { name: T.roomName, tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2] };
   const spec = pad ? padSpec(pad) : null;
   const walls = wallsByStep[step];
   const last = T.steps.length - 1;
@@ -1277,8 +1294,8 @@ export default function App() {
           selectedRoom={room.id}
           handles={handles}
           annotations={annotations}
-          view={view}
-          fitKey={fitKey}
+          view={dView}
+          fitKey={dFitKey}
           onOffScreen={() => (view === 'top' ? sceneRef.current?.setView('top') : setView('top'))}
           insets={insets}
           host={host}
@@ -1347,40 +1364,27 @@ export default function App() {
       </section>
 
       <div className="topbar" ref={topRef}>
-        {step > 0 ? (
-          <button type="button" className="round-btn" aria-label={T.prev} title={T.prev} onClick={() => goStep(step - 1)}>
-            <Icon d={ICON.back} size={22} />
-          </button>
-        ) : (
-          <span className="round-gap" />
-        )}
-        <button type="button" className="step-pill" onClick={() => openSheet('steps')} aria-label={T.stepOf(step + 1, T.steps.length, T.steps[step])}>
-          <b>{T.steps[step]}</b>
-          <span className="dashes" aria-hidden="true">
-            {T.steps.map((s, i) => (
-              <i key={s} className={i <= step ? 'on' : undefined} />
-            ))}
-          </span>
-        </button>
+        {/* where you are; tap or slide along its bar to change step (StepPill); back and next are also in the bottom bar */}
+        <span className="round-gap" />
+        <StepPill step={step} names={T.steps} onGo={goStep} />
         <span className="top-actions">
-          <button type="button" className="round-btn" aria-label={T.undo} title={T.undo} disabled={!hist.current.canUndo} onClick={() => travel(hist.current!.undo())}>
-            <Icon d={ICON.undo} size={20} />
-          </button>
           <button type="button" className="round-btn more-btn" aria-label={T.more} title={T.more} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon d={ICON.more} size={20} />
           </button>
         </span>
         {menu && (
           <MoreMenu
-            top={view === 'top'}
             walls={walls}
-            cuts={showCuts}
-            canRedo={hist.current.canRedo}
+            cuts={step > 0 ? showCuts : undefined}
             coach={step === 0}
-            onTop={() => setView(view === 'top' ? stepView(step) : 'top')}
+            onView={(m) => {
+              // the step's own slant, or from above: the whole plan fitted, even if already in that view
+              const mode = m === 'top' ? 'top' : stepView(step);
+              if (view === mode) sceneRef.current?.setView(mode);
+              else setView(mode);
+            }}
             onWalls={() => setWallsByStep((w) => w.map((x, i) => (i === step ? !x : x)))}
             onCuts={() => setShowCuts(!showCuts)}
-            onRedo={() => travel(hist.current!.redo())}
             onCoach={() => setCoach(true)}
             onRestart={restart}
             onClose={() => setMenu(false)}
@@ -1394,11 +1398,23 @@ export default function App() {
         </p>
       )}
 
-      <span className="badge-sim" style={{ bottom: insets.bottom + 8 }}>
+      <span className="badge-sim" style={{ bottom: insets.bottom + 8 + 12 }}>
         {T.simulated}
       </span>
 
       <div className={`dock${sheet && !spec ? ' docked' : ''}`} ref={dockRef}>
+        {/* undo and redo, just above the bar, on the plan step once there is something to take back
+            (Tai 2026-12-08); laid over the view, so the bar does not grow and the view does not move */}
+        {step === 0 && !spec && !sheet && (hist.current.canUndo || hist.current.canRedo) && (
+          <div className="undo-row">
+            <button type="button" className="round-btn" aria-label={T.undo} title={T.undo} disabled={!hist.current.canUndo} onClick={() => travel(hist.current!.undo())}>
+              <Icon d={ICON.undo} size={20} />
+            </button>
+            <button type="button" className="round-btn" aria-label={T.redo} title={T.redo} disabled={!hist.current.canRedo} onClick={() => travel(hist.current!.redo())}>
+              <Icon d={ICON.redo} size={20} />
+            </button>
+          </div>
+        )}
         {spec ? (
           <Keypad key={spec.id} {...spec} onOk={(v) => onPadOk(spec.id, v)} onClose={() => setPad(null)} />
         ) : sheet === 'tile' ? (
@@ -1406,6 +1422,7 @@ export default function App() {
             room={room.name}
             areaM2={pq.rooms.find((r) => r.roomId === room.id)?.areaM2 ?? 0}
             current={fin ? product : null}
+            recent={tried.map(productOf)}
             onChoose={chooseProduct}
             onPattern={() => openSheet('pattern')}
             onClose={() => {
@@ -1429,11 +1446,15 @@ export default function App() {
         ) : null}
         <PlanBar
           rooms={plan.rooms.length}
-          areaM2={pq.rooms.reduce((t, r) => t + r.areaM2, 0)}
+          areaM2={live ? shown.rooms.reduce((t, r) => t + roomAreaMm2(r) / 1e6, 0) : pq.rooms.reduce((t, r) => t + r.areaM2, 0)}
           totalThb={pq.totals.all}
+          picked={step === 0 ? { name: room.name, areaM2: (!live && pq.rooms.find((r) => r.roomId === room.id)?.areaM2) || roomAreaMm2(room) / 1e6 } : undefined}
+          nextLabel={step === 0 ? T.toTiles : T.next}
+          first={step === 0}
           last={step === last}
           canQuote={groups.length > 0}
           onPrice={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))}
+          onBack={() => goStep(step - 1)}
           onNext={() => goStep(step + 1)}
           onQuote={() => setQuoteShot(sceneRef.current?.snapshot() ?? null)}
         />

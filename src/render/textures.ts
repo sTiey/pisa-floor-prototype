@@ -43,18 +43,52 @@ export interface FaceMaps {
 
 const cache = new Map<string, FaceMaps>();
 
+/** A 2D canvas: a page element on the page, an OffscreenCanvas in a worker (the shop's swatches are drawn in one). */
+export type Canvas2D = HTMLCanvasElement | OffscreenCanvas;
+function canvas(w: number, h: number): { c: Canvas2D; ctx: CanvasRenderingContext2D } {
+  const c: Canvas2D = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  return { c, ctx: c.getContext('2d') as CanvasRenderingContext2D };
+}
+
 export function faceMaps(p: Product, face: number): FaceMaps {
   const key = `${p.id}#${face}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const maps = draw(p, face);
+  const { color, height, w, h } = draw(p, face, 768);
+  // faceMaps runs on the page only, where draw makes page canvases
+  const maps = { color: color as HTMLCanvasElement, normal: normalMap(height, w, h, NORMAL_STRENGTH[p.finish]) };
   cache.set(key, maps);
   return maps;
 }
 
-function draw(p: Product, face: number): FaceMaps {
+/** A face's full-size colour and relief as RGBA pixels (top row first), w x h. */
+export interface FacePixels {
+  w: number;
+  h: number;
+  color: Uint8ClampedArray;
+  normal: Uint8ClampedArray;
+}
+
+/** The same face as faceMaps, as pixels and not kept: drawn in a worker and sent to the page (faces.ts). */
+export function facePixels(p: Product, face: number): FacePixels {
+  const { color, height, w, h } = draw(p, face, 768);
+  const read = (c: Canvas2D) => (c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, w, h).data;
+  return { w, h, color: read(color), normal: read(normalMap(height, w, h, NORMAL_STRENGTH[p.finish])) };
+}
+
+/**
+ * Just a face's colour, at most maxPx across and not kept: for small pictures such as the shop's
+ * cards, which need neither the full-size face nor its relief (drawing every face of every product
+ * full size held the phone up for seconds and kept 150 MB of canvases).
+ */
+export function faceColor(p: Product, face: number, maxPx: number): Canvas2D {
+  const hit = cache.get(`${p.id}#${face}`);
+  return hit ? hit.color : draw(p, face, maxPx).color;
+}
+
+function draw(p: Product, face: number, maxPx: number): { color: Canvas2D; height: Float32Array; w: number; h: number } {
   const L = p.tile.lengthMm, W = p.tile.widthMm;
-  const ppm = Math.min(1, 768 / L);
+  const ppm = Math.min(1, maxPx / L);
   const w = Math.max(8, Math.round(L * ppm)), h = Math.max(8, Math.round(W * ppm));
   const seed = [...p.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 7) + face * 101;
   const col = new Uint8ClampedArray(w * h * 4);
@@ -117,10 +151,7 @@ function draw(p: Product, face: number): FaceMaps {
       height[y * w + x] = ht;
     }
 
-  const color = document.createElement('canvas');
-  color.width = w;
-  color.height = h;
-  const ctx = color.getContext('2d')!;
+  const { c: color, ctx } = canvas(w, h);
   ctx.putImageData(new ImageData(col, w, h), 0, 0);
 
   if (r.kind === 'terrazzo') {
@@ -141,7 +172,7 @@ function draw(p: Product, face: number): FaceMaps {
     }
   }
 
-  return { color, normal: normalMap(height, w, h, NORMAL_STRENGTH[p.finish]) };
+  return { color, height, w, h };
 }
 
 function normalMap(hgt: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
@@ -158,9 +189,7 @@ function normalMap(hgt: Float32Array, w: number, h: number, strength: number): H
       out[i + 2] = (1 / len) * 127.5 + 127.5;
       out[i + 3] = 255;
     }
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  c.getContext('2d')!.putImageData(new ImageData(out, w, h), 0, 0);
-  return c;
+  const { c, ctx } = canvas(w, h);
+  ctx.putImageData(new ImageData(out, w, h), 0, 0);
+  return c as HTMLCanvasElement;
 }

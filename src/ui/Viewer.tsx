@@ -55,11 +55,12 @@ export function Viewer(props: {
   useEffect(() => scene?.setAnnotations(annotations.dims, annotations.doors, annotations.outline), [scene, annotations]);
   useEffect(() => scene?.setInsets(insets), [scene, insets]);
   useEffect(() => scene?.setView(view), [scene, view]);
-  // after an edit (fitKey) the camera stays where the person put it while the room is still on screen;
-  // otherwise the plan is shown from above. Never a zoom out from where they were.
+  // after an edit (fitKey) the camera stays where the person put it while the room is on screen and
+  // reads well; out of sight, or left small (an undo of a big room: Tai 2026-12-08), the plan is fitted
+  // from above
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (scene && fitKey && !scene.roomInView(selectedRoom)) props.onOffScreen();
+    if (scene && fitKey && (!scene.roomInView(selectedRoom) || scene.planLooksSmall())) props.onOffScreen();
   }, [scene, fitKey]);
 
   return <>{scene && props.overlay(scene)}</>;

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { bbox, polygonArea } from '../engine/geometry';
 import { edgeInfo, moveSplit, pushEdge, setEdgeLength, splitEdge } from './edit';
-import { newPlan, type Plan } from './types';
+import { MAX_SPAN_MM, newPlan, type Plan } from './types';
+import { validRoomPoly } from './poly';
 
 const room0 = (p: Plan) => p.rooms[0];
 const id0 = (p: Plan) => p.rooms[0].id;
@@ -19,6 +20,26 @@ describe('editing one room', () => {
     const p = newPlan();
     const b = bbox(room0(pushEdge(p, id0(p), 1, 123)).poly);
     expect(b.maxX - b.minX).toBe(4120);
+  });
+
+  test('an edge pushed past 100 m stops at 100 m (Tai 2026-12-08: a room ran to 1.4 km)', () => {
+    const p = newPlan();
+    const q = pushEdge(p, id0(p), 1, 250_000);
+    const b = bbox(room0(q).poly);
+    expect(b.maxX - b.minX).toBe(MAX_SPAN_MM);
+    // already at the limit: nothing further
+    expect(pushEdge(q, id0(q), 1, 500)).toBe(q);
+    // typed: the same stop
+    const t = setEdgeLength(p, id0(p), 0, 150_000);
+    const c = bbox(room0(t).poly);
+    expect(c.maxX - c.minX).toBe(MAX_SPAN_MM);
+  });
+
+  test('a room more than 100 m across is not a valid room', () => {
+    const sq = (w: number, d: number) => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: d }, { x: 0, y: d }];
+    expect(validRoomPoly(sq(MAX_SPAN_MM, 3000))).toBe(true);
+    expect(validRoomPoly(sq(MAX_SPAN_MM + 10, 3000))).toBe(false);
+    expect(validRoomPoly(sq(3000, MAX_SPAN_MM + 10))).toBe(false);
   });
 
   test('a drag that leaves the room 20 cm deep is refused', () => {
