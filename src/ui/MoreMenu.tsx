@@ -1,19 +1,8 @@
+import { Box, BrickWall, CircleHelp, Proportions, RotateCcw, Scissors, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { T } from '../text';
 
-const Icon = ({ d }: { d: string }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-const ICON = {
-  room: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5',
-  top: 'M4 4h16v16H4zM9 9h6v6H9z',
-  walls: 'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6',
-  cuts: 'M4 4h16v16H4zM15 4v16M15 9l5-5M15 15l5-5M15 20l5-5',
-  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 015 0c0 1.5-2.5 2-2.5 3.5M12 17h.01',
-  restart: 'M4 12a8 8 0 108-8 8.3 8.3 0 00-5.7 2.3L4 8.5M4 4v4.5h4.5',
-};
+const ICON = { room: Box, top: Proportions, walls: BrickWall, cuts: Scissors, help: CircleHelp, restart: RotateCcw };
 
 /**
  * The ⋯ menu (Tai 2026-12-08: icons, not a list of switches).
@@ -53,7 +42,7 @@ export function MoreMenu(props: {
       window.removeEventListener('keydown', key);
     };
   }, []);
-  const tile = (key: string, label: string, icon: string, act: () => void, pressed?: boolean) => (
+  const tile = (key: string, label: string, Icon: LucideIcon, act: () => void, pressed?: boolean) => (
     <button
       key={key}
       type="button"
@@ -67,12 +56,12 @@ export function MoreMenu(props: {
       }}
     >
       <span className="float-card-icon">
-        <Icon d={icon} />
+        <Icon size={20} aria-hidden="true" />
       </span>
       {label}
     </button>
   );
-  const row = (label: string, icon: string, act: () => void, cls?: string) => (
+  const row = (label: string, Icon: LucideIcon, act: () => void, cls?: string) => (
     <button
       type="button"
       role="menuitem"
@@ -82,7 +71,7 @@ export function MoreMenu(props: {
         props.onClose();
       }}
     >
-      <Icon d={icon} />
+      <Icon size={20} aria-hidden="true" />
       {label}
     </button>
   );

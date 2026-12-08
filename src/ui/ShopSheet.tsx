@@ -1,3 +1,4 @@
+import { Ban, Check, ChevronLeft, ChevronRight, Copy, Info, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { brandOf, brands, pricePerM2, products } from '../catalog/demo';
 import { effectiveRules } from '../catalog/rules';
@@ -33,19 +34,6 @@ function Pic(props: { p: Product; className: string; badge?: boolean }) {
   );
 }
 
-const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-const I = {
-  back: 'M15 6l-6 6 6 6',
-  close: 'M6 6l12 12M18 6L6 18',
-  next: 'M9 6l6 6-6 6',
-  filter: 'M3 5h18l-7 8v6l-4 2v-8z',
-  info: 'M12 11v6M12 7.5v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
-};
-
 /** One tile in a list: a tap lays it; the picked one also offers its details. */
 function TileCard(props: { p: Product; on: boolean; big?: boolean; onPick: () => void; onInfo: () => void }) {
   const { p } = props;
@@ -66,7 +54,7 @@ function TileCard(props: { p: Product; on: boolean; big?: boolean; onPick: () =>
       </button>
       {props.on && (
         <button type="button" className="shop-info" aria-label={T.shop.details} title={T.shop.details} onClick={props.onInfo}>
-          <Icon d={I.info} />
+          <Info size={18} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -127,13 +115,13 @@ export function SheetHead(props: { title: string; onBack?: () => void; onClose: 
     <div className="shop-head">
       {props.onBack && (
         <button type="button" className="shop-icon" aria-label={T.prev} onClick={props.onBack}>
-          <Icon d={I.back} size={20} />
+          <ChevronLeft size={20} aria-hidden="true" />
         </button>
       )}
       <b>{props.title}</b>
       {props.children}
       <button type="button" className="shop-icon" aria-label={T.close} onClick={props.onClose}>
-        <Icon d={I.close} size={20} />
+        <X size={20} aria-hidden="true" />
       </button>
     </div>
   );
@@ -149,6 +137,9 @@ export function ShopSheet(props: {
   recent: Product[];
   onChoose: (p: Product) => void;
   onPattern: () => void;
+  /** Use this room's tile and pattern in others too; undefined with one room. */
+  onApply?: () => void;
+  onNoTile: () => void;
   onClose: () => void;
 }) {
   const { current } = props;
@@ -167,7 +158,7 @@ export function ShopSheet(props: {
     <SheetHead title={props.room} onBack={sub ? () => setView(view.at === 'detail' ? view.back : { at: 'brands' }) : undefined} onClose={props.onClose}>
       <button type="button" className="shop-next" disabled={!current} onClick={props.onPattern}>
         {T.shop.toPattern}
-        <Icon d={I.next} size={14} />
+        <ChevronRight size={14} aria-hidden="true" />
       </button>
     </SheetHead>
   );
@@ -194,11 +185,11 @@ export function ShopSheet(props: {
         </div>
         <button type="button" className="shop-link" onClick={() => setView({ at: 'brand', id: b.id })}>
           {T.shop.moreOf(b.name)}
-          <Icon d={I.next} size={14} />
+          <ChevronRight size={14} aria-hidden="true" />
         </button>
         {current?.id === p.id ? (
           <span className="shop-inuse">
-            <Icon d="M5 12l5 5 9-10" size={18} />
+            <Check size={18} aria-hidden="true" />
             {T.shop.inUse}
           </span>
         ) : (
@@ -261,7 +252,7 @@ export function ShopSheet(props: {
             onTap={(v) => setF({ ...f, look: v })}
           />
           <button type="button" className="shop-chip shop-filter" aria-pressed={filters} aria-label={T.shop.filter} title={T.shop.filter} onClick={() => setFilters(!filters)}>
-            <Icon d={I.filter} size={16} />
+            <SlidersHorizontal size={16} aria-hidden="true" />
             {n > 0 && <i className="num">{n}</i>}
           </button>
         </div>
@@ -299,6 +290,21 @@ export function ShopSheet(props: {
   return (
     <StepSheet label={T.pickTile}>
       {head}
+      {!sub && current && (
+        // the rarer two, moved off the room's card (Tai 2026-12-08): only for a room with a tile
+        <div className="shop-acts">
+          {props.onApply && (
+            <button type="button" className="shop-chip" onClick={props.onApply}>
+              <Copy size={16} aria-hidden="true" />
+              {T.applyOther}
+            </button>
+          )}
+          <button type="button" className="shop-chip" onClick={props.onNoTile}>
+            <Ban size={16} aria-hidden="true" />
+            {T.noTile}
+          </button>
+        </div>
+      )}
       {!sub && (
         <div role="tablist" className="shop-tablist">
           {(['tiles', 'brands'] as const).map((t) => (

@@ -1,3 +1,4 @@
+import { Delete, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { T } from '../text';
 import { press, start, valueOf } from './keypadInput';
@@ -65,9 +66,7 @@ export function Keypad(props: KeypadSpec & { onOk: (v: number) => string | null;
           </button>
         )}
         <button type="button" className="round-btn" aria-label={T.close} onClick={props.onClose}>
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          </svg>
+          <X size={20} aria-hidden="true" />
         </button>
       </div>
       <div className="kp-value">
@@ -94,9 +93,7 @@ export function Keypad(props: KeypadSpec & { onOk: (v: number) => string | null;
           0
         </button>
         <button type="button" aria-label={T.backspace} onClick={() => key('⌫')}>
-          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 5h11v14H9l-6-7z M12 9l5 6M17 9l-5 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
-          </svg>
+          <Delete size={26} aria-hidden="true" />
         </button>
       </div>
       <button type="button" className="primary kp-ok" disabled={!inRange} onClick={ok}>

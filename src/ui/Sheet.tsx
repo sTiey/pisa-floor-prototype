@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { T } from '../text';
 
@@ -24,9 +25,7 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
         }}
         onClick={props.onClose}
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <ChevronDown size={22} aria-hidden="true" />
       </button>
       <div className="sheet-head">
         <b>{props.title}</b>

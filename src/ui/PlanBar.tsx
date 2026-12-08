@@ -1,3 +1,4 @@
+import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { fmt, T } from '../text';
 
 /**
@@ -52,9 +53,7 @@ export function PlanBar(props: {
       )}
       {!props.first && (
         <button type="button" className="plan-back" aria-label={T.prev} title={T.prev} onClick={props.onBack}>
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <ChevronLeft size={20} aria-hidden="true" />
         </button>
       )}
       {props.last ? (
@@ -64,9 +63,7 @@ export function PlanBar(props: {
       ) : (
         <button type="button" className="primary next" onClick={props.onNext}>
           {props.nextLabel}
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <ArrowRight size={20} aria-hidden="true" />
         </button>
       )}
     </nav>

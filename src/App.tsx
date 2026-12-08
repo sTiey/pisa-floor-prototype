@@ -1,8 +1,9 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { brandOf } from './catalog/demo';
+import { brandOf, pricePerM2 } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Look, Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
+import { AlignHorizontalSpaceAround, DoorOpen, Ellipsis, FlipHorizontal2, Grid2x2, Pencil, Redo2, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
 import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
@@ -41,6 +42,7 @@ import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { Sheet } from './ui/Sheet';
 import { StepPill } from './ui/StepPill';
 import { productOf, SummaryStep } from './ui/SummaryStep';
+import { Doorway, Stairs } from './ui/icons';
 import { useSwatch } from './ui/swatch';
 import { SheetHead, ShopSheet, StepSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
@@ -63,36 +65,18 @@ const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of ano
 type SheetKind = 'name' | 'tile' | 'pattern' | 'apply' | 'price';
 type Sel = { kind: 'obstacle' | 'opening'; id: string } | null;
 
-const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
 const ICON = {
-  back: 'M15 5l-7 7 7 7',
-  next: 'M5 12h14M13 6l6 6-6 6',
-  up: 'M6 15l6-6 6 6',
-  walls: 'M3 20V6l6-3v14M9 17l12-3V3L9 6',
-  top: 'M4 4h16v16H4zM4 12h16M12 4v16',
-  cuts: 'M6 4v16M18 4v16M4 8h16M4 16h16',
-  plus: 'M12 5v14M5 12h14',
-  door: 'M6 21V4h10v17M4 21h16M13 12h.01',
-  split: 'M3 12h6M15 12h6M12 6v12',
-  addRoom: 'M3 5h11v11H3zM19 13v8M15 17h8',
-  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
-  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  center: 'M4 6v12M20 6v12M8 12h8M8 12l3-3M8 12l3 3M16 12l-3-3M16 12l-3 3',
-  gapOpen: 'M4 20V6M20 20V6M4 12h3M10 12h4M17 12h3',
-  flip: 'M7 7h10l-3-3M17 17H7l3 3',
-  tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  name: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
-  hole: 'M4 4h16v16H4zM9 9h6v6H9z',
-  stair: 'M4 20h5v-5h5v-5h5V5',
-  pattern: 'M4 20L20 4M4 12l8-8M12 20l8-8',
-  copy: 'M8 8h12v12H8zM4 16V4h12',
-  none: 'M5 5l14 14M4 12a8 8 0 1016 0 8 8 0 10-16 0',
-  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3',
+  door: DoorOpen,
+  split: SeparatorVertical,
+  addRoom: SquarePlus,
+  trash: Trash2,
+  center: AlignHorizontalSpaceAround,
+  gapOpen: Doorway,
+  flip: FlipHorizontal2,
+  tiles: Grid2x2,
+  name: Pencil,
+  hole: SquareSquare,
+  stair: Stairs,
 };
 
 /** The drag joins two parts of a room: holes come or go, or (a split point) the edge becomes one again. */
@@ -923,7 +907,6 @@ export default function App() {
   // a lasting hint is gone: the first-run guide (and the cards) tell what can be done
   const notice = flash ?? (merging && shaping ? T.releaseToJoin : null);
 
-  const fill = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
   const swatch = useSwatch(product);
   const areaM2 = roomAreaMm2(room) / 1e6;
 
@@ -1008,34 +991,36 @@ export default function App() {
   /** The tile step's card on a tapped room: its tile and price, and how to change them. Hidden while a sheet is up (it would cover the floor just changed). */
   const tileCard = (scene: FloorScene): ReactNode => {
     if (!roomCard || sheet || pad) return null;
-    const anchor = pinOn(scene);
-    if (!fin)
-      return (
-        <FloatCard
-          scene={scene}
-          anchor={anchor}
-          pin
-          caption={room.name}
-          title={T.notTiled}
-          tools={[{ key: 'tile', label: T.tileThisRoom, icon: ICON.tiles, onClick: () => openSheet('tile') }]}
-          insets={insets}
-        />
-      );
+    // a tile's card (Tai 2026-12-08, after a shop's product card): the tile, the room, its name, its
+    // price a square metre, and the way into the shop; the whole card is that one tap
+    const title = fin ? product.name : T.notTiled;
+    const base = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
     return (
       <FloatCard
         scene={scene}
-        anchor={anchor}
+        anchor={pinOn(scene)}
         pin
-        lead={<span className="ctx-swatch" style={{ backgroundColor: fill, backgroundImage: swatch ? `url(${swatch})` : undefined }} />}
         caption={room.name}
-        title={product.name}
-        tools={[
-          { key: 'tile', label: T.change, icon: ICON.tiles, onClick: () => openSheet('tile') },
-          { key: 'pattern', label: T.patterns[fin.pattern], icon: ICON.pattern, onClick: () => openSheet('pattern') },
-          ...(plan.rooms.length > 1 ? [{ key: 'apply', label: T.applyOther, icon: ICON.copy, onClick: () => openSheet('apply') }] : []),
-          { key: 'none', label: T.noTile, icon: ICON.none, onClick: () => updateRoom((r) => ({ ...r, finish: null })) },
-        ]}
+        title={title}
         insets={insets}
+        body={
+          <button type="button" className="tile-card" aria-label={`${room.name} ${title} · ${T.change}`} onClick={() => openSheet('tile')}>
+            <span className={fin ? 'tile-card-pic' : 'tile-card-pic empty'} style={fin ? { backgroundColor: base, backgroundImage: swatch ? `url(${swatch})` : undefined } : undefined} />
+            <small>{room.name}</small>
+            <b>{title}</b>
+            <span className="tile-card-foot">
+              {fin && (
+                <b className="num">
+                  {T.baht(pricePerM2(product))}
+                  <small>{T.perM2}</small>
+                </b>
+              )}
+              <span className="tile-card-shop">
+                <Store size={20} aria-hidden="true" />
+              </span>
+            </span>
+          </button>
+        }
       />
     );
   };
@@ -1369,7 +1354,7 @@ export default function App() {
         <StepPill step={step} names={T.steps} onGo={goStep} />
         <span className="top-actions">
           <button type="button" className="round-btn more-btn" aria-label={T.more} title={T.more} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            <Icon d={ICON.more} size={20} />
+            <Ellipsis size={20} aria-hidden="true" />
           </button>
         </span>
         {menu && (
@@ -1408,10 +1393,10 @@ export default function App() {
         {step === 0 && !spec && !sheet && (hist.current.canUndo || hist.current.canRedo) && (
           <div className="undo-row">
             <button type="button" className="round-btn" aria-label={T.undo} title={T.undo} disabled={!hist.current.canUndo} onClick={() => travel(hist.current!.undo())}>
-              <Icon d={ICON.undo} size={20} />
+              <Undo2 size={20} aria-hidden="true" />
             </button>
             <button type="button" className="round-btn" aria-label={T.redo} title={T.redo} disabled={!hist.current.canRedo} onClick={() => travel(hist.current!.redo())}>
-              <Icon d={ICON.redo} size={20} />
+              <Redo2 size={20} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -1425,6 +1410,12 @@ export default function App() {
             recent={tried.map(productOf)}
             onChoose={chooseProduct}
             onPattern={() => openSheet('pattern')}
+            onApply={plan.rooms.length > 1 ? () => openSheet('apply') : undefined}
+            onNoTile={() => {
+              updateRoom((r) => ({ ...r, finish: null }));
+              setSheet(null);
+              setRoomCard(true);
+            }}
             onClose={() => {
               // back to the room, its card up: what it now has, and what else to do with it
               setSheet(null);

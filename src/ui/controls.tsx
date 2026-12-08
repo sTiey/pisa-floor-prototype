@@ -1,3 +1,4 @@
+import { Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export function Seg<V extends string | number>(props: {
@@ -22,11 +23,11 @@ export function Stepper(props: { label: string; value: number; min: number; max:
   return (
     <div className="stepper" role="group" aria-label={props.label}>
       <button type="button" aria-label="ลด" disabled={props.value <= props.min} onClick={() => set(props.value - props.step)}>
-        −
+        <Minus size={18} aria-hidden="true" />
       </button>
       <output>{props.format(props.value)}</output>
       <button type="button" aria-label="เพิ่ม" disabled={props.value >= props.max} onClick={() => set(props.value + props.step)}>
-        +
+        <Plus size={18} aria-hidden="true" />
       </button>
     </div>
   );

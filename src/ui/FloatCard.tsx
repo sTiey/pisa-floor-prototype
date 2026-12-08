@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FloorScene } from '../render/scene';
 import { placeCard, type Anchor, type Side } from './cardPlace';
@@ -5,8 +6,7 @@ import { placeCard, type Anchor, type Side } from './cardPlace';
 export interface CardTool {
   key: string;
   label: string;
-  /** SVG path, 24 x 24. */
-  icon: string;
+  icon: LucideIcon;
   danger?: boolean;
   /** A switch: shown pressed when true. */
   pressed?: boolean;
@@ -27,10 +27,11 @@ export function FloatCard(props: {
   pin?: boolean;
   caption: string;
   title: string;
-  tools: CardTool[];
+  /** With `body`, unused. */
+  tools?: CardTool[];
   insets: { top: number; bottom: number };
-  /** Something shown first in the head (a tile swatch). */
-  lead?: ReactNode;
+  /** A card of its own in place of the head and its row of tools (the tile step's room). */
+  body?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
@@ -104,25 +105,26 @@ export function FloatCard(props: {
     <>
     {props.pin && <div ref={pinRef} className="float-pin away" aria-hidden="true" />}
     <div ref={ref} className="float-card away" role="toolbar" aria-label={`${props.caption} ${props.title}`}>
+      {props.body ? (
+        <div className="float-card-card float-card-body">{props.body}</div>
+      ) : (
       <div className="float-card-card">
       <div className="float-card-head">
-        {props.lead}
         <small>{props.caption}</small>
         <b className="num">{props.title}</b>
       </div>
       <div className="float-card-row">
-        {props.tools.map((t) => (
+        {props.tools?.map((t) => (
           <button key={t.key} type="button" title={t.label} className={t.danger ? 'danger' : undefined} aria-pressed={t.pressed} disabled={t.disabled} onClick={t.onClick}>
             <span className="float-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                <path d={t.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <t.icon size={20} aria-hidden="true" />
             </span>
             {t.label}
           </button>
         ))}
       </div>
       </div>
+      )}
     </div>
     </>
   );
