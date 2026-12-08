@@ -177,6 +177,8 @@ export function layoutAt(room: Polygon, p: LayoutParams, origin: Pt, region?: Fl
       poly = clipByConvex(room, rect);
       areaMm2 = polygonArea(poly);
       clip = exact && areaMm2 >= 1 && areaMm2 < tileArea * (1 - 1e-7);
+      // a whole tile is its rectangle: clipping a concave room to it can trace it with a zero-width spike (seed 420)
+      if (areaMm2 >= tileArea * (1 - 1e-7)) poly = rect;
     }
     if (clip) {
       const res = intersect([toClip(rect)], floorPaths, FillRule.NonZero).map(fromClip);

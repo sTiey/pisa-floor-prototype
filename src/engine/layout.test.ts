@@ -188,3 +188,18 @@ describe('layout: floors with cut-outs', () => {
     expect(l.pieces.length).toBeGreaterThan(100);
   });
 });
+
+describe('layout: concave rooms', () => {
+  test('a whole tile in a hooked room is just its four corners', () => {
+    // the room crosses the lines of some tiles' edges four times, and clipping the room to such a tile
+    // traced it with a zero-width spike that three.js drew as an extra triangle (plan fuzz seed 420)
+    const hook = [
+      { x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 4460 }, { x: 2270, y: 4460 }, { x: 2270, y: 1000 },
+      { x: 1000, y: 1000 }, { x: 1000, y: 2090 }, { x: 2000, y: 2090 }, { x: 2000, y: 4000 }, { x: 0, y: 4000 },
+    ];
+    const l = layoutRoom(hook, params({ tile: { lengthMm: 400, widthMm: 400 }, jointMm: 2, pattern: 'offset-half', angleDeg: 45, start: 'center' }));
+    const full = l.pieces.filter((p) => p.kind === 'full');
+    expect(full.length).toBeGreaterThan(40);
+    expect(full.filter((p) => p.poly.length !== 4).length).toBe(0);
+  });
+});
