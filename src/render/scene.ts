@@ -149,11 +149,6 @@ const AO_AMOUNT = 0.85;
  * reflection and the occlusion are still worked at 2x (WORK_PR): they are soft anyway.
  */
 const WORK_PR = 2;
-/** How near the side of the view (px) a dragged edge starts the view easing out, and the most it eases out a frame. */
-const EDGE_ZOOM_PX = 56;
-/** How fast the view eases out with the finger deep in that strip: per second, not per frame (an iPhone
- * draws 120 frames a second and zoomed out twice as fast as a 60 Hz screen). */
-const EDGE_ZOOM_PER_S = 0.25;
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1173,46 +1168,6 @@ export class FloorScene {
     this.dirty = true;
     return () => this.listeners.delete(fn);
   }
-
-  /** The plan's rooms take less than half the band between the bars both ways: seen from too far. */
-  planLooksSmall(): boolean {
-    if (!this.corners.length) return false;
-    const pts = this.corners.map((p) => this.project(p.x, p.y)).filter((s) => s.ok);
-    if (!pts.length) return false;
-    const w = this.host.clientWidth, band = this.host.clientHeight - this.insets.top - this.insets.bottom;
-    const across = Math.max(...pts.map((s) => s.x)) - Math.min(...pts.map((s) => s.x));
-    const down = Math.max(...pts.map((s) => s.y)) - Math.min(...pts.map((s) => s.y));
-    return across < w * 0.5 && down < band * 0.5;
-  }
-
-  /**
-   * An edge dragged with the finger near the side of the view (EDGE_ZOOM_PX): the view eases out about
-   * the spot it looks at, faster the closer the finger is, so the room can keep growing past what is on
-   * screen. True while it zooms (the caller asks again next frame).
-   */
-  edgeZoom(clientX: number, clientY: number): boolean {
-    const now = performance.now();
-    // a gap of more than a few frames (the first frame in the strip, a dropped one): one 60 Hz frame
-    const dt = now - this.edgeAt < 100 ? (now - this.edgeAt) / 1000 : 1 / 60;
-    this.edgeAt = now;
-    const r = this.host.getBoundingClientRect();
-    const x = clientX - r.left, y = clientY - r.top, w = r.width;
-    const top = this.insets.top, bottom = r.height - this.insets.bottom;
-    const into = Math.max(EDGE_ZOOM_PX - x, x - (w - EDGE_ZOOM_PX), top + EDGE_ZOOM_PX - y, y - (bottom - EDGE_ZOOM_PX));
-    if (into <= 0) return false;
-    const t = this.controls.target;
-    const off = this.camera.position.clone().sub(t);
-    // no further than the person may zoom out by hand (3x the whole-plan view): past that, the edge
-    // stops at the finger instead of running away (a room grew to 1.4 km held at the edge)
-    const max = this.controls.maxDistance, d = off.length();
-    if (d >= max - 1e-3) return false;
-    off.setLength(Math.min(max, d * Math.exp(EDGE_ZOOM_PER_S * Math.min(1, into / EDGE_ZOOM_PX) * dt)));
-    this.camera.position.copy(t).add(off);
-    this.camera.updateMatrixWorld();
-    this.dirty = true;
-    return true;
-  }
-  private edgeAt = 0;
 
   /** Plan point (mm) at height h (m) -> CSS pixels inside the host. */
   /** The whole room is on screen, clear of the bars at the top and bottom. */

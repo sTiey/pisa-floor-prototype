@@ -1,11 +1,12 @@
-import { ArrowRight, ChevronLeft } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Pencil } from 'lucide-react';
 import { fmt, T } from '../text';
 
 /**
  * The thin bar at the bottom, and the way between steps: back (from the second step on) beside next.
  * On the plan step it tells the floor being measured (the room picked, its area; with more rooms, the
  * whole unit's too) and no price: with no tile chosen yet the price means nothing, and the first one seen
- * sticks (Tai 2026-12-08). From the tile step on: the price as well (tap: the price sheet).
+ * sticks (Tai 2026-12-08). Tapped there, it names the room picked (Tai 2026-12-08: naming made easy).
+ * From the tile step on: the price as well (tap: the price sheet).
  */
 export function PlanBar(props: {
   rooms: number;
@@ -18,6 +19,8 @@ export function PlanBar(props: {
   last: boolean;
   canQuote: boolean;
   onPrice(): void;
+  /** the plan step: rename the room picked */
+  onName(): void;
   onBack(): void;
   onNext(): void;
   onQuote(): void;
@@ -27,7 +30,8 @@ export function PlanBar(props: {
   return (
     <nav className="plan-bar">
       {picked ? (
-        <div className="plan-bar-sum">
+        <button type="button" className="plan-bar-sum" aria-label={`${T.roomName} ${picked.name}`} onClick={props.onName}>
+          <Pencil size={14} aria-hidden="true" />
           {props.rooms > 1 ? (
             <>
               <b>
@@ -42,7 +46,7 @@ export function PlanBar(props: {
               {picked.name} · {area(picked.areaM2)}
             </b>
           )}
-        </div>
+        </button>
       ) : (
         <button type="button" className="plan-bar-sum" onClick={props.onPrice} aria-label={`${T.roomsCount(props.rooms)} ${T.area(fmt(props.areaM2))} ${T.baht(props.totalThb)}`}>
           <b>

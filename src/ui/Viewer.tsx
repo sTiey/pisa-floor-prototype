@@ -29,12 +29,11 @@ export function Viewer(props: {
   handles: Handle[];
   annotations: { dims: DimSpec[]; doors: DoorSpec[]; outline: Outline | null };
   view: ViewMode;
+  /** Bumped for a new plan: the whole of it is fitted in the view it is in. */
   fitKey: number;
   insets: Insets;
   host: HTMLDivElement | null;
   overlay: (scene: FloorScene) => ReactNode;
-  /** A refit was asked for and the selected room is off screen: show the plan from above instead. */
-  onOffScreen: () => void;
 }) {
   const [scene, setScene] = useState<FloorScene | null>(null);
   const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, insets, host } = props;
@@ -55,12 +54,10 @@ export function Viewer(props: {
   useEffect(() => scene?.setAnnotations(annotations.dims, annotations.doors, annotations.outline), [scene, annotations]);
   useEffect(() => scene?.setInsets(insets), [scene, insets]);
   useEffect(() => scene?.setView(view), [scene, view]);
-  // after an edit (fitKey) the camera stays where the person put it while the room is on screen and
-  // reads well; out of sight, or left small (an undo of a big room: Tai 2026-12-08), the plan is fitted
-  // from above
+  // a new plan (fitKey) is fitted whole; edits never move the camera (Tai 2026-12-08: no zooming out by itself)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (scene && fitKey && (!scene.roomInView(selectedRoom) || scene.planLooksSmall())) props.onOffScreen();
+    if (scene && fitKey) scene.setView(view);
   }, [scene, fitKey]);
 
   return <>{scene && props.overlay(scene)}</>;

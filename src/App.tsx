@@ -3,7 +3,7 @@ import { brandOf, pricePerM2 } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Look, Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
-import { AlignHorizontalSpaceAround, DoorOpen, Ellipsis, FlipHorizontal2, Grid2x2, Pencil, Redo2, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
+import { AlignHorizontalSpaceAround, DoorOpen, Ellipsis, FlipHorizontal2, Grid2x2, Redo2, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
 import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
@@ -74,7 +74,6 @@ const ICON = {
   gapOpen: Doorway,
   flip: FlipHorizontal2,
   tiles: Grid2x2,
-  name: Pencil,
   hole: SquareSquare,
   stair: Stairs,
 };
@@ -225,7 +224,6 @@ export default function App() {
     // the picked room may be gone (undo of an added room): no card follows it to another room
     if (!to.rooms.some((r) => r.id === roomId)) setRoomId(to.rooms[0].id);
     setPad(null);
-    refit();
   };
 
   const room = shown.rooms.find((r) => r.id === roomId) ?? shown.rooms[0];
@@ -237,10 +235,9 @@ export default function App() {
   // behind the finger); the room's new outline is drawn live, and the floor is laid once on release
   const [shaping, setShaping] = useState(false);
   const dPlan = useDeferredValue(shaping ? plan : shown);
-  // the camera is fitted to the plan the view is drawing: a fit asked for with an edit (or a turn to the
-  // view from above) waits for that edit's plan to reach the view, deferred with it; fitted at once, it
-  // framed the room as it was before (Tai 2026-12-08: after a drag the room ran off the screen, after an
-  // undo the camera stayed out where the bigger room had been)
+  // the camera is fitted to the plan the view is drawing: a fit asked for with a new plan (or a turn to a
+  // view) waits for that plan to reach the view, deferred with it; fitted at once, it framed the plan as
+  // it was before (Tai 2026-12-08)
   const dView = useDeferredValue(view);
   const dFitKey = useDeferredValue(fitKey);
   const groups = useMemo(() => floorGroups(dPlan), [dPlan]);
@@ -333,9 +330,10 @@ export default function App() {
     setShaping(true);
     setLive(null);
   };
-  // the plan from above: already there, the camera only turns back to straight down where it looks (the
-  // person may have turned it), keeping the zoom
-  const toTop = () => (view === 'top' ? sceneRef.current?.tiltToTop() : setView('top'));
+  // the plan from above: the camera only turns to look straight down where it looks, keeping the zoom.
+  // On the plan step that turn is all the camera does by itself (Tai 2026-12-08): no zooming out to the
+  // whole plan after an edit, an undo or a finger near the screen's edge; the whole plan is the ⋯ menu's
+  const toTop = () => sceneRef.current?.tiltToTop();
   const tapHandle = (h: PlanHandle) => {
     setShaping(false);
     setRoomCard(false);
@@ -366,8 +364,6 @@ export default function App() {
     if (fromArrow && atLimit.current) setFlash(T.tooBig);
     blocked.current = false;
     atLimit.current = false;
-    // a room drawn in small (or out of sight) gets the view fitted to it again
-    if (next) refit();
   };
 
   // ---- what is selected
@@ -538,7 +534,6 @@ export default function App() {
       commit(cleanOpenings({ ...plan, openings: plan.openings.map((o) => (o.id === selOpening.id ? { ...o, ...patch } : o)) }));
     }
     setPad(null);
-    refit();
     return null;
   };
   const openPad = (key: string) => {
@@ -814,16 +809,12 @@ export default function App() {
           frame = 0;
           const q = pending, gg = down?.handle;
           if (!q || !gg) return;
-          // a finger held near the edge of the view: the view eases out a little each frame and the
-          // edge goes on following the finger outwards (Tai 2026-12-08), frame after frame till it moves away
-          const zooming = sceneRef.current?.edgeZoom(q.x, q.y) ?? false;
           const p = sceneRef.current?.floorPoint(q.x, q.y);
           if (p) {
             const { h } = gg;
             if (h.kind === 'edge') latest.current.onEdgeDrag(h.index, ((p.x - gg.p0.x) * h.dir.x + (p.y - gg.p0.y) * h.dir.y) * (h.sign ?? 1));
             else latest.current.onSplitDrag(h.index, (p.x - h.origin!.x) * h.dir.x + (p.y - h.origin!.y) * h.dir.y);
           }
-          if (zooming) frame = requestAnimationFrame(dragFrame);
         };
         if (!frame) frame = requestAnimationFrame(dragFrame);
         return;
@@ -947,7 +938,6 @@ export default function App() {
                     setRoomCard(false);
                     if (commit(next)) {
                       setRoomId(next.rooms[next.rooms.length - 1].id);
-                      refit();
                     } else setFlash(T.noSpace);
                     setEdgeSel(null);
                   },
@@ -1102,8 +1092,8 @@ export default function App() {
         pin
         caption={room.name}
         title={`${fmt(areaM2)} ${T.units.m2}`}
+        onRename={() => openSheet('name')}
         tools={[
-          { key: 'name', label: T.roomNameShort, icon: ICON.name, onClick: () => openSheet('name') },
           { key: 'hole', label: T.addHole, icon: ICON.hole, onClick: () => {
               if (!commit(addHole(plan, room.id))) setFlash(T.noHoleSpace);
             } },
@@ -1119,7 +1109,6 @@ export default function App() {
               if (commit(next)) {
                 setRoomId(next.rooms[0].id);
                 setRoomCard(false);
-                refit();
               }
             },
           },
@@ -1281,7 +1270,6 @@ export default function App() {
           annotations={annotations}
           view={dView}
           fitKey={dFitKey}
-          onOffScreen={() => (view === 'top' ? sceneRef.current?.setView('top') : setView('top'))}
           insets={insets}
           host={host}
           overlay={(scene) => {
@@ -1445,6 +1433,7 @@ export default function App() {
           last={step === last}
           canQuote={groups.length > 0}
           onPrice={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))}
+          onName={() => openSheet('name')}
           onBack={() => goStep(step - 1)}
           onNext={() => goStep(step + 1)}
           onQuote={() => setQuoteShot(sceneRef.current?.snapshot() ?? null)}

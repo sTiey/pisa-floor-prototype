@@ -1,6 +1,7 @@
-import type { LucideIcon } from 'lucide-react';
+import { Pencil, type LucideIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FloorScene } from '../render/scene';
+import { T } from '../text';
 import { placeCard, type Anchor, type Side } from './cardPlace';
 
 export interface CardTool {
@@ -32,6 +33,8 @@ export function FloatCard(props: {
   insets: { top: number; bottom: number };
   /** A card of its own in place of the head and its row of tools (the tile step's room). */
   body?: ReactNode;
+  /** The head is a button that renames what was picked (a room: Tai 2026-12-08, tap the name). */
+  onRename?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
@@ -109,10 +112,18 @@ export function FloatCard(props: {
         <div className="float-card-card float-card-body">{props.body}</div>
       ) : (
       <div className="float-card-card">
-      <div className="float-card-head">
-        <small>{props.caption}</small>
-        <b className="num">{props.title}</b>
-      </div>
+      {props.onRename ? (
+        <button type="button" className="float-card-head" aria-label={`${T.roomName} ${props.caption}`} onClick={props.onRename}>
+          <small>{props.caption}</small>
+          <Pencil size={13} aria-hidden="true" />
+          <b className="num">{props.title}</b>
+        </button>
+      ) : (
+        <div className="float-card-head">
+          <small>{props.caption}</small>
+          <b className="num">{props.title}</b>
+        </div>
+      )}
       <div className="float-card-row">
         {props.tools?.map((t) => (
           <button key={t.key} type="button" title={t.label} className={t.danger ? 'danger' : undefined} aria-pressed={t.pressed} disabled={t.disabled} onClick={t.onClick}>
