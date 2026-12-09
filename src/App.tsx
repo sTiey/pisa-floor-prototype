@@ -1322,6 +1322,7 @@ export default function App() {
           product={product}
           brand={brand}
           pattern={fin.pattern}
+          patternSet={!!fin.patternSet}
           dir={fin.dir}
           roomWider={roomWider}
           start={fin.start}

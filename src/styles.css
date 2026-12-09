@@ -182,6 +182,8 @@ button { cursor: pointer; }
 .pattern svg { width: 100%; aspect-ratio: 1; border-radius: var(--r-sm); outline: 1px solid var(--c-line); outline-offset: -1px; display: block; }
 .pattern[aria-pressed='true'] svg { outline: 3px solid var(--c-navy); outline-offset: -3px; }
 .pattern[aria-pressed='true'] { color: var(--c-ink); font-weight: 600; }
+/* laid on the floor, not chosen yet: dashed, so it reads as tappable (a tap makes it solid) */
+.pattern[data-laid] svg { outline: 2px dashed var(--c-navy); outline-offset: -2px; }
 
 .grouts { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
 .grout { border: 0; background: none; padding: 0; display: grid; justify-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--c-muted); }

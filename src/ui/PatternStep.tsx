@@ -31,6 +31,8 @@ export function PatternStep(props: {
   product: Product;
   brand: Brand;
   pattern: PatternId;
+  /** The room's pattern was chosen: until then the one laid is only marked (dashed), not shown as chosen. */
+  patternSet: boolean;
   dir: Dir;
   roomWider: boolean;
   start: StartMode;
@@ -52,7 +54,16 @@ export function PatternStep(props: {
       <div className="field">
         <div className="patterns">
           {effectiveRules(p, props.brand).patterns.map((id) => (
-            <button key={id} type="button" className="pattern" aria-pressed={id === props.pattern} onClick={() => props.onPattern(id)}>
+            // the pattern laid but not chosen yet shows dashed, not as chosen (Tai 2026-12-09: drawn as chosen it
+            // looked locked, and a tap on it changed nothing to see); a tap makes it solid
+            <button
+              key={id}
+              type="button"
+              className="pattern"
+              aria-pressed={props.patternSet && id === props.pattern}
+              data-laid={!props.patternSet && id === props.pattern ? '' : undefined}
+              onClick={() => props.onPattern(id)}
+            >
               <PatternThumb tile={p.tile} pattern={id} angleDeg={angleFor(id, id === props.pattern ? props.dir : 'along', true)} fill={fill} />
               {T.patterns[id]}
             </button>
