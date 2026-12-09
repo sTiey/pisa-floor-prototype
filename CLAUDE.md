@@ -118,3 +118,4 @@ vault: `D:\Super Vaults\sp-empire\pisa-floor-wall\_project.md` · ของค�
 
 ## รัน
 `npm run dev` (พอร์ต 5190) · `npm test` · `npm run build`
+· ลิงก์ทดสอบ https://pisa-floor-prototype.vercel.app (Vercel `pisa-floor-prototype` ทีม sp-empire ไม่ต่อ git · ทับต้องถามไท้): `npx vite build --base ./ --outDir <โฟลเดอร์นอก repo> --emptyOutDir` → `vercel link --yes --project pisa-floor-prototype --scope team_uHmMxhMOpXdzUd3pIA0D4Jgu` (`--emptyOutDir` ลบ `.vercel` ทุกครั้ง ต้อง link ใหม่) → เช็ก `.vercel/project.json` → `vercel deploy --prod --yes --scope team_uHmMxhMOpXdzUd3pIA0D4Jgu` · ลิงก์ preview (ไม่ใส่ `--prod`) ติดล็อกอิน Vercel เปิดบนมือถือไม่ได้
