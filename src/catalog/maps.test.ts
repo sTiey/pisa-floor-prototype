@@ -7,8 +7,8 @@ const served = new Set(Object.keys(import.meta.glob('/public/textures/**/*.jpg')
 describe('material images', () => {
   const withMaps = products.filter((p) => p.maps);
 
-  it('the three woods and two marbles use the prepared images', () => {
-    expect(withMaps.map((p) => p.id).sort()).toEqual(['a-grey-marble-6060', 'a-oak-20120', 'b-teak-1590', 'b-walnut-20120', 'c-white-marble-6060']);
+  it('every product uses real material images (Tai 2026-12-09)', () => {
+    expect(products.filter((p) => !p.maps).map((p) => p.id)).toEqual([]);
   });
 
   it('every image a product names is in public/', () => {

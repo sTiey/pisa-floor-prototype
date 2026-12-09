@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Product } from '../catalog/types';
 import { bbox, nestHoles, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
 import { difference, FillRule, union } from 'clipper2-ts';
 import { fromClip, toClip } from '../engine/region';
+import { placeArrows } from './arrowPlace';
 import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline } from './annotations';
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
@@ -50,25 +52,29 @@ export type ViewMode = 'room' | 'plan' | 'top';
  * A plain box (or cylinder, or a few steps) standing where the obstacle stands; `flat`: just its
  * footprint, like the walls drawn as a 2D plan. Selected ones are tinted.
  */
-function obstacleMesh(o: Obstacle, selected: boolean, flat = false): THREE.Object3D {
+function obstacleMesh(o: Obstacle, selected: boolean, flat = false, plaster?: THREE.MeshStandardMaterial): THREE.Object3D {
   const color = selected ? '#9db6d6' : flat ? '#d4d9e1' : o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca';
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
+  // columns and steps are built and plastered like the walls; a cabinet or a tub keeps its plain finish
+  const masonry = !flat && !selected && plaster && (o.kind === 'column' || o.kind === 'column-round' || o.kind === 'stair');
+  const mat = masonry ? plaster : new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
   const h = flat ? 0.035 : OBSTACLE_H[o.kind];
+  const r = flat ? 0.004 : EDGE_R;
   const g = new THREE.Group();
   const cx = (o.x + o.w / 2) / 1000, cz = -(o.y + o.d / 2) / 1000;
+  const box = (w: number, bh: number, d: number) => planarUV(new RoundedBoxGeometry(w, bh, d, 2, r), PLASTER_M);
   if (o.kind === 'column-round') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(o.w / 2000, o.w / 2000, h, 32), mat);
-    m.position.set(cx, h / 2, cz);
+    const m = new THREE.Mesh(planarUV(roundedCylinder(o.w / 2000, h, r), PLASTER_M), mat);
+    m.position.set(cx, 0, cz);
     g.add(m);
   } else if (o.kind === 'stair' && !flat) {
     for (let k = 0; k < 4; k++) {
       const sh = (h * (k + 1)) / 4;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(o.w / 1000, sh, o.d / 4000), mat);
+      const m = new THREE.Mesh(box(o.w / 1000, sh, o.d / 4000), mat);
       m.position.set(cx, sh / 2, -(o.y + (o.d * (k + 0.5)) / 4) / 1000);
       g.add(m);
     }
   } else {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(o.w / 1000, h, o.d / 1000), mat);
+    const m = new THREE.Mesh(box(o.w / 1000, h, o.d / 1000), mat);
     m.position.set(cx, h / 2, cz);
     g.add(m);
   }
@@ -80,6 +86,155 @@ function obstacleMesh(o: Obstacle, selected: boolean, flat = false): THREE.Objec
     }
   });
   return g;
+}
+
+/**
+ * Nothing real has a knife edge (Tai 2026-12-09: "บนโลกไม่มีวัตถุอะไรที่ขอบมันเป๊ะๆ"): walls, the slab, the
+ * skirting and the things in the rooms are rounded by this much at every edge, so their edges catch the light.
+ */
+const EDGE_R = 0.005; // Tai 2026-12-09: 12 mm read as too round
+/** Texture coordinates on walls and the things in the rooms are in metres (planarUV); the plaster's images repeat every SCREED_M. */
+const PLASTER_M = 1;
+
+/**
+ * Texture coordinates in metres on each face, whatever its size (a box's own run 0..1 per face and would
+ * stretch the plaster along a long wall): a face looking up or down reads x, z; one looking along x reads z, y;
+ * the rest x, y. From the geometry's own positions, so call it again after moving them.
+ */
+function planarUV<G extends THREE.BufferGeometry>(geo: G, sizeM: number): G {
+  const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i));
+    const [u, v] = ny >= nx && ny >= nz ? [pos.getX(i), pos.getZ(i)] : nx >= nz ? [pos.getZ(i), pos.getY(i)] : [pos.getX(i), pos.getY(i)];
+    uv[i * 2] = u / sizeM;
+    uv[i * 2 + 1] = v / sizeM;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** A round column standing on y = 0, its top edge rounded by r. */
+function roundedCylinder(radius: number, h: number, r: number): THREE.BufferGeometry {
+  const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(radius, 0)];
+  for (let k = 0; k <= 4; k++) {
+    const a = (k / 4) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(radius - r + r * Math.cos(a), h - r + r * Math.sin(a)));
+  }
+  pts.push(new THREE.Vector2(0, h));
+  return new THREE.LatheGeometry(pts, 40);
+}
+
+/** An opening in a wall: from a to b m along it, up to `top` m (a door) or right through (an open gap: Infinity). */
+interface WallCut {
+  a: number;
+  b: number;
+  top: number;
+}
+
+/**
+ * A run of wall as one solid (Tai 2026-12-09: "ให้มันเป็นชิ้นเดียวกันไปเลย", built from courses and pieces
+ * the joins showed as layers): L long, H high, T thick (local x along it centred, y up from 0, z across
+ * centred, the room at -z), its doors notched out of the bottom with the wall running on over them, an
+ * opening that reaches the top splitting it. Only the two long top edges are rounded (by EDGE_R): the top
+ * takes material 1 (the cut), the rest material 0. Rebuilt whole when the wall drops, so a door's
+ * notch reaches the top of a low cut instead of being squashed.
+ */
+function wallSolid(L: number, H: number, T: number, cuts: WallCut[]): THREE.BufferGeometry {
+  const eps = 1e-4, N = 3;
+  const side: number[] = [], sideN: number[] = [], top: number[] = [], topN: number[] = [];
+  type V = [number, number, number];
+  // a polygon (convex, or fanned from the triangulation given), wound to face `n`
+  const emit = (pos: number[], nor: number[], pts: V[], tris: number[][], n: V | V[]) => {
+    for (const [i, j, k] of tris) {
+      const a = pts[i], b = pts[j], c = pts[k];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const cn = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const want = Array.isArray(n[0]) ? (n as V[])[i] : (n as V);
+      const order = cn[0] * want[0] + cn[1] * want[1] + cn[2] * want[2] < 0 ? [i, k, j] : [i, j, k];
+      for (const q of order) {
+        pos.push(...pts[q]);
+        nor.push(...(Array.isArray(n[0]) ? (n as V[])[q] : (n as V)));
+      }
+    }
+  };
+  const fan = (m: number) => Array.from({ length: m - 2 }, (_, k) => [0, k + 1, k + 2]);
+  const quad = (pos: number[], nor: number[], pts: V[], n: V | V[]) => emit(pos, nor, pts, [[0, 1, 2], [0, 2, 3]], n);
+  // openings right through split the run into solids
+  const sorted = [...cuts].sort((p, q) => p.a - q.a);
+  const segs: [number, number][] = [];
+  let at = 0;
+  for (const c of sorted)
+    if (c.top >= H - eps) {
+      if (c.a > at + eps) segs.push([at, c.a]);
+      at = Math.max(at, c.b);
+    }
+  if (L > at + eps) segs.push([at, L]);
+  const z0 = -T / 2, z1 = T / 2;
+  for (const [x0, x1] of segs) {
+    const notches = sorted.filter((c) => c.top < H - eps && c.b > x0 + eps && c.a < x1 - eps).map((c) => ({ a: Math.max(c.a, x0), b: Math.min(c.b, x1), top: c.top }));
+    const highest = Math.max(0, ...notches.map((c) => c.top));
+    const r = Math.min(EDGE_R, (H - highest) / 2, H / 3) > 5e-4 ? Math.min(EDGE_R, (H - highest) / 2, H / 3) : 0;
+    const yTop = H - r;
+    const X = (x: number) => x - L / 2;
+    // the bottom as spans: solid (y 0) and notched (y top), covering x0..x1
+    const spans: { a: number; b: number; y: number }[] = [];
+    let x = x0;
+    for (const c of notches) {
+      if (c.a > x + eps) spans.push({ a: x, b: c.a, y: 0 });
+      spans.push({ a: Math.max(c.a, x), b: c.b, y: c.top });
+      x = c.b;
+    }
+    if (x1 > x + eps) spans.push({ a: x, b: x1, y: 0 });
+    // both faces: the profile, bottom path then the top
+    const prof: [number, number][] = [];
+    for (const sp of spans) prof.push([sp.a, sp.y], [sp.b, sp.y]);
+    prof.push([x1, yTop], [x0, yTop]);
+    const clean = prof.filter((q, k) => k === 0 || Math.abs(q[0] - prof[k - 1][0]) > eps || Math.abs(q[1] - prof[k - 1][1]) > eps);
+    const tris = THREE.ShapeUtils.triangulateShape(clean.map(([u, v]) => new THREE.Vector2(u, v)), []);
+    for (const [z, nz] of [[z0, -1], [z1, 1]] as const) emit(side, sideN, clean.map(([u, v]): V => [X(u), v, z]), tris, [0, 0, nz]);
+    // jambs where the bottom steps, and the soffit over each door
+    for (let k = 0; k + 1 < spans.length; k++) {
+      const l = spans[k], rr = spans[k + 1], xb = X(l.b);
+      const lo = Math.min(l.y, rr.y), hi = Math.max(l.y, rr.y);
+      quad(side, sideN, [[xb, lo, z0], [xb, lo, z1], [xb, hi, z1], [xb, hi, z0]], [l.y < rr.y ? 1 : -1, 0, 0]);
+    }
+    for (const sp of spans) if (sp.y > 0) quad(side, sideN, [[X(sp.a), sp.y, z0], [X(sp.b), sp.y, z0], [X(sp.b), sp.y, z1], [X(sp.a), sp.y, z1]], [0, -1, 0]);
+    // the rounded top edges along both faces
+    const arc = (k: number, s: -1 | 1): { z: number; y: number; n: V } => {
+      const a = (k / N) * (Math.PI / 2);
+      return { z: s * (T / 2 - r + r * Math.cos(a)), y: yTop + r * Math.sin(a), n: [0, Math.sin(a), s * Math.cos(a)] };
+    };
+    if (r > 0)
+      for (const s of [-1, 1] as const)
+        for (let k = 0; k < N; k++) {
+          const p = arc(k, s), q = arc(k + 1, s);
+          quad(side, sideN, [[X(x0), p.y, p.z], [X(x1), p.y, p.z], [X(x1), q.y, q.z], [X(x0), q.y, q.z]], [p.n, p.n, q.n, q.n]);
+        }
+    // the ends: the section, with its rounded top corners
+    const yb0 = spans[0].y, yb1 = spans[spans.length - 1].y;
+    for (const [xe, yb, nx] of [[x0, yb0, -1], [x1, yb1, 1]] as const) {
+      const sec: V[] = [[X(xe), yb, z0], [X(xe), yb, z1]];
+      for (let k = 0; k <= (r > 0 ? N : 0); k++) {
+        const q = r > 0 ? arc(k, 1) : { z: z1, y: H };
+        sec.push([X(xe), q.y, q.z]);
+      }
+      for (let k = r > 0 ? N : 0; k >= 0; k--) {
+        const q = r > 0 ? arc(k, -1) : { z: z0, y: H };
+        sec.push([X(xe), q.y, q.z]);
+      }
+      emit(side, sideN, sec, fan(sec.length), [nx, 0, 0]);
+    }
+    quad(top, topN, [[X(x0), H, z0 + r], [X(x1), H, z0 + r], [X(x1), H, z1 - r], [X(x0), H, z1 - r]], [0, 1, 0]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([...side, ...top], 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute([...sideN, ...topN], 3));
+  geo.addGroup(0, side.length / 3, 0);
+  geo.addGroup(side.length / 3, top.length / 3, 1);
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return planarUV(geo, PLASTER_M);
 }
 
 const VIEW_DIR: Record<ViewMode, THREE.Vector3> = {
@@ -94,7 +249,7 @@ export interface Handle {
   /** Plan point (mm) it stands on, and the plan direction it points / slides along. */
   at: Pt;
   dir: Pt;
-  /** The edge it belongs to: hidden when that edge is too short on screen to grab. */
+  /** The edge it belongs to: its arrow always stays beside it (arrowPlace.ts). */
   span: [Pt, Pt];
   /** Pushed out along dir by mm + screen px (each frame), so it clears the wall at any zoom. */
   out?: { mm: number; px: number };
@@ -107,8 +262,17 @@ const OVERLAY_PX = { arrows: 72, marks: 16 };
 /** How long a camera move takes: slow enough to follow, short enough not to wait for. */
 const CAMERA_MS = 700;
 const NAVY = '#1e3a5f', AMBER = '#f59e0b';
-/** The grab arrows' dye (Tai 2026-12-07: "ย้อมสี Midnight"). */
-const MIDNIGHT = '#191970';
+/** The grab arrows: flat black, white over a floor dark enough to swallow black (Tai 2026-12-09). */
+const ARROW = '#111111', ARROW_ON_DARK = '#ffffff';
+/** A floor's average linear brightness below this takes white arrows (walnut, teak, black marble ~0.05; the rest 0.17 up). */
+const DARK_FLOOR = 0.12;
+
+/** How much screed one concrete image covers (m). */
+const SCREED_M = 2;
+/** The walls' paint: a warm off-white, a touch below white so they frame the floor instead of glaring beside it. */
+const WALL_PAINT = '#ebe6dd';
+/** How much grout one sand image covers (m): grains under a millimetre. */
+const GROUT_M = 0.3;
 
 const PILL_H = 0.08; // arrowhead thickness (in handle units, 1 = its length on screen)
 
@@ -185,7 +349,9 @@ export class FloorScene {
   private footprint: Polygon[] = [];
   private handles: { h: Handle; obj: THREE.Group }[] = [];
   private skirtGroup = new THREE.Group();
-  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; p: Pt; n: Pt }[] = [];
+  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; p: Pt; n: Pt; L: number; T: number; cuts: WallCut[] }[] = [];
+  private wallSide: THREE.Material | null = null;
+  private wallCap: THREE.Material | null = null;
   private wallsUp = true;
   private wallsMoving = false;
   private wallClock = 0;
@@ -293,7 +459,7 @@ export class FloorScene {
     const now: number[] = [...this.sun.matrixWorld.elements, ...this.sun.shadow.camera.projectionMatrix.elements];
     this.scene.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
-      now.push(o.id, o.geometry.id, ...o.matrixWorld.elements);
+      now.push(o.id, o.geometry.id, o.userData.shown ?? 0, ...o.matrixWorld.elements);
     });
     const was = this.casters;
     this.casters = now;
@@ -416,15 +582,20 @@ export class FloorScene {
   private buildWalls(plan: Plan) {
     this.walls = [];
     this.footprint = [];
-    // a touch below white so the walls frame the floor instead of glaring next to it; dark tops read as a cut, like a plan
-    const side = new THREE.MeshStandardMaterial({ color: '#e9e4db', roughness: 0.92 });
-    const cap = new THREE.MeshStandardMaterial({ color: '#5d5a54', roughness: 0.95 });
+    // plastered (Tai 2026-12-09), a touch below white so the walls frame the floor instead of glaring next to
+    // it; dark tops read as a cut, like a plan
+    this.wallSide = this.plaster();
+    this.wallCap = this.plaster('#6a665f');
     const skirtMat = new THREE.MeshStandardMaterial({ color: '#fbfaf8', roughness: 0.5 });
+    // a wall between two rooms is built once, whole, by the first of them (Tai 2026-12-09: built as two
+    // halves, one per room, the halves showed as separate slabs and one could drop while the other stood)
     const shared = new Map<string, [number, number][]>();
+    const owned = new Map<string, [number, number][]>();
     for (const sh of adjacency(plan))
       for (const sd of [sh.a, sh.b]) {
         const k = `${sd.room}:${sd.edge}`;
         shared.set(k, [...(shared.get(k) ?? []), [sd.from, sd.to]]);
+        if (sd === sh.a) owned.set(k, [...(owned.get(k) ?? []), [sd.from, sd.to]]);
       }
     const half = plan.wallMm.inner / 2, outer = plan.wallMm.outer;
     for (const room of plan.rooms) {
@@ -434,32 +605,51 @@ export class FloorScene {
       for (let i = 0; i < n; i++) {
         const e = edgeGeom(P, i), next = edgeGeom(P, i + 1);
         const cuts = [...new Set([0, e.len, ...(shared.get(`${room.id}:${i}`) ?? []).flat()].filter((c) => c >= 0 && c <= e.len).map((c) => Math.round(c * 10) / 10))].sort((x, y) => x - y);
-        const stretches = cuts.slice(1).map((c, k): [number, number, number] => [cuts[k], c, thick(i, (cuts[k] + c) / 2)]).filter(([a, b]) => b - a > 0.5);
+        const mine = (s: number, j = i) => (owned.get(`${room.id}:${(j + n) % n}`) ?? []).some(([a, b]) => s > a - 0.5 && s < b + 0.5);
+        // how thick the wall along edge j really is at s (a wall between rooms is inner thick whoever builds it)
+        const phys = (j: number, s: number) => (thick(j, s) === outer ? outer : plan.wallMm.inner);
+        // a shared stretch: the whole wall (inner thick) if this room builds it, else nothing (the other room does)
+        const stretches = cuts
+          .slice(1)
+          .map((c, k): [number, number, number] => {
+            const mid = (cuts[k] + c) / 2;
+            return [cuts[k], c, thick(i, mid) === outer ? outer : mine(mid) ? plan.wallMm.inner : 0];
+          })
+          .filter(([a, b]) => b - a > 0.5);
         if (!stretches.length) continue;
         const turn = e.t.x * next.t.y - e.t.y * next.t.x;
-        const tNext = thick(i + 1, 1);
+        // corners close by running a wall on past a convex corner (short of a concave one) by the next wall's
+        // thickness; where the wall ending at a convex corner is the other room's to build, the wall leaving
+        // it runs back over the corner instead (Tai 2026-12-09: gaps at the junctions)
+        const tNext = phys(i + 1, 1);
         const last = stretches[stretches.length - 1];
         last[1] += turn > 0.5 ? tNext : turn < -0.5 ? -tNext : 0;
+        const prev = edgeGeom(P, i - 1);
+        const turnIn = prev.t.x * e.t.y - prev.t.y * e.t.x;
+        const prevBuilt = thick(i - 1, prev.len - 1) === outer || mine(prev.len - 1, i - 1);
+        if (turnIn > 0.5 && !prevBuilt) stretches[0][0] -= phys(i - 1, prev.len - 1);
         const holes = gaps.filter((g) => g.edge === i).map((g) => ({ a: g.offsetMm, b: g.offsetMm + g.widthMm, door: g.opening.kind === 'door' }));
-        for (const [s0, s1, t] of stretches) {
-          if (s1 - s0 < 0.5) continue;
-          // full-height pieces between the openings, and the wall over each door
-          let at = s0;
-          for (const h of holes.filter((h) => h.b > s0 && h.a < s1).sort((p, q) => p.a - q.a)) {
-            if (h.a > at) this.addWall(e, at, h.a, t, 0, WALL_H, side, cap);
-            if (h.door) this.addWall(e, Math.max(h.a, s0), Math.min(h.b, s1), t, DOOR_H, WALL_H, side, cap);
-            at = Math.max(at, h.b);
-          }
-          if (s1 > at) this.addWall(e, at, s1, t, 0, WALL_H, side, cap);
+        // one solid per run of the same thickness (Tai 2026-12-09: no seams between pieces of one wall), its
+        // doors notched out with the wall running on over them, open gaps going right through
+        const runs: [number, number, number][] = [];
+        for (const st of stretches) {
+          const prev = runs[runs.length - 1];
+          if (prev && prev[2] === st[2] && Math.abs(prev[1] - st[0]) < 0.6) prev[1] = st[1];
+          else runs.push([...st]);
+        }
+        for (const [s0, s1, t] of runs) {
+          if (s1 - s0 < 0.5 || t === 0) continue;
+          const cuts = holes.filter((h) => h.b > s0 && h.a < s1).map((h) => ({ a: Math.max(h.a, s0) - s0, b: Math.min(h.b, s1) - s0, door: h.door }));
+          this.addWall(e, s0, s1, t, cuts);
         }
         // skirting along the room side of the solid stretches
         let at = 0;
         const at2 = (d: number) => ({ x: e.a.x + e.t.x * d, y: e.a.y + e.t.y * d });
         for (const h of [...holes].sort((p, q) => p.a - q.a)) {
-          if (h.a > at) this.skirtGroup.add(this.wallQuad(at2(at), at2(h.a), 0, 0.08, 0.012, skirtMat));
+          if (h.a > at) this.skirtGroup.add(this.skirting(at2(at), at2(h.a), skirtMat));
           at = Math.max(at, h.b);
         }
-        if (e.len > at) this.skirtGroup.add(this.wallQuad(at2(at), at2(e.len), 0, 0.08, 0.012, skirtMat));
+        if (e.len > at) this.skirtGroup.add(this.skirting(at2(at), at2(e.len), skirtMat));
       }
     }
     // round a hole: an inner wall standing in the hole along each of its edges, skirting on the floor side
@@ -469,8 +659,8 @@ export class FloorScene {
           const e = edgeGeom(H, i), next = edgeGeom(H, i + 1);
           const turn = e.t.x * next.t.y - e.t.y * next.t.x;
           const end = e.len + (turn > 0.5 ? plan.wallMm.inner : turn < -0.5 ? -plan.wallMm.inner : 0);
-          this.addWall(e, 0, end, plan.wallMm.inner, 0, WALL_H, side, cap);
-          this.skirtGroup.add(this.wallQuad(e.a, e.b, 0, 0.08, 0.012, skirtMat));
+          this.addWall(e, 0, end, plan.wallMm.inner, []);
+          this.skirtGroup.add(this.skirting(e.a, e.b, skirtMat));
         });
     this.wallsMoving = true;
     // the same walls as a 2D plan: one outline round all the blocks
@@ -480,30 +670,31 @@ export class FloorScene {
     this.planWalls.set(nestHoles(outers, holes));
   }
 
-  /** One block of wall along edge e from s0 to s1 mm, t mm thick on the outer side, from y0 to y1 m. */
-  private addWall(e: ReturnType<typeof edgeGeom>, s0: number, s1: number, t: number, y0: number, y1: number, side: THREE.Material, cap: THREE.Material) {
+  /** One run of wall along edge e from s0 to s1 mm, t mm thick on the outer side, with its openings (mm from s0). */
+  private addWall(e: ReturnType<typeof edgeGeom>, s0: number, s1: number, t: number, openings: { a: number; b: number; door: boolean }[]) {
     const L = (s1 - s0) / 1000;
     if (L <= 0) return;
-    if (y0 === 0) {
-      // its footprint, for the walls drawn as a 2D plan
-      const p = (s: number, k: number) => ({ x: e.a.x + e.t.x * s + e.normal.x * k, y: e.a.y + e.t.y * s + e.normal.y * k });
-      this.footprint.push([p(s0, 0), p(s1, 0), p(s1, t), p(s0, t)]);
-      // walls stand on the workshop ground, not on the floor slab's top
-      y0 = -PLINTH_M;
+    // its footprint, the openings left out, for the walls drawn as a 2D plan
+    const p = (s: number, k: number) => ({ x: e.a.x + e.t.x * s + e.normal.x * k, y: e.a.y + e.t.y * s + e.normal.y * k });
+    let at = s0;
+    for (const o of [...openings].sort((u, v) => u.a - v.a)) {
+      if (s0 + o.a > at) this.footprint.push([p(at, 0), p(s0 + o.a, 0), p(s0 + o.a, t), p(at, t)]);
+      at = Math.max(at, s0 + o.b);
     }
+    if (s1 > at) this.footprint.push([p(at, 0), p(s1, 0), p(s1, t), p(at, t)]);
+    // walls stand on the workshop ground, not on the floor slab's top
+    const y0 = -PLINTH_M;
+    const cuts: WallCut[] = openings.map((o) => ({ a: o.a / 1000, b: o.b / 1000, top: o.door ? DOOR_H - y0 : Infinity }));
     const mid = (s0 + s1) / 2;
     const cx = e.a.x + e.t.x * mid + (e.normal.x * t) / 2, cy = e.a.y + e.t.y * mid + (e.normal.y * t) / 2;
-    const geo = new THREE.BoxGeometry(L, 1, t / 1000);
-    geo.translate(0, 0.5, 0);
-    // faces: +x, -x, top, bottom, +z, -z
-    const mesh = new THREE.Mesh(geo, [side, side, cap, side, side, side]);
+    const T = t / 1000;
+    const mesh = new THREE.Mesh(wallSolid(L, WALL_H - y0, T, cuts), [this.wallSide!, this.wallCap!]);
     mesh.position.set(cx / 1000, y0, -cy / 1000);
     mesh.rotation.y = Math.atan2(e.t.y, e.t.x);
-    mesh.scale.y = y1 - y0;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.wallGroup.add(mesh);
-    this.walls.push({ mesh, y0, y1, h: y1, p: { x: e.a.x + e.t.x * mid, y: e.a.y + e.t.y * mid }, n: e.normal });
+    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, p: { x: e.a.x + e.t.x * mid, y: e.a.y + e.t.y * mid }, n: e.normal, L, T, cuts });
   }
 
   /**
@@ -530,7 +721,11 @@ export class FloorScene {
       w.h = h;
       const shown = Math.min(h, w.y1) - w.y0;
       w.mesh.visible = shown > 0.001;
-      w.mesh.scale.y = Math.max(0.001, shown);
+      if (w.mesh.visible && w.mesh.userData.shown !== shown) {
+        w.mesh.geometry.dispose();
+        w.mesh.geometry = wallSolid(w.L, shown, w.T, w.cuts);
+        w.mesh.userData.shown = shown; // the shadows see the change (casterMoved)
+      }
     }
     return moving;
   }
@@ -544,22 +739,20 @@ export class FloorScene {
     this.clear(this.wallGroup);
     this.clear(this.skirtGroup);
     this.buildWalls(plan);
-    for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp));
+    for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster()));
     // the floors' base: a slab with a light edge, like an architect's model on the workshop table;
     // a room left bare shows just the slab
     // the base is under the floors only; walls drawn as a plan lie flat on the ground beside it
     const ccwP = (q: Polygon) => (signedArea(q) < 0 ? [...q].reverse() : q);
-    // a room not chosen yet on the tile step (no tile, not "not tiled") is a slab of its own with a plain
-    // light grey top, so the rooms left show at a glance, apart from a room left bare (the screed) (Tai
-    // 2026-12-09). Its own slab, not a sheet laid on the screed: one 2 mm up met the door swings and
-    // lengths drawn there and they flickered as the view turned
+    // a room not chosen yet on the tile step (no tile, not "not tiled") shows a plain light grey floor, so
+    // the rooms left show at a glance, apart from a room left bare (the screed) (Tai 2026-12-09)
     const isOpen = (r: (typeof plan.rooms)[number]) => roomStatus(r) === 'open';
     const parts = [...groups.flatMap((g) => [g.region.outer, ...g.region.islands]), ...plan.rooms.filter((r) => !r.finish && !isOpen(r)).map((r) => r.poly)];
     const openParts = plan.rooms.filter(isOpen).map((r) => r.poly);
     // a room's holes go right through it: no slab there
     const voids = plan.rooms.flatMap((r) => r.holes ?? []).map((q) => toClip(ccwP(q)));
     const v2 = (p: Pt) => new THREE.Vector2(p.x / 1000, p.y / 1000);
-    const slabOf = (polys: Polygon[], top: string) => {
+    const slabOf = (polys: Polygon[], top: THREE.Material) => {
       const ps = polys.filter((q) => q.length >= 3);
       if (!ps.length) return;
       const joined = union(ps.map((q) => toClip(ccwP(q))), [], FillRule.NonZero);
@@ -569,19 +762,41 @@ export class FloorScene {
         s.holes = holes.map((h) => new THREE.Path(h.map(v2)));
         return s;
       });
-      const slabGeo = new THREE.ExtrudeGeometry(shapes, { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
+      // its edges rounded inside its outline (bevelOffset), so the floor and the walls still meet it where they did
+      const slabGeo = new THREE.ExtrudeGeometry(shapes, {
+        depth: PLINTH_M - 2 * EDGE_R,
+        bevelEnabled: true,
+        bevelThickness: EDGE_R,
+        bevelSize: EDGE_R,
+        bevelOffset: -EDGE_R,
+        bevelSegments: 3,
+        curveSegments: 12,
+      });
+      slabGeo.translate(0, 0, EDGE_R);
       slabGeo.rotateX(-Math.PI / 2);
       slabGeo.translate(0, -PLINTH_M, 0);
       const slab = new THREE.Mesh(slabGeo, [
-        new THREE.MeshStandardMaterial({ color: top, roughness: 0.9 }), // top
-        new THREE.MeshStandardMaterial({ color: '#ebe7e0', roughness: 0.85 }), // sides
+        top,
+        this.plaster(), // sides
       ]);
       slab.receiveShadow = true;
       slab.castShadow = true;
       this.roomGroup.add(slab);
     };
-    slabOf(parts, '#77746e'); // screed under the tiles
-    slabOf(openParts, '#d3d8df');
+    // one slab under every floor (two slabs side by side showed a groove between their rounded edges); the
+    // rooms not chosen yet get their grey as a sheet on it, pulled forward in depth (polygonOffset) rather
+    // than lifted, so it stays under the door swings and lengths drawn 2 mm up
+    slabOf([...parts, ...openParts], this.screed()); // screed under the tiles, and a bare room's floor
+    const grey = new THREE.MeshStandardMaterial({ color: '#d3d8df', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    for (const r of plan.rooms.filter(isOpen)) {
+      const shp = new THREE.Shape(ccwP(r.poly).map(v2));
+      shp.holes = (r.holes ?? []).map((h) => new THREE.Path(ccwP(h).reverse().map(v2)));
+      const geo = new THREE.ShapeGeometry(shp);
+      geo.rotateX(-Math.PI / 2);
+      const sheet = new THREE.Mesh(geo, grey);
+      sheet.receiveShadow = true;
+      this.roomGroup.add(sheet);
+    }
 
     const b = bbox(this.corners.length ? this.corners : [{ x: 0, y: 0 }]);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
@@ -614,6 +829,8 @@ export class FloorScene {
     this.dirty = true;
   }
   private roomTop = new Map<string, number>();
+  /** Each tiled room's product (for the arrows' colour over it). */
+  private roomProduct = new Map<string, string>();
 
   /** Outline one room as selected (or none). */
   setSelectedRoom(id: string | null) {
@@ -623,43 +840,56 @@ export class FloorScene {
     this.dirty = true;
   }
 
-  /** A vertical strip along plan edge a->b, facing into the room (left of a->b), pushed `inset` m inwards. */
-  private wallQuad(a: Pt, b: Pt, y0: number, y1: number, inset: number, mat: THREE.Material) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
-    const n = { x: (-dy / len) * inset, y: (dx / len) * inset };
-    const A = new THREE.Vector3(a.x / 1000 + n.x, 0, -a.y / 1000 - n.y);
-    const B = new THREE.Vector3(b.x / 1000 + n.x, 0, -b.y / 1000 - n.y);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([A.x, y0, A.z, B.x, y0, B.z, B.x, y1, B.z, A.x, y1, A.z], 3),
-    );
-    g.setIndex([0, 2, 1, 0, 3, 2]);
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat);
+  /** Skirting along plan edge a->b on the room side (left of a->b): a strip 8 cm high, 12 mm off the wall, its edges rounded. */
+  private skirting(a: Pt, b: Pt, mat: THREE.Material): THREE.Mesh {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
+    const T = 0.012, H = 0.08;
+    const m = new THREE.Mesh(new RoundedBoxGeometry(Math.max(L, 0.01), H, T, 2, 0.003), mat);
+    const tx = (b.x - a.x) / 1000 / (L || 1), ty = (b.y - a.y) / 1000 / (L || 1);
+    const mx = (a.x + b.x) / 2000 - ty * (T / 2), my = (a.y + b.y) / 2000 + tx * (T / 2);
+    m.position.set(mx, H / 2, -my);
+    m.rotation.y = Math.atan2(ty, tx);
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
   }
 
-  /** The grab arrows' material: Metal032 (ambientCG, CC0) tinted by `color`, its grain and wear from the maps. */
-  private metal(color: string): THREE.MeshStandardMaterial {
-    const at = (f: string) => `${import.meta.env.BASE_URL}textures/metal/metal032/${f}.jpg`;
-    const tex = (f: string, c: boolean) => {
-      const t = this.texture(at(f), c);
-      t.repeat.set(2, 2);
+  /**
+   * Plaster, painted (Tai 2026-12-09: "กำแพงต้องมีวัสดุปูนด้วย", then "ไม่ได้ให้มันดูเก่า … กำแพงปูนที่ดูเป็น
+   * กำแพงปูนจริงๆ"): a wall plastered smooth and painted, as in a home: one even paint colour, no stains or
+   * patches (the concrete's colour image read as old, peeling render); only the faintest trowel relief under
+   * the paint (the screed's normals, a third as deep), a soft eggshell sheen. `tint` sets the colour (the
+   * walls' cut tops). Faces need planarUV.
+   */
+  private plaster(tint = WALL_PAINT): THREE.MeshStandardMaterial {
+    const mat = this.plasterMats.get(tint);
+    if (mat) return mat;
+    const normal = this.texture(`${import.meta.env.BASE_URL}textures/screed/concrete/normal.jpg`, false);
+    normal.repeat.set(1 / SCREED_M, 1 / SCREED_M);
+    const made = new THREE.MeshStandardMaterial({ color: tint, normalMap: normal, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.82 });
+    this.plasterMats.set(tint, made);
+    return made;
+  }
+  private plasterMats = new Map<string, THREE.MeshStandardMaterial>();
+
+  /** Grout's sand face (Concrete006, dyed near white; Tai 2026-12-09 "ยาแนวก็ควรมี texture"): UVs in metres, one image = GROUT_M. */
+  private groutMaps() {
+    const at = (f: string, c: boolean) => {
+      const t = this.texture(`${import.meta.env.BASE_URL}textures/grout/sand/${f}.jpg`, c);
+      t.repeat.set(1 / GROUT_M, 1 / GROUT_M);
       return t;
     };
-    return new THREE.MeshStandardMaterial({
-      color,
-      map: tex('color', true),
-      normalMap: tex('normal', false),
-      roughnessMap: tex('roughness', false),
-      roughness: 1,
-      metalness: 0.85,
-      envMapIntensity: 1.6,
-    });
+    return { map: at('color', true), normalMap: at('normal', false), normalScale: new THREE.Vector2(1.5, 1.5), roughnessMap: at('roughness', false) };
+  }
+
+  /** The bare screed: Concrete024 (ambientCG, CC0) moved to the old plain #77746e. The slab's top UVs are in metres. */
+  private screed(): THREE.MeshStandardMaterial {
+    const at = (f: string, c: boolean) => {
+      const t = this.texture(`${import.meta.env.BASE_URL}textures/screed/concrete/${f}.jpg`, c);
+      t.repeat.set(1 / SCREED_M, 1 / SCREED_M);
+      return t;
+    };
+    return new THREE.MeshStandardMaterial({ map: at('color', true), normalMap: at('normal', false), roughnessMap: at('roughness', false), roughness: 1 });
   }
 
   /** A material image, loaded once and kept while the page is open (switching products back is instant). */
@@ -744,14 +974,19 @@ export class FloorScene {
       this.meter(main.product);
     }
     const top = new Map<string, number>();
+    const floorOf = new Map<string, string>();
     this.mirrorY = null;
     // every product metered, not only the largest: the quote's detail pictures take each one's own
     for (const it of items) this.meter(it.product);
     for (const it of items) {
       this.addTiles(it.group.region, it.layout, it.product, it.groutHex, showCuts);
-      for (const id of it.group.roomIds) top.set(id, it.product.thicknessMm / 1000);
+      for (const id of it.group.roomIds) {
+        top.set(id, it.product.thicknessMm / 1000);
+        floorOf.set(id, it.product.id);
+      }
     }
     this.roomTop = top;
+    this.roomProduct = floorOf;
     this.drawSelection();
     // soft shading where the walls and the things in each room meet its floor
     for (const room of this.plan?.rooms ?? []) {
@@ -796,12 +1031,14 @@ export class FloorScene {
   private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
     const t = p.thicknessMm / 1000;
     const L = p.tile.lengthMm, W = p.tile.widthMm;
-    const bevel = p.rectified ? 0.0007 : 0.0016;
+    // a tile's edge is rounded (two steps), wide enough to catch the light along every joint (Tai 2026-12-09)
+    const bevel = p.rectified ? 0.0015 : 0.0025;
 
     const grout = new THREE.Mesh(
       new THREE.ShapeGeometry(regionShapes(region)),
       // pushed back in depth: the grout sits 1.2 mm under the tile tops and must never show through them
-      new THREE.MeshStandardMaterial({ color: groutHex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
+      // a sand face (grout/sand, near white) in the grout colour picked
+      new THREE.MeshStandardMaterial({ color: groutHex, ...this.groutMaps(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     );
     grout.geometry.rotateX(-Math.PI / 2);
     grout.position.y = t - 0.0012;
@@ -828,7 +1065,7 @@ export class FloorScene {
         bevelThickness: bevel,
         bevelSize: bevel,
         bevelOffset: -bevel,
-        bevelSegments: 1,
+        bevelSegments: 2,
         curveSegments: 1,
         UVGenerator: {
           generateTopUV: (_g, v, a, b, c) => [a, b, c].map((i) => toUV(v[i * 3], v[i * 3 + 1])),
@@ -1040,21 +1277,24 @@ export class FloorScene {
     for (const h of list) {
       const obj = new THREE.Group();
       const geo = h.kind === 'edge' ? heads.clone() : knob.clone();
-      // arrowheads and dot in brushed metal dyed Midnight; the picked edge's turn amber
-      const color = h.kind === 'split' ? '#ffffff' : h.active ? AMBER : MIDNIGHT;
-      const solid = new THREE.Mesh(geo, h.kind === 'edge' ? this.metal(color) : new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0 }));
-      solid.castShadow = true;
+      // arrowheads and dot flat, no light or shadow on them (Tai 2026-12-09: no material); black, white on a
+      // dark floor (placeOverlays), the picked edge's amber
+      const color = h.kind === 'split' ? '#ffffff' : h.active ? AMBER : ARROW;
+      const flat = () => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+      const solid = new THREE.Mesh(geo, h.kind === 'edge' ? flat() : new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0 }));
+      solid.castShadow = h.kind !== 'edge';
       // a faint copy drawn over everything, so a handle behind a wall still shows where it is
       const ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: NAVY, transparent: true, opacity: 0.18, depthTest: false, depthWrite: false, toneMapped: false }));
       ghost.renderOrder = 10;
       const top =
         h.kind === 'edge'
-          ? new THREE.Mesh(dot.clone(), this.metal(color))
+          ? new THREE.Mesh(dot.clone(), flat())
           : new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 10, 40).rotateX(Math.PI / 2).translate(0, 0.08, 0), new THREE.MeshStandardMaterial({ color: NAVY, roughness: 0.4 }));
-      top.castShadow = true;
+      top.castShadow = h.kind !== 'edge';
       const pad = new THREE.Mesh(hit, new THREE.MeshBasicMaterial({ visible: false }));
       pad.userData.handleKey = h.key;
       obj.add(ghost, solid, pad, top);
+      if (h.kind === 'edge') obj.userData.paint = [solid.material, top.material];
       obj.position.set(h.at.x / 1000, 0.03, -h.at.y / 1000);
       obj.rotation.y = Math.atan2(h.dir.y, h.dir.x);
       this.handleGroup.add(obj);
@@ -1075,30 +1315,34 @@ export class FloorScene {
     const mpp = this.mmPerPx();
     const H = this.host.clientHeight || 1;
     const k = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / H;
+    // every edge keeps its arrow beside it, placed from the plan and the zoom only: turning the view moves none (arrowPlace.ts)
+    const edges = this.handles.filter((x) => x.h.kind === 'edge');
+    const spots = placeArrows(
+      edges.map(({ h }) => ({ span: h.span, at: h.at, dir: h.dir, outMm: h.out ? h.out.mm + h.out.px * mpp : 0, active: !!h.active })),
+      mpp,
+      HANDLE_PX,
+    );
+    const spot = new Map(edges.map((x, i) => [x.obj, spots[i]]));
     for (const { h, obj } of this.handles) {
-      const o = h.out ? h.out.mm + h.out.px * mpp : 0;
+      const place = spot.get(obj);
       // arrows lie outside the walls, on the ground; split knobs sit on the wall line, on the base
       // an arrow lies on whatever is under it: a room's floor (its own hole's side, or the room beyond a
       // shared wall), else the ground outside; under another room's tiles it would only show as a ghost
-      const at = { x: h.at.x + h.dir.x * o, y: h.at.y + h.dir.y * o };
+      const at = place ? place.at : h.at;
       const under = h.kind === 'edge' ? this.plan?.rooms.find((r) => onFloor(at, r)) : undefined;
       const y = under ? (this.roomTop.get(under.id) ?? 0) + 0.004 : h.kind === 'edge' ? GROUND_Y : BASE_Y;
       obj.position.set(at.x / 1000, y, -at.y / 1000);
+      obj.userData.base = place?.base ?? h.at;
       const d = this.camera.position.distanceTo(obj.position);
-      obj.scale.setScalar(d * k * (h.kind === 'edge' ? HANDLE_PX : HANDLE_PX * 0.55));
-      const a = this.project(h.span[0].x, h.span[0].y), b = this.project(h.span[1].x, h.span[1].y);
-      // an edge too short on screen to grab gets no arrow, unless it is the one picked
-      obj.visible = h.kind === 'split' || !!h.active || Math.hypot(b.x - a.x, b.y - a.y) > 60;
-    }
-    // arrows never lie on each other: the picked one first, then the longer edges; a crowded one waits
-    // until its edge is picked (a tap near the edge)
-    const spot = new Map<THREE.Group, { x: number; y: number }>();
-    const len = (h: Handle) => Math.hypot(h.span[1].x - h.span[0].x, h.span[1].y - h.span[0].y);
-    const order = this.handles.filter((x) => x.h.kind === 'edge' && x.obj.visible).sort((p, q) => Number(!!q.h.active) - Number(!!p.h.active) || len(q.h) - len(p.h));
-    for (const { obj } of order) {
-      const s = this.project(obj.position.x * 1000, -obj.position.z * 1000, 0.03);
-      if ([...spot.values()].some((q) => Math.hypot(q.x - s.x, q.y - s.y) < HANDLE_PX * 0.9)) obj.visible = false;
-      else spot.set(obj, s);
+      obj.scale.setScalar(d * k * (h.kind === 'edge' ? HANDLE_PX * (place?.scale ?? 1) : HANDLE_PX * 0.55));
+      obj.visible = true;
+      if (h.kind === 'edge' && !h.active) {
+        // black, unless the floor under it is dark enough to swallow it
+        const pid = under && this.roomProduct.get(under.id);
+        const albedo = pid ? this.metered.get(pid) : undefined;
+        const color = albedo !== undefined && albedo < DARK_FLOOR ? ARROW_ON_DARK : ARROW;
+        for (const m of obj.userData.paint as THREE.MeshBasicMaterial[]) m.color.set(color);
+      }
     }
     this.ann.update(mpp, (x, y) => this.project(x, y, 0.03));
     this.planWalls.update(mpp);
@@ -1149,7 +1393,8 @@ export class FloorScene {
     if (!it || !it.obj.visible) return null;
     const p = it.obj.position;
     const o = this.project(p.x * 1000, -p.z * 1000, p.y);
-    const base = this.project(it.h.at.x, it.h.at.y, p.y);
+    const at = (it.obj.userData.base as Pt | undefined) ?? it.h.at;
+    const base = this.project(at.x, at.y, p.y);
     if (!o.ok) return null;
     const L = Math.hypot(o.x - base.x, o.y - base.y) || 1;
     const dx = (o.x - base.x) / L, dy = (o.y - base.y) / L;

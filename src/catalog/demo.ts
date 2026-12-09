@@ -70,7 +70,7 @@ export const brands: Brand[] = [
   },
 ];
 
-/** Material images Tai prepared (ambientCG, CC0), web copies made by scripts/prepare-textures.py. */
+/** Material images from ambientCG (CC0), web copies made by scripts/prepare-textures.py. Not the brands' own pictures: still marked as a simulation. */
 const realMaps = (name: string, sizeMm: number): SurfaceMaps => ({
   color: `${import.meta.env.BASE_URL}textures/${name}/color.jpg`,
   normal: `${import.meta.env.BASE_URL}textures/${name}/normal.jpg`,
@@ -79,6 +79,7 @@ const realMaps = (name: string, sizeMm: number): SurfaceMaps => ({
 });
 const WOOD_MM = 1500; // one wood image covers 1.5 m of floor
 const STONE_MM = 1200; // one stone image: a 60 x 60 tile shows half of it
+const CEMENT_MM = 2000; // the cement's clouds are large: one image covers 2 m
 
 export const products: Product[] = [
   // ---- A ----
@@ -94,6 +95,7 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 1699, priceUnit: 'box', rectified: true, finish: 'polished', faces: 5, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#f1eee8', vein: '#a58a62', veins: 3 },
+    maps: realMaps('stone/gold-vein', STONE_MM),
     rules: { sparePercent: 7 }, // large polished slabs: the brand asks for more spare
   },
   {
@@ -108,6 +110,7 @@ export const products: Product[] = [
     tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 9.2, pcsPerBox: 8, m2PerBox: 1.44,
     priceThb: 749, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#a8a39b', spread: 0.18 },
+    maps: realMaps('plain/warm-cement', CEMENT_MM),
   },
   // ---- B ----
   {
@@ -130,12 +133,14 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 999, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 5, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#2b2b2d', vein: '#d9d7d2', veins: 4 },
+    maps: realMaps('stone/black-vein', STONE_MM),
   },
   {
     id: 'b-terrazzo-6060', brandId: 'b', name: 'หินขัดเทอราซโซ กันลื่น', look: 'plain',
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 599, priceUnit: 'box', rectified: true, finish: 'structured', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'terrazzo', base: '#e4e0d8', chips: ['#9a9891', '#c9a98a', '#5d5c58', '#f4f2ee'] },
+    maps: realMaps('plain/terrazzo', STONE_MM),
   },
   // ---- C ----
   {
@@ -143,6 +148,7 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 8.2, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 599, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#e6dccb', vein: '#b29d7f', veins: 2 },
+    maps: realMaps('stone/cream-marble', STONE_MM),
   },
   {
     id: 'c-white-marble-6060', brandId: 'c', name: 'หินอ่อนขาวเงา', look: 'stone',
@@ -156,12 +162,14 @@ export const products: Product[] = [
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9.2, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 247, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#c4c3bf', spread: 0.07 },
+    maps: realMaps('plain/light-grey', STONE_MM),
   },
   {
     id: 'c-cream-4040', brandId: 'c', name: 'ครีมเรียบ', look: 'plain',
     tile: { lengthMm: 400, widthMm: 400 }, thicknessMm: 8, pcsPerBox: 6, m2PerBox: 0.96,
     priceThb: 225, priceUnit: 'box', rectified: false, finish: 'matte', faces: 1, recommendedJointMm: 3,
     texture: { kind: 'cement', base: '#ddd3c2', spread: 0.05 },
+    maps: realMaps('plain/cream', STONE_MM),
   },
   // ---- D ----
   {
@@ -169,24 +177,28 @@ export const products: Product[] = [
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 599, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#b7b6b1', spread: 0.1 },
+    maps: realMaps('plain/misty-grey', STONE_MM),
   },
   {
     id: 'd-travertine-60120', brandId: 'd', name: 'ทราเวอร์ทีนทราย', look: 'stone',
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 877, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#d8c6a2', vein: '#b39a70', veins: 2 },
+    maps: realMaps('stone/travertine', STONE_MM),
   },
   {
     id: 'd-white-grey-vein-60120', brandId: 'd', name: 'หินอ่อนขาวลายเทา', look: 'stone',
     tile: { lengthMm: 1200, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 2, m2PerBox: 1.44,
     priceThb: 587, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#f0efec', vein: '#8f9196', veins: 4 },
+    maps: realMaps('stone/white-grey-vein', STONE_MM),
   },
   {
     id: 'd-beige-r11-6060', brandId: 'd', name: 'เบจกันลื่น', look: 'plain',
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 599, priceUnit: 'box', rectified: true, finish: 'structured', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#d6c7ad', spread: 0.08 },
+    maps: realMaps('plain/beige-r11', STONE_MM),
   },
   // ---- E ----
   {
@@ -194,24 +206,28 @@ export const products: Product[] = [
     tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 8.5, pcsPerBox: 8, m2PerBox: 1.44,
     priceThb: 549, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#8d8c88', spread: 0.08 },
+    maps: realMaps('plain/mid-grey', STONE_MM),
   },
   {
     id: 'e-white-cream-6060', brandId: 'e', name: 'ขาวครีม', look: 'plain',
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.5, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 459, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#ece5d6', spread: 0.04 },
+    maps: realMaps('plain/white-cream', STONE_MM),
   },
   {
     id: 'e-grey-stone-6060', brandId: 'e', name: 'เทาลายหิน', look: 'stone',
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 8.5, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 529, priceUnit: 'box', rectified: true, finish: 'matte', faces: 4, recommendedJointMm: 2,
     texture: { kind: 'marble', base: '#a9a8a3', vein: '#d6d5d0', veins: 3 },
+    maps: realMaps('stone/grey-stone', STONE_MM),
   },
   {
     id: 'e-white-6060', brandId: 'e', name: 'ขาวด้าน', look: 'plain',
     tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 9, pcsPerBox: 4, m2PerBox: 1.44,
     priceThb: 499, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 2,
     texture: { kind: 'cement', base: '#e8e5de', spread: 0.04 },
+    maps: realMaps('plain/white', STONE_MM),
   },
 ];
 
