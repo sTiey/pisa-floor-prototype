@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isBalcony } from '../plan/balcony';
 import type { Plan } from '../plan/types';
 import { BEAM, MAX_PER_ROOM, roomLights, roomMap, SPILL, type Downlight } from './downlights';
 
@@ -69,16 +70,18 @@ export const interiorUniforms = {
  */
 export function setIndoors(plan: Plan, ceilM: number, growMm: number): Downlight[] {
   const u = interiorUniforms;
-  const map = roomMap(plan.rooms, growMm, 512);
-  const lists = plan.rooms.map((r) => roomLights(r.poly, r.holes ?? [], ceilM));
+  // a balcony is outside: no ceiling, no downlights, the sun and the sky (Tai 2026-12-09: two lights apart)
+  const rooms = plan.rooms.filter((r) => !isBalcony(r));
+  const map = roomMap(rooms, growMm, 512, 10, plan.rooms.filter(isBalcony));
+  const lists = rooms.map((r) => roomLights(r.poly, r.holes ?? [], ceilM));
   const total = lists.reduce((n, l) => n + l.length, 0);
   const lw = Math.max(1, Math.min(LIGHTS_ROW, total)), lh = Math.max(1, Math.ceil(total / LIGHTS_ROW));
   const lights = new Float32Array(lw * lh * 4);
-  const rooms = new Float32Array((plan.rooms.length + 1) * 4);
+  const firsts = new Float32Array((rooms.length + 1) * 4);
   let k = 0;
   lists.forEach((list, i) => {
-    rooms[(i + 1) * 4] = k;
-    rooms[(i + 1) * 4 + 1] = list.length;
+    firsts[(i + 1) * 4] = k;
+    firsts[(i + 1) * 4 + 1] = list.length;
     for (const l of list) {
       lights.set([l.x / 1000, -l.y / 1000, l.strength], k * 4);
       k++;
@@ -89,7 +92,7 @@ export function setIndoors(plan: Plan, ceilM: number, growMm: number): Downlight
   u.pisaRooms.value.dispose();
   u.pisaRoomMap.value = byteTexture(map.data, map.w, map.h);
   u.pisaLights.value = floatTexture(lights, lw, lh);
-  u.pisaRooms.value = floatTexture(rooms, plan.rooms.length + 1, 1);
+  u.pisaRooms.value = floatTexture(firsts, rooms.length + 1, 1);
   u.pisaMapXform.value.set(map.minX / 1000, map.minY / 1000, 1000 / (map.w * map.cellMm), 1000 / (map.h * map.cellMm));
   u.pisaReach.value = 0.03 + (1.5 * map.cellMm) / 1000;
   u.pisaCeil.value = ceilM;

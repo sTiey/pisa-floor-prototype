@@ -1,3 +1,6 @@
+import type { Finish } from '../project/model';
+import type { StairSpec } from './stair';
+
 /** All lengths are millimetres. Plan coordinates: x to the right, y into the room. */
 export interface Pt {
   x: number;
@@ -77,6 +80,10 @@ export interface Obstacle {
   d: number;
   /** Tiles go under it (a movable cabinet); otherwise its footprint is cut out of the floor. */
   tiledUnder: boolean;
+  /** A stair worked out by stair.ts (stair_project's rules): its footprint, not the box, is cut out; w, d are its box. */
+  stair?: StairSpec;
+  /** A stair's own tile on its treads and landings (plan/stairs.ts); undefined: its room's; null: not tiled. */
+  finish?: Finish | null;
 }
 
 /** A door in a wall of the room's outline: wall index, distance from the wall's start, width. */

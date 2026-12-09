@@ -136,12 +136,17 @@ export function ShopSheet(props: {
   /** Tiles just tried (in any room), newest first: one tap back to one of them (no undo on this step). */
   recent: Product[];
   onChoose: (p: Product) => void;
-  onPattern: () => void;
+  /** The way on to the laying patterns; none for a stair (its steps are laid straight). */
+  onPattern?: () => void;
+  /** The room has its tile but its pattern is not set yet: the way to the patterns stands out (Tai 2026-12-09). */
+  patternDue?: boolean;
   /** Use this room's tile and pattern in others too; undefined with one room. */
   onApply?: () => void;
   /** The room is not tiled already: no "not tiled" to offer. */
   bare?: boolean;
   onNoTile: () => void;
+  /** The "not tiled" button's words (a stair's are its own). */
+  noTileLabel?: string;
   onClose: () => void;
 }) {
   const { current } = props;
@@ -158,10 +163,13 @@ export function ShopSheet(props: {
   const sub = view.at === 'brand' || view.at === 'detail';
   const head = (
     <SheetHead title={props.room} onBack={sub ? () => setView(view.at === 'detail' ? view.back : { at: 'brands' }) : undefined} onClose={props.onClose}>
-      <button type="button" className="shop-next" disabled={!current} onClick={props.onPattern}>
-        {T.shop.toPattern}
-        <ChevronRight size={14} aria-hidden="true" />
-      </button>
+      {props.onPattern && (
+        <button type="button" className={props.patternDue ? 'shop-next due' : 'shop-next'} disabled={!current} onClick={props.onPattern} aria-label={props.patternDue ? `${T.shop.toPattern} · ${T.patternUnset}` : undefined}>
+          {props.patternDue && <span className="due-dot" aria-hidden="true" />}
+          {T.shop.toPattern}
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      )}
     </SheetHead>
   );
 
@@ -304,7 +312,7 @@ export function ShopSheet(props: {
           )}
           <button type="button" className="shop-chip" onClick={props.onNoTile}>
             <Ban size={16} aria-hidden="true" />
-            {T.noTile}
+            {props.noTileLabel ?? T.noTile}
           </button>
         </div>
       )}

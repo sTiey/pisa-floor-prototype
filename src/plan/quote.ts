@@ -3,10 +3,12 @@ import { effectiveRules } from '../catalog/rules';
 import { quoteFromLayout, type Quote, type QuoteLine } from '../engine/estimate';
 import { estimateLabor, type LaborLine } from '../engine/labor';
 import { adhesiveKgPerM2, boxesFor } from '../engine/quantity';
-import type { Layout } from '../engine/types';
+import type { FloorRegion, Layout } from '../engine/types';
 import type { Finish } from '../project/model';
+import { T } from '../text';
 import { roomAreaMm2 } from './poly';
 import { roomShares, roomSkirtingMm, type FloorGroup } from './floors';
+import { mergedLayout, type StairFloor } from './stairs';
 import type { Plan } from './types';
 
 /*
@@ -15,12 +17,21 @@ import type { Plan } from './types';
  */
 
 export interface RoomQuote {
+  /** A room's id; a stair's is `stair:<its id>`. */
   roomId: string;
   name: string;
   areaM2: number;
   finish: Finish | null;
   labor: LaborLine[];
   skirtingM: number;
+  /** A stair's treads and landings: the room it stands in (listed after it). */
+  stairIn?: string;
+}
+
+/** A tiled stair with its steps laid (plan/stairs.ts): drawn and counted from the same layouts. */
+export interface LaidStair {
+  floor: StairFloor;
+  layouts: Layout[];
 }
 
 export interface PlanQuote {
@@ -48,7 +59,7 @@ const sum = (l: { costThb: number }[]) => l.reduce((s, x) => s + x.costThb, 0);
 const productOf = (id: string) => products.find((p) => p.id === id) ?? products[0];
 const needsAdhesive = (floor: string) => floor !== 'uneven' && floor !== 'remove';
 
-export function planQuote(plan: Plan, floors: LaidFloor[]): PlanQuote {
+export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] = []): PlanQuote {
   const rooms: RoomQuote[] = [];
   const floorQuotes: PlanQuote['floors'] = [];
   const tilesByProduct = new Map<string, number>();
@@ -100,9 +111,26 @@ export function planQuote(plan: Plan, floors: LaidFloor[]): PlanQuote {
       }
     }
   }
+  // a stair's treads and landings: their tiles with the same product's (bought together), their own
+  // adhesive, grout and labour. New concrete true to level: set on tile adhesive, laid at a dry floor's rate
+  // (no published rate for tiling stairs was found, 2026-12-09)
+  for (const { floor: sf, layouts } of stairs) {
+    const f = sf.finish;
+    const product = productOf(f.productId), brand = brandOf(product);
+    const areaMm2 = sf.steps.reduce((t, s) => t + s.region.areaMm2, 0);
+    const region: FloorRegion = { outer: [], holes: [], islands: [], areaMm2, perimeterMm: sf.steps.reduce((t, s) => t + s.region.perimeterMm, 0), skirtingMm: 0, transitions: 0, transitionMm: 0 };
+    const q = quoteFromLayout(region, mergedLayout(layouts), product, brand, { floor: 'flat', wet: false }, { jointMm: f.jointMm, sparePercent: f.sparePercent, pattern: 'straight', angleDeg: 0 });
+    floorQuotes.push({ key: `stair:${sf.obstacleId}`, quote: q });
+    tilesByProduct.set(product.id, (tilesByProduct.get(product.id) ?? 0) + (q.count?.totalTiles ?? 0));
+    for (const l of q.supplies) addSupply({ ...l, brandId: brand.id, ...(l.id === 'grout' ? { groutId: f.groutId } : {}) });
+    const host = plan.rooms.find((r) => r.id === sf.roomId);
+    rooms.push({ roomId: `stair:${sf.obstacleId}`, name: T.stairIn(host?.name ?? ''), areaM2: areaMm2 / 1e6, finish: f, labor: q.labor, skirtingM: 0, stairIn: sf.roomId });
+  }
   for (const r of plan.rooms)
     if (!r.finish) rooms.push({ roomId: r.id, name: r.name, areaM2: roomAreaMm2(r) / 1e6, finish: null, labor: [], skirtingM: 0 });
-  rooms.sort((a, b) => plan.rooms.findIndex((r) => r.id === a.roomId) - plan.rooms.findIndex((r) => r.id === b.roomId));
+  // in plan order, a stair right after its room
+  const at = (q: RoomQuote) => plan.rooms.findIndex((r) => r.id === (q.stairIn ?? q.roomId)) + (q.stairIn ? 0.5 : 0);
+  rooms.sort((a, b) => at(a) - at(b));
 
   const boxesByProduct: Record<string, number> = {};
   const materials: PlanQuote['materials'] = [];

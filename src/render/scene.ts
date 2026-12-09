@@ -8,10 +8,10 @@ import { insideRoom } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product } from '../catalog/types';
 import { bbox, nestHoles, pointInPolygon, polygonArea, rotate, signedArea } from '../engine/geometry';
-import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
+import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
 import { difference, FillRule, union } from 'clipper2-ts';
-import { fromClip, toClip } from '../engine/region';
+import { fromClip, obstaclePath, toClip } from '../engine/region';
 import { placeArrows } from './arrowPlace';
 import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline } from './annotations';
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
@@ -29,6 +29,11 @@ import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
 import { floorOf, hides, lookedAt, type Floor } from './wallCut';
+import { layRail } from '../engine/rail';
+import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
+import { balconyRails, isBalcony } from '../plan/balcony';
+import { mergedLayout, stairStatus, type StairFloor } from '../plan/stairs';
+import { railMesh } from './rail';
 
 /*
  * Plan (mm, y into the room) -> world (m): X = x, Z = -y, Y up.
@@ -60,7 +65,9 @@ export type ViewMode = 'room' | 'plan' | 'top';
  * A plain box (or cylinder, or a few steps) standing where the obstacle stands; `flat`: just its
  * footprint, like the walls drawn as a 2D plan. Selected ones are tinted.
  */
-function obstacleMesh(o: Obstacle, selected: boolean, flat = false, plaster?: THREE.MeshStandardMaterial): THREE.Object3D {
+function obstacleMesh(o: Obstacle, selected: boolean, flat = false, plaster?: THREE.MeshStandardMaterial, stair: 'tiled' | 'bare' | 'open' = 'open'): THREE.Object3D {
+  const st = stairOf(o);
+  if (st) return tagged(stairMesh(o, st, selected, stair, plaster), o.id);
   const color = selected ? '#9db6d6' : flat ? '#d4d9e1' : o.kind === 'bathtub' ? '#f4f4f2' : '#d9d4ca';
   // columns and steps are built and plastered like the walls; a cabinet or a tub keeps its plain finish
   const masonry = !flat && !selected && plaster && (o.kind === 'column' || o.kind === 'column-round' || o.kind === 'stair');
@@ -86,13 +93,73 @@ function obstacleMesh(o: Obstacle, selected: boolean, flat = false, plaster?: TH
     m.position.set(cx, h / 2, cz);
     g.add(m);
   }
+  return tagged(g, o.id);
+}
+
+/** Every mesh of a thing in a room casts and takes shadows, and picks it when tapped. */
+function tagged(g: THREE.Object3D, id: string): THREE.Object3D {
   g.traverse((c) => {
     if (c instanceof THREE.Mesh) {
       c.castShadow = true;
       c.receiveShadow = true;
-      c.userData.obstacleId = o.id;
+      c.userData.obstacleId = id;
     }
   });
+  return g;
+}
+
+/** A stair's treads while its tile is not chosen yet: the grey of a room not chosen yet. */
+const BOARD_OPEN = '#d3d8df';
+
+/**
+ * A stair from stair.ts (stair_project's rules): the flights built solid and plastered from the floor up
+ * under each tread, and the Pisa rail on its inner side. Its treads and landings: tiled, the tiles are
+ * drawn with the floors (setFloors, from the quote's own layouts, on the steps' tops); not chosen yet, a
+ * grey board running past its riser by the nosing where the step in front is lower (stair_core
+ * plan.nosing_intervals); not tiled, the bare concrete. It stands up whether the walls do or not: it is
+ * what was asked to be seen in 3D.
+ */
+function stairMesh(o: Obstacle, st: StairPlan, selected: boolean, state: 'tiled' | 'bare' | 'open', plaster?: THREE.MeshStandardMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const mat = selected || !plaster ? new THREE.MeshStandardMaterial({ color: selected ? '#9db6d6' : '#d9d4ca', roughness: 0.75 }) : plaster;
+  const board = new THREE.MeshStandardMaterial({ color: selected ? '#8aa3c4' : BOARD_OPEN, roughness: 0.9 });
+  const B = st.boardMm, N = st.nosingMm;
+  const v2 = (x: number, y: number) => new THREE.Vector2((o.x + x) / 1000, (o.y + y) / 1000);
+  st.steps.forEach((s, i) => {
+    const w = (s.x1 - s.x0) / 1000, d = (s.y1 - s.y0) / 1000, h = (s.top - B) / 1000;
+    // square-edged, so the steps' sides meet in one flat face (rounded, each step showed as a slab of its
+    // own, the seams Tai saw on the walls); the boards on top carry the rounded edges that catch the light
+    const body = new THREE.Mesh(planarUV(new THREE.BoxGeometry(w, h, d), PLASTER_M), mat);
+    body.position.set((o.x + (s.x0 + s.x1) / 2) / 1000, h / 2, -(o.y + (s.y0 + s.y1) / 2) / 1000);
+    g.add(body);
+    if (state !== 'open') return;
+    // the board, with its nosing where the step in front is lower (the floor in front of the first tread)
+    const alongX = s.front.y !== 0;
+    const [e0, e1] = alongX ? [s.x0, s.x1] : [s.y0, s.y1];
+    const edge = s.front.x > 0 ? s.x1 : s.front.x < 0 ? s.x0 : s.front.y > 0 ? s.y1 : s.y0;
+    const cuts = [...new Set([e0, e1, ...st.steps.flatMap((q) => (alongX ? [q.x0, q.x1] : [q.y0, q.y1])).filter((c) => c > e0 && c < e1)])].sort((p, q) => p - q);
+    const rects: [number, number, number, number][] = [[s.x0, s.x1, s.y0, s.y1]];
+    cuts.slice(1).forEach((t1, k) => {
+      const t0 = cuts[k], mid = (t0 + t1) / 2;
+      const probe = alongX ? { x: mid, y: edge + s.front.y * 0.1 } : { x: edge + s.front.x * 0.1, y: mid };
+      const below = stepTopAt(st, probe.x, probe.y);
+      if (below === null ? i !== 0 : below >= s.top) return;
+      const out = edge + (alongX ? s.front.y : s.front.x) * N;
+      const [lo, hi] = [Math.min(edge, out), Math.max(edge, out)];
+      rects.push(alongX ? [t0, t1, lo, hi] : [lo, hi, t0, t1]);
+    });
+    const shape = new THREE.Shape(unionOutline(rects).map((p) => v2(p.x, p.y)));
+    const bev = 0.002;
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: B / 1000 - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 2, curveSegments: 4 });
+    geo.translate(0, 0, bev);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, h, 0);
+    g.add(new THREE.Mesh(geo, board));
+  });
+  if (st.rail.length > 1) {
+    const nodes = st.rail.map((n) => ({ ...n, x: o.x + n.x, y: o.y + n.y }));
+    g.add(railMesh(layRail(nodes, false, (x, y) => stepTopAt(st, x - o.x, y - o.y))));
+  }
   return g;
 }
 
@@ -535,7 +602,8 @@ export class FloorScene {
   /** Looks round the biggest room from where a person stands and lights the room with what it saw. */
   private async bakeProbe() {
     this.probeStale = false;
-    const room = this.plan?.rooms.reduce<Plan['rooms'][number] | null>((m, r) => (!m || polygonArea(r.poly) > polygonArea(m.poly) ? r : m), null);
+    // indoors only: a balcony is lit by the sun and the sky
+    const room = this.plan?.rooms.filter((r) => !isBalcony(r)).reduce<Plan['rooms'][number] | null>((m, r) => (!m || polygonArea(r.poly) > polygonArea(m.poly) ? r : m), null);
     if (!room) return;
     const at = insideRoom(room.poly, room.holes);
     this.probeCam.position.set(at.x / 1000, (this.roomTop.get(room.id) ?? 0) + PROBE_EYE_M, -at.y / 1000);
@@ -778,6 +846,8 @@ export class FloorScene {
     const half = plan.wallMm.inner / 2, outer = plan.wallMm.outer;
     for (const room of plan.rooms) {
       const P = room.poly, n = P.length;
+      // a balcony's open sides have its rail, not a wall (and no skirting: a wet floor)
+      const bal = isBalcony(room);
       const thick = (i: number, s: number) => ((shared.get(`${room.id}:${(i + n) % n}`) ?? []).some(([a, b]) => s > a - 0.5 && s < b + 0.5) ? half : outer);
       const gaps = this.gapsOf(room.id);
       for (let i = 0; i < n; i++) {
@@ -791,7 +861,7 @@ export class FloorScene {
           .slice(1)
           .map((c, k): [number, number, number] => {
             const mid = (cuts[k] + c) / 2;
-            return [cuts[k], c, thick(i, mid) === outer ? outer : mine(mid) ? plan.wallMm.inner : 0];
+            return [cuts[k], c, thick(i, mid) === outer ? (bal ? 0 : outer) : mine(mid) ? plan.wallMm.inner : 0];
           })
           .filter(([a, b]) => b - a > 0.5);
         if (!stretches.length) continue;
@@ -821,6 +891,7 @@ export class FloorScene {
           this.addWall(e, s0, s1, t, cuts);
         }
         // skirting along the room side of the solid stretches
+        if (bal) continue;
         let at = 0;
         const at2 = (d: number) => ({ x: e.a.x + e.t.x * d, y: e.a.y + e.t.y * d });
         for (const h of [...holes].sort((p, q) => p.a - q.a)) {
@@ -937,7 +1008,9 @@ export class FloorScene {
     this.clear(this.fullWalls);
     this.clear(this.skirtGroup);
     this.buildWalls(plan);
-    for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster()));
+    for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster(), stairStatus(room, o)));
+    // a balcony's Pisa rail round its open sides (balcony.ts); it stands whether the walls do or not
+    for (const room of plan.rooms.filter(isBalcony)) for (const run of balconyRails(plan, room.id)) this.roomGroup.add(railMesh(layRail(run.nodes, run.closed)));
     // the floors' base: a slab with a light edge, like an architect's model on the workshop table;
     // a room left bare shows just the slab
     // the base is under the floors only; walls drawn as a plan lie flat on the ground beside it
@@ -1017,7 +1090,7 @@ export class FloorScene {
     // the probe (plan y = -z: drawn mirrored, turned face down)
     for (const c of this.ceilingGroup.children) (c as THREE.Mesh).geometry.dispose();
     this.ceilingGroup.clear();
-    for (const r of plan.rooms) {
+    for (const r of plan.rooms.filter((q) => !isBalcony(q))) {
       const s = new THREE.Shape(r.poly.map((p) => new THREE.Vector2(p.x / 1000, -p.y / 1000)));
       s.holes = (r.holes ?? []).map((h) => new THREE.Path(h.map((p) => new THREE.Vector2(p.x / 1000, -p.y / 1000))));
       const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).translate(0, WALL_H, 0), this.plaster());
@@ -1200,7 +1273,7 @@ export class FloorScene {
   private product = '';
 
   /** Lays every floor, metering the exposure on the largest one. */
-  setFloors(items: { group: FloorGroup; layout: Layout; product: Product; groutHex: string }[], showCuts: boolean) {
+  setFloors(items: { group: FloorGroup; layout: Layout; product: Product; groutHex: string }[], showCuts: boolean, stairs: { floor: StairFloor; layouts: Layout[]; product: Product; groutHex: string }[] = []) {
     this.clear(this.floorGroup);
     this.clear(this.cutGroup);
     this.clear(this.aoGroup);
@@ -1221,6 +1294,14 @@ export class FloorScene {
         floorOf.set(id, it.product.id);
       }
     }
+    // a stair's treads and landings: each step's tiles on its concrete, laid as the quote counts them
+    for (const s of stairs) {
+      this.meter(s.product);
+      const lift = new Map<Piece, number>();
+      s.layouts.forEach((l, k) => l.pieces.forEach((pc) => lift.set(pc, s.floor.steps[k].baseMm / 1000)));
+      const grout = s.floor.steps.map((st) => ({ region: st.region, lift: st.baseMm / 1000 }));
+      this.addTiles(s.floor.steps[0].region, mergedLayout(s.layouts), s.product, s.groutHex, false, { liftOf: (pc) => lift.get(pc) ?? 0, grout });
+    }
     this.roomTop = top;
     this.roomProduct = floorOf;
     this.drawSelection();
@@ -1229,7 +1310,8 @@ export class FloorScene {
       const y = (top.get(room.id) ?? 0) + 0.0008;
       const n = room.poly.length;
       const doors: Door[] = this.gapsOf(room.id).map((g) => ({ id: g.opening.id, edge: g.edge, offsetMm: g.offsetMm, widthMm: g.widthMm, otherFloor: false }));
-      const wallEdges = wallSpans(room.poly, doors).flatMap((spans) =>
+      // a balcony's open sides have no wall to shade the floor (its rail's own shadow does)
+      const wallEdges = (isBalcony(room) ? [] : wallSpans(room.poly, doors)).flatMap((spans) =>
         spans.map((sp): [Pt, Pt] => {
           const a = room.poly[sp.wall], b = room.poly[(sp.wall + 1) % n];
           const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -1241,8 +1323,9 @@ export class FloorScene {
       if (wallShade) this.aoGroup.add(wallShade);
       const around = room.obstacles.flatMap((o): [Pt, Pt][] => {
         // edges going clockwise, so the shading falls outside the obstacle
-        const ring: Pt[] =
-          o.kind === 'column-round'
+        const ring: Pt[] = stairOf(o)
+          ? [...obstaclePath(o)].reverse() // a stair's own outline (an L is not its box)
+          : o.kind === 'column-round'
             ? Array.from({ length: 20 }, (_, k) => {
                 const ang = (-k / 20) * Math.PI * 2;
                 return { x: o.x + o.w / 2 + (Math.cos(ang) * o.w) / 2, y: o.y + o.d / 2 + (Math.sin(ang) * o.d) / 2 };
@@ -1264,20 +1347,24 @@ export class FloorScene {
     this.mirrorY = Math.max(this.mirrorY ?? -Infinity, p.thicknessMm / 1000);
   }
 
-  /** One floor's tiles, grout and (when asked) its cut pieces. */
-  private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean) {
+  /**
+   * One floor's tiles, grout and (when asked) its cut pieces. `steps`: tiles up on a stair's steps, each
+   * piece raised by its step's height (m), the grout under each step's tiles; not in the floor's mirror
+   * (it mirrors at the floor's height).
+   */
+  private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean, steps?: { liftOf: (pc: Piece) => number; grout: { region: FloorRegion; lift: number }[] }) {
     const t = p.thicknessMm / 1000;
     const L = p.tile.lengthMm, W = p.tile.widthMm;
     // a tile's edge is rounded (two steps), wide enough to catch the light along every joint (Tai 2026-12-09)
     const bevel = p.rectified ? 0.0015 : 0.0025;
 
+    const groutShape = (r: FloorRegion, lift: number) => new THREE.ShapeGeometry(regionShapes(r)).rotateX(-Math.PI / 2).translate(0, lift, 0);
     const grout = new THREE.Mesh(
-      new THREE.ShapeGeometry(regionShapes(region)),
+      steps ? mergeGeometries(steps.grout.map((s) => groutShape(s.region, s.lift))) : groutShape(region, 0),
       // pushed back in depth: the grout sits 1.2 mm under the tile tops and must never show through them
       // a sand face (grout/sand, near white) in the grout colour picked
       new THREE.MeshStandardMaterial({ color: groutHex, ...this.groutMaps(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     );
-    grout.geometry.rotateX(-Math.PI / 2);
     grout.position.y = t - 0.0012;
     grout.receiveShadow = true;
     this.floorGroup.add(grout);
@@ -1311,6 +1398,7 @@ export class FloorScene {
       });
       g.translate(0, 0, bevel);
       g.rotateX(-Math.PI / 2);
+      if (steps) g.translate(0, steps.liftOf(piece), 0);
       byFace[face].push(g);
     }
 
@@ -1332,7 +1420,7 @@ export class FloorScene {
           mat.roughness = ROUGHNESS[p.finish] / Math.max(0.02, FloorScene.average(img));
           this.dirty = true;
         });
-        this.mirror(mat, p);
+        if (!steps) this.mirror(mat, p);
         const mesh = new THREE.Mesh(mergeGeometries(list), mat);
         for (const g of list) g.dispose();
         mesh.receiveShadow = true;
@@ -1345,7 +1433,7 @@ export class FloorScene {
         normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
         roughness: ROUGHNESS[p.finish],
       });
-      this.mirror(mat, p);
+      if (!steps) this.mirror(mat, p);
       const mesh = new THREE.Mesh(mergeGeometries(list), mat);
       for (const g of list) g.dispose();
       mesh.receiveShadow = true;
@@ -1500,6 +1588,13 @@ export class FloorScene {
     if (id === this.selected) return;
     this.selected = id;
     if (this.plan) this.setPlan(this.plan, this.groups);
+  }
+
+  /** Which way the view looks, flat on the plan (a unit vector in plan axes). */
+  viewDir(): Pt {
+    const dx = this.controls.target.x - this.camera.position.x, dz = this.controls.target.z - this.camera.position.z;
+    const L = Math.hypot(dx, dz) || 1;
+    return { x: dx / L, y: -dz / L };
   }
 
   /** Turn finger rotation off while something is being dragged. */

@@ -3,7 +3,7 @@ import type { Polygon, Pt } from '../engine/types';
 import { tidyNames } from './names';
 import { edgeGeom, type EdgeGeom } from './poly';
 import { T } from '../text';
-import { box, BOX_MM, MIN_WIDTH_MM, newRoom, type Opening, type Plan } from './types';
+import { box, BOX_MM, MIN_WIDTH_MM, newRoom, WET_PRESETS, type Opening, type Plan, type RoomPreset } from './types';
 
 /*
  * Which rooms touch, worked out from the outlines: two edges that run the same line, face each other
@@ -151,8 +151,9 @@ function nextName(plan: Plan): number {
 /**
  * A new room on the far side of an edge, a wall away: as wide as the edge (at most 4 m, centred on it)
  * and 3 m deep, less if another room is in the way. Nothing is added if there is no room for 30 cm.
+ * `as`: a room of a kind from the start, `depth` deep (a balcony, balcony.ts).
  */
-export function addRoom(plan: Plan, roomId: string, edge: number): Plan {
+export function addRoom(plan: Plan, roomId: string, edge: number, as?: { preset: RoomPreset; depth: number }): Plan {
   const A = plan.rooms.find((r) => r.id === roomId);
   if (!A) return plan;
   const e = edgeGeom(A.poly, edge);
@@ -163,7 +164,7 @@ export function addRoom(plan: Plan, roomId: string, edge: number): Plan {
   const wall = plan.wallMm.inner;
   const near = e.pos + s * wall;
   const room = new Set([roomId]);
-  const depth = Math.min(BOX_MM.d, sweepLimit(plan, room, e.axis, near, s, lo, hi, false));
+  const depth = Math.min(as?.depth ?? BOX_MM.d, sweepLimit(plan, room, e.axis, near, s, lo, hi, false));
   const d = Math.floor(depth / 10) * 10;
   // narrow the box to keep a wall from any room beside it (the room's own wing, in the corner of an L)
   const [d0, d1] = [Math.min(near, near + s * d), Math.max(near, near + s * d)];
@@ -180,7 +181,8 @@ export function addRoom(plan: Plan, roomId: string, edge: number): Plan {
   const [c0, c1] = [Math.min(near, far), Math.max(near, far)];
   const poly = e.axis === 'x' ? box(lo, c0, hi - lo, c1 - c0) : box(c0, lo, c1 - c0, hi - lo);
   // not dressed as the room beside it: open, for the tile step to walk to (Tai 2026-12-09)
-  const fresh = newRoom(nextName(plan), poly, null);
+  const plain = newRoom(nextName(plan), poly, null);
+  const fresh = as ? { ...plain, preset: as.preset, site: { wet: WET_PRESETS.includes(as.preset) } } : plain;
   const next = { ...plan, rooms: [...plan.rooms, fresh] };
   // numbered after the rooms not yet named (ห้อง 1, 2… with no gaps)
   return next.rooms.some((r) => r !== fresh && tooClose(r.poly, poly, plan.wallMm.inner)) ? plan : tidyNames(cleanOpenings(next), fresh.id);

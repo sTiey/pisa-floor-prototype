@@ -13,14 +13,17 @@ import { describe, expect, it } from 'vitest';
 import { products } from '../catalog/demo';
 import { polygonArea, signedArea } from '../engine/geometry';
 import { allowedPatterns, layoutRoom } from '../engine/layout';
-import { fromClip, toClip } from '../engine/region';
+import { fromClip, obstaclePath, toClip } from '../engine/region';
+import { defaultStair, STAIR_SHAPES, stairPlan } from '../engine/stair';
+import { addBalcony } from './balcony';
+import { layStairSteps, stairFloors } from './stairs';
 import type { FloorRegion, Obstacle, ObstacleKind, PatternId, Piece, Polygon } from '../engine/types';
 import { drawnArea, pieceShapes, regionShapes } from '../render/shapes';
 import { addRoom, adjacency, overlaps, removeRoom } from './adjacency';
 import { addHole, moveSplit, pushEdge, removeHole, splitEdge } from './edit';
 import { floorGroups, roomShares } from './floors';
 import { edgeCount, edgeGeom, validRoomShape } from './poly';
-import { newId, newPlan, newRoom, type Plan } from './types';
+import { defaultFinish, newId, newPlan, newRoom, type Plan } from './types';
 
 const N = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FUZZ ?? 300);
 const N_LAYOUT = Math.max(30, Math.round(N / 8));
@@ -100,11 +103,17 @@ function randomPlan(seed: number): { plan: Plan; bad: string[] } {
     } else if (op < 0.87) {
       const xs = room.poly.map((q) => q.x), ys = room.poly.map((q) => q.y);
       const kind = pick(KINDS);
-      const w = step(200, 1500, 50), d = kind === 'column-round' ? w : step(200, 1500, 50);
-      const o: Obstacle = { id: newId(), kind, x: step(Math.min(...xs) - 200, Math.max(...xs)), y: step(Math.min(...ys) - 200, Math.max(...ys)), w, d, tiledUnder: r() < 0.15 };
+      let w = step(200, 1500, 50), d = kind === 'column-round' ? w : step(200, 1500, 50);
+      // a stair worked out by stair.ts half the time: an L or a U footprint, turned and mirrored
+      const stair = kind === 'stair' && r() < 0.5 ? { ...defaultStair(), shape: pick(STAIR_SHAPES), turn: pick(['RIGHT', 'LEFT'] as const), rot: pick([0, 1, 2, 3] as const), heightMm: step(800, 3400), widthMm: step(800, 1400) } : undefined;
+      if (stair) ({ w, d } = stairPlan(stair));
+      const o: Obstacle = { id: newId(), kind, x: step(Math.min(...xs) - 200, Math.max(...xs)), y: step(Math.min(...ys) - 200, Math.max(...ys)), w, d, tiledUnder: !stair && r() < 0.15, ...(stair ? { stair } : {}) };
       next = { ...plan, rooms: plan.rooms.map((x) => (x.id === room.id ? { ...x, obstacles: [...x.obstacles, o] } : x)) };
+    } else if (op < 0.89) {
+      next = addBalcony(plan, room.id, pick([{ x: 0, y: -1 }, { x: 1, y: 0 }, undefined]));
     } else if (op < 0.96) {
-      const finish = r() < 0.15 ? null : { ...(room.finish ?? newPlan().rooms[0].finish!), productId: pick(FINISH_PRODUCTS) };
+      // a whole finish, as the app makes (a new plan's room has none: its fields came out undefined)
+      const finish = r() < 0.15 ? null : { ...defaultFinish(), ...(room.finish ?? {}), productId: pick(FINISH_PRODUCTS) };
       next = { ...plan, rooms: plan.rooms.map((x) => (x.id === room.id ? { ...x, finish } : x)) };
     } else next = removeRoom(plan, room.id);
     if (JSON.stringify(plan) !== before) bad.push(`seed ${seed}: an edit changed the plan it was given`);
@@ -139,7 +148,8 @@ describe(`random plans (${N} plans, ${N_LAYOUT} laid with tiles)`, () => {
         if (Math.abs(drawn - f.areaMm2) > Math.max(2000, f.areaMm2 * 1e-5)) bad.push(`seed ${seed}: floor drawn ${(drawn / 1e6).toFixed(3)} vs counted ${(f.areaMm2 / 1e6).toFixed(3)} m2`);
         for (const id of g.roomIds) {
           const room = plan.rooms.find((x) => x.id === id)!;
-          const cuts = room.obstacles.filter((o) => !o.tiledUnder).map((o) => toClip(ccwOf([{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x, y: o.y + o.d }]))).concat((room.holes ?? []).map((h) => toClip(ccwOf(h))));
+          // what each thing really takes (a stair its flights and landings, not its box)
+          const cuts = room.obstacles.filter((o) => !o.tiledUnder).map((o) => toClip(ccwOf(o.stair ? obstaclePath(o) : [{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x, y: o.y + o.d }]))).concat((room.holes ?? []).map((h) => toClip(ccwOf(h))));
           const lost = area(difference(difference([toClip(room.poly)], cuts, FillRule.NonZero), regionPaths(f), FillRule.NonZero));
           if (lost > 2000) bad.push(`seed ${seed}: ${(lost / 1e6).toFixed(4)} m2 of room ${room.name} missing from its floor`);
         }
@@ -161,6 +171,16 @@ describe(`random plans (${N} plans, ${N_LAYOUT} laid with tiles)`, () => {
         const sum = [...shares.values()].reduce((s, x) => s + x.areaMm2, 0);
         const total = layout.pieces.reduce((s, x) => s + x.areaMm2, 0);
         if (Math.abs(sum - total) > 1) bad.push(`seed ${seed}: room shares ${(sum / 1e6).toFixed(3)} vs pieces ${(total / 1e6).toFixed(3)} m2`);
+      }
+      // a tiled stair: every tread and landing covered, no tile off its step
+      for (const sf of stairFloors(plan)) {
+        const tile = tiles[Math.floor(r() * tiles.length)];
+        layStairSteps(sf, tile).forEach((layout, k) => {
+          const f = sf.steps[k].region;
+          const tiled = union(layout.pieces.flatMap(piecePaths), [], FillRule.NonZero);
+          if (area(difference(tiled, regionPaths(f), FillRule.NonZero)) > 200) bad.push(`seed ${seed}: a stair tile off its step`);
+          if (area(difference(regionPaths(f), inflatePaths(tiled, 300, JoinType.Miter, EndType.Polygon, 4), FillRule.NonZero)) > 200) bad.push(`seed ${seed}: a stair step not tiled`);
+        });
       }
     }
     expect(bad.slice(0, 12)).toEqual([]);

@@ -3,13 +3,16 @@ import { brandOf, pricePerM2 } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Look, Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
-import { AlignHorizontalSpaceAround, DoorOpen, Ellipsis, FlipHorizontal2, Grid2x2, Redo2, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
+import { AlignHorizontalSpaceAround, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, MoveVertical, Redo2, RotateCw, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
 import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
 import { layoutRoom } from './engine/layout';
 import { buildRegion } from './engine/region';
-import type { Layout, ObstacleKind, PatternId, Pt } from './engine/types';
+import type { Layout, Obstacle, ObstacleKind, PatternId, Pt } from './engine/types';
+import { defaultStair, STAIR_SHAPES, stairOf, stairPlan, type StairSpec } from './engine/stair';
+import { addBalcony, isBalcony } from './plan/balcony';
+import { layStairSteps, stairFinish, stairFloors, stairStatus } from './plan/stairs';
 import type { Finish } from './project/model';
 import { addRoom, adjacency, cleanOpenings, removeRoom, roomOpenings } from './plan/adjacency';
 import { addHole, alignSnap, moveSplit, pushEdge, removeHole, setEdgeLength, snap, splitEdge, unsplit } from './plan/edit';
@@ -20,7 +23,7 @@ import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEd
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
 import { presetRoom, renumberRoom, roomNumbers } from './plan/names';
-import { canPrice, nextOpenRoom, openRooms, roomStatus } from './plan/progress';
+import { canPrice, isLeft, leftRooms, nextLeftRoom, openRooms, patternKept, roomStatus, unsetRooms } from './plan/progress';
 import { box as rect, defaultFinish, MAX_SPAN_MM, newId, newPlan, type Opening, type Plan, type PlanRoom } from './plan/types';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode } from './render/scene';
@@ -65,7 +68,7 @@ const EDGE_TAP_MM = 220; // a tap this close to an edge of the selected room pic
 const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'tile' | 'pattern' | 'apply' | 'price';
+type SheetKind = 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile';
 
 /** The rooms left, by name: "ห้องน้ำ, ห้อง 2"; past two, "… และอีก N ห้อง". */
 const roomList = (names: string[]) => (names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} ${T.andMore(names.length - 2)}`);
@@ -82,6 +85,9 @@ const ICON = {
   tiles: Grid2x2,
   hole: SquareSquare,
   stair: Stairs,
+  balcony: Fence,
+  rotate: RotateCw,
+  height: MoveVertical,
 };
 
 /** The drag joins two parts of a room: holes come or go, or (a split point) the edge becomes one again. */
@@ -271,7 +277,18 @@ export default function App() {
       }),
     [groups],
   );
-  const pq = useMemo(() => planQuote(dPlan, laid), [dPlan, laid]);
+  // the stairs tiled (their own tile or their room's): each step laid once, for the view and the quote alike
+  const laidStairs = useMemo(
+    () =>
+      stairFloors(dPlan).map((floor) => {
+        const p = productOf(floor.finish.productId);
+        const b = brandOf(p);
+        const grout = b.groutColors.find((g) => g.id === floor.finish.groutId) ?? b.groutColors[0];
+        return { floor, layouts: layStairSteps(floor, p.tile), product: p, groutHex: grout.hex };
+      }),
+    [dPlan],
+  );
+  const pq = useMemo(() => planQuote(dPlan, laid, laidStairs), [dPlan, laid, laidStairs]);
 
   // ---- the selected room's finish
   const fin = room.finish;
@@ -287,16 +304,32 @@ export default function App() {
     if (fin && product.id !== p.id) setTried((t) => [product.id, ...t.filter((x) => x !== product.id && x !== p.id)].slice(0, 4));
     const base = fin ?? defaultFinish();
     const r = effectiveRules(p, brandOf(p));
+    const pattern = r.patterns.includes(base.pattern) ? base.pattern : r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0];
     setFinish({
       productId: p.id,
       jointMm: r.jointMm,
       sparePercent: r.sparePercent,
-      pattern: r.patterns.includes(base.pattern) ? base.pattern : r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0],
+      pattern,
+      // the pattern stays set if the new tile keeps it; one the tile changes is the room's to set again
+      patternSet: patternKept(fin, r.patterns, pattern),
       ...(p.look !== product.look || !fin ? { groutId: DEFAULT_GROUT[p.look] } : {}),
     });
   };
   const [tried, setTried] = useState<string[]>([]);
-  const choosePattern = (id: PatternId) => setFinish({ pattern: id, ...(dirOptions(product, id).includes(fin?.dir ?? 'along') ? {} : { dir: 'along' }) });
+  /** A stair's own tile (plan/stairs.ts): laid straight along each step, centred (no pattern to pick); its grout kept while the look stays. */
+  const chooseStairProduct = (o: Obstacle, p: Product) => {
+    const r = effectiveRules(p, brandOf(p));
+    const was = stairFinish(room, o);
+    const groutId = was && productOf(was.productId).look === p.look ? was.groutId : DEFAULT_GROUT[p.look];
+    const finish: Finish = { productId: p.id, pattern: 'straight', patternSet: true, dir: 'along', start: 'center', jointMm: r.jointMm, groutId, sparePercent: r.sparePercent };
+    updateRoom((x) => ({ ...x, obstacles: x.obstacles.map((q) => (q.id === o.id ? { ...q, finish } : q)) }));
+  };
+  // a tap on a pattern sets it, the one already laid included (Tai 2026-12-09: a room is done once its pattern is set)
+  const choosePattern = (id: PatternId) => setFinish({ pattern: id, patternSet: true, ...(dirOptions(product, id).includes(fin?.dir ?? 'along') ? {} : { dir: 'along' }) });
+  // where the tile step's bar goes next: this room while its pattern is left, else the nearest room left
+  // (its shop if it has no tile, its patterns if only the pattern is left)
+  const nextLeft = step === 1 ? (roomStatus(room) === 'unset' ? room.id : nextLeftRoom(plan, room.id)) : null;
+  const nextLeftUnset = !!nextLeft && roomStatus(plan.rooms.find((r) => r.id === nextLeft) ?? room) === 'unset';
 
   // ---- dragging edges and split points
   const onEdgeDrag = (edge: number, d: number) => {
@@ -387,8 +420,21 @@ export default function App() {
     const e = roomEdge(room, i);
     return { key: `edge${i}`, label: T.edgeN(i + 1), a: e.a, b: e.b, valueMm: e.len, inside: true };
   });
+  const selStair = selObstacle ? stairOf(selObstacle) : null;
+  /** A selected stair: its width across the first riser (typed: the stair is worked out again), and how far it stands from the walls. */
+  const stairDims = (o: Obstacle): DimDef[] => {
+    const f = selStair!.steps[0];
+    const edge = f.front.x > 0 ? f.x1 : f.front.x < 0 ? f.x0 : f.front.y > 0 ? f.y1 : f.y0;
+    const ends: Pt[] = f.front.y !== 0 ? [{ x: f.x0, y: edge }, { x: f.x1, y: edge }] : [{ x: edge, y: f.y0 }, { x: edge, y: f.y1 }];
+    // run so that its left (where the label goes) is the floor in front of the stair
+    const [a, b] = (ends[1].x - ends[0].x) * f.front.y - (ends[1].y - ends[0].y) * f.front.x > 0 ? ends : [ends[1], ends[0]];
+    const at = (p: Pt) => ({ x: o.x + p.x, y: o.y + p.y });
+    return [{ key: 'sw', label: T.stair.width, a: at(a), b: at(b), valueMm: selStair!.sol.W, inside: true, offsetMm: 250 }, ...obstacleDims(o, box).filter((d) => d.key === 'ox' || d.key === 'oy')];
+  };
   const selDims: DimDef[] = selObstacle
-    ? obstacleDims(selObstacle, box)
+    ? selStair
+      ? stairDims(selObstacle)
+      : obstacleDims(selObstacle, box)
     : selOpening && openingRoom
       ? doorDims({ id: selOpening.id, edge: selOpening.edgeA, offsetMm: selOpening.offsetMm, widthMm: selOpening.widthMm, otherFloor: false }, openingRoom.poly)
       : [];
@@ -450,6 +496,7 @@ export default function App() {
   const rangeOf = (key: string): [number, number] => {
     if (key === 'ow' || key === 'od') return [50, 20000];
     if (key === 'dw') return [400, 6000];
+    if (key === 'sw') return [800, 3000];
     return [0, 30000];
   };
   /** A stretch of wall beside a door (key seg<edge>_<the gap after it, or end>): where it runs and how long it is. */
@@ -486,6 +533,9 @@ export default function App() {
         : undefined;
       return { id: key, title: `${T.splitPoint} · ${T.fromCorner}`, unit: T.cmUnit, value: Math.round(before.len / 10), min: 30, max: Math.floor((before.len + after.len) / 10) - 30, note: (x) => `= ${fmt(x / 100)} ${T.metre}`, extra };
     }
+    // a stair's height: floor to the floor above (no line on the floor to tap: the card's button)
+    if (key === 'sh' && selObstacle?.stair)
+      return { id: key, title: T.stair.heightTitle, unit: T.cmUnit, value: Math.round(selObstacle.stair.heightMm / 10), min: 50, max: 600, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
     const d = (key.startsWith('edge') ? edgeDims : selDims).find((x) => x.key === key);
     if (!d) return null;
     const [min, max] = key.startsWith('edge') ? [300, MAX_SPAN_MM] : rangeOf(key);
@@ -533,6 +583,7 @@ export default function App() {
       const same = Math.abs(roomEdge(room, Number(em[1])).len - mm) < 5;
       if (!same && !commit(setEdgeLength(plan, room.id, Number(em[1]), mm))) return T.tooNarrow;
     } else if (sm) commit(moveSplit(plan, room.id, Number(sm[1]), mm));
+    else if (selObstacle?.stair && (key === 'sw' || key === 'sh')) setStair(selObstacle, key === 'sw' ? { widthMm: mm } : { heightMm: mm });
     else if (selObstacle && ['ow', 'od', 'ox', 'oy'].includes(key)) {
       const o = selObstacle;
       const next = key === 'ow' ? { ...o, w: mm, ...(o.kind === 'column-round' ? { d: mm } : {}) } : key === 'od' ? { ...o, d: mm } : key === 'ox' ? { ...o, x: box.minX + mm } : { ...o, y: box.minY + mm };
@@ -627,22 +678,25 @@ export default function App() {
     // the price waits until every room is tiled or not tiled, one tiled at least (Tai 2026-12-09): from
     // any step (the bar's button, the step pill), it says which rooms are left and goes to the first
     if (i === 2 && !canPrice(plan)) {
-      const open = openRooms(plan);
-      setFlash(open.length ? T.notChosen(roomList(open.map((r) => r.name))) : T.needOneTile);
-      if (!open.length && step === 1) return;
+      // rooms with no tile, and rooms whose pattern is not set yet (Tai 2026-12-09), each said apart
+      const open = openRooms(plan), unset = unsetRooms(plan);
+      const left = [open.length ? T.notChosen(roomList(open.map((r) => r.name))) : '', unset.length ? T.patternNotSet(roomList(unset.map((r) => r.name))) : ''].filter(Boolean);
+      setFlash(left.length ? left.join(' · ') : T.needOneTile);
+      if (!left.length && step === 1) return;
       i = 1;
     }
     setStep(i);
-    // the tile step opens on the current room if it is not chosen yet, else on the nearest one that is
-    // not (its shop up); every room chosen: the current room's card
-    const target = i === 1 && roomStatus(room) !== 'open' ? (nextOpenRoom(plan, room.id) ?? room.id) : room.id;
+    // the tile step opens on the current room if it has something left to choose, else on the nearest one
+    // that has: its shop up, or its patterns if only the pattern is left; every room done: the current room's card
+    const target = i === 1 && !isLeft(room) ? (nextLeftRoom(plan, room.id) ?? room.id) : room.id;
     if (target !== room.id) setRoomId(target);
-    const shop = i === 1 && roomStatus(plan.rooms.find((r) => r.id === target) ?? room) === 'open';
-    setRoomCard(i === 1 && !shop);
-    // with the shop up, look down at the floor straight away (the step's own view comes back when it closes)
-    viewBeforeSheet.current = shop ? stepView(i) : null;
-    setView(shop ? 'top' : stepView(i));
-    setSheet(i === 2 ? 'price' : shop ? 'tile' : null);
+    const status = roomStatus(plan.rooms.find((r) => r.id === target) ?? room);
+    const up = i !== 1 ? null : status === 'open' ? 'tile' : status === 'unset' ? 'pattern' : null;
+    setRoomCard(i === 1 && !up);
+    // with a sheet up, look down at the floor straight away (the step's own view comes back when it closes)
+    viewBeforeSheet.current = up ? stepView(i) : null;
+    setView(up ? 'top' : stepView(i));
+    setSheet(i === 2 ? 'price' : up);
     setPad(null);
     setSel(null);
     setEdgeSel(null);
@@ -673,11 +727,32 @@ export default function App() {
   };
   const addObstacle = (kind: ObstacleKind) => {
     setRoomCard(false);
-    const s = OBSTACLE_SIZE[kind];
-    const o = { id: newId(), kind, w: s.w, d: s.d, x: Math.round((box.minX + box.maxX - s.w) / 2), y: Math.round((box.minY + box.maxY - s.d) / 2), tiledUnder: false };
-    updateRoom((r) => ({ ...r, obstacles: [...r.obstacles, o] }));
+    // a stair is worked out by stair_project's rules (stair.ts): its box comes from them
+    const spec = kind === 'stair' ? defaultStair() : undefined;
+    const s = spec ? stairPlan(spec) : OBSTACLE_SIZE[kind];
+    const o: Obstacle = { id: newId(), kind, w: s.w, d: s.d, x: Math.round((box.minX + box.maxX - s.w) / 2), y: Math.round((box.minY + box.maxY - s.d) / 2), tiledUnder: false, ...(spec ? { stair: spec } : {}) };
+    updateRoom((r) => ({ ...r, obstacles: [...r.obstacles, moveWithin(o, o.x, o.y, box)] }));
     setSheet(null);
     setSel({ kind: 'obstacle', id: o.id });
+  };
+  /** A stair changed (shape, turn, side, width, height): worked out again, its middle kept where it was, kept in the room's box. */
+  const setStair = (o: Obstacle, patch: Partial<StairSpec>) => {
+    if (!o.stair) return;
+    const spec = { ...o.stair, ...patch };
+    const p = stairPlan(spec);
+    const next = { ...o, stair: spec, w: p.w, d: p.d };
+    updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? moveWithin(next, o.x + (o.w - p.w) / 2, o.y + (o.d - p.d) / 2, box) : x)) }));
+  };
+  // the stair card turned to its shapes
+  const [stairShapes, setStairShapes] = useState(false);
+  useEffect(() => setStairShapes(false), [sel?.id]);
+  /** A balcony off the picked room, on its side facing the view (balcony.ts). */
+  const addBalconyHere = () => {
+    const cam = sceneRef.current?.viewDir();
+    const next = addBalcony(plan, room.id, cam ? { x: -cam.x, y: -cam.y } : undefined);
+    setRoomCard(false);
+    if (commit(next)) setRoomId(next.rooms[next.rooms.length - 1].id);
+    else setFlash(T.noBalconySpace);
   };
 
   // ---- taps and drags on the 3D view (latest state read through refs: listeners are set once)
@@ -735,6 +810,16 @@ export default function App() {
       if (rid) setRoomId(rid);
       setRoomCard(!!rid);
       setNaming(false);
+      return;
+    }
+    // the tile step: a stair tapped opens the shop for its treads and landings (its own tile)
+    const oid = step === 1 ? scene.pickObstacle(x, y) : null;
+    const stairRoom = oid ? plan.rooms.find((r) => r.obstacles.some((o) => o.id === oid && stairOf(o))) : undefined;
+    if (oid && stairRoom) {
+      setRoomId(stairRoom.id);
+      setSel({ kind: 'obstacle', id: oid });
+      setRoomCard(false);
+      openSheet('stairTile');
       return;
     }
     const rid = scene.pickRoom(x, y);
@@ -1010,6 +1095,8 @@ export default function App() {
     // a tile's card (Tai 2026-12-08, after a shop's product card): the tile, the room, its name, its
     // price a square metre, and the way into the shop; the whole card is that one tap
     const title = fin ? product.name : roomStatus(room) === 'bare' ? T.notTiled : T.noTileYet;
+    // its tile chosen, its pattern not set yet: says so, and the card goes straight to the patterns
+    const unset = roomStatus(room) === 'unset';
     const base = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
     return (
       <FloatCard
@@ -1020,10 +1107,11 @@ export default function App() {
         title={title}
         insets={insets}
         body={
-          <button type="button" className="tile-card" aria-label={`${room.name} ${title} · ${T.change}`} onClick={() => openSheet('tile')}>
+          <button type="button" className="tile-card" aria-label={`${room.name} ${title}${unset ? ` · ${T.patternUnset}` : ''} · ${T.change}`} onClick={() => openSheet(unset ? 'pattern' : 'tile')}>
             <span className={fin ? 'tile-card-pic' : 'tile-card-pic empty'} style={fin ? { backgroundColor: base, backgroundImage: swatch ? `url(${swatch})` : undefined } : undefined} />
             <small>{room.name}</small>
             <b>{title}</b>
+            {unset && <span className="tile-card-due">{T.patternUnset}</span>}
             <span className="tile-card-foot">
               {fin && (
                 <b className="num">
@@ -1057,6 +1145,57 @@ export default function App() {
           caption={selOpening.kind === 'door' ? T.doorN(openingNo) : T.openN(openingNo)}
           title={`${T.width} ${fmt(selOpening.widthMm / 1000)} ${T.metre}`}
           tools={doorTools(selOpening)}
+          insets={insets}
+        />
+      );
+    }
+    if (selObstacle && selObstacle.stair && selStair) {
+      // a stair (stair.ts): its shape (the card turns to the three), turned, mirrored, its height, removed
+      const o = selObstacle, spec = selObstacle.stair;
+      return (
+        <FloatCard
+          scene={scene}
+          anchor={() => scene.pointOnScreen({ x: o.x + o.w / 2, y: o.y + o.d / 2 }, 0.3)}
+          caption={T.obstacleKinds.stair}
+          title={T.stair.title(selStair.sol.n, fmt(spec.heightMm / 1000))}
+          row={
+            stairShapes ? (
+              <div className="float-card-row">
+                {STAIR_SHAPES.map((sh) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    aria-pressed={spec.shape === sh}
+                    onClick={() => {
+                      setStair(o, { shape: sh });
+                      setStairShapes(false);
+                    }}
+                  >
+                    <span className="float-card-icon">
+                      <ICON.stair size={20} aria-hidden="true" />
+                    </span>
+                    {T.stair.shapes[sh]}
+                  </button>
+                ))}
+              </div>
+            ) : undefined
+          }
+          tools={[
+            { key: 'shape', label: T.stair.shapes[spec.shape], icon: ICON.stair, onClick: () => setStairShapes(true) },
+            { key: 'turn', label: T.stair.turn, icon: ICON.rotate, onClick: () => setStair(o, { rot: ((spec.rot + 1) % 4) as StairSpec['rot'] }) },
+            { key: 'mirror', label: T.stair.mirror, icon: ICON.flip, onClick: () => setStair(o, { turn: spec.turn === 'RIGHT' ? 'LEFT' : 'RIGHT' }) },
+            { key: 'height', label: T.stair.height, icon: ICON.height, onClick: () => openPad('sh') },
+            {
+              key: 'del',
+              label: T.remove,
+              icon: ICON.trash,
+              danger: true,
+              onClick: () => {
+                updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== o.id) }));
+                setSel(null);
+              },
+            },
+          ]}
           insets={insets}
         />
       );
@@ -1111,6 +1250,23 @@ export default function App() {
       );
     }
     if (!roomCard) return null;
+    const removeThis = {
+      key: 'del',
+      label: T.removeRoom,
+      icon: ICON.trash,
+      danger: true,
+      disabled: plan.rooms.length < 2,
+      onClick: () => {
+        const next = removeRoom(plan, room.id);
+        if (commit(next)) {
+          setRoomId(next.rooms[0].id);
+          setRoomCard(false);
+        }
+      },
+    };
+    // a balcony keeps its name (no list of room names) and takes no stair or balcony of its own
+    if (isBalcony(room))
+      return <FloatCard scene={scene} anchor={pinOn(scene)} pin caption={room.name} title={`${fmt(areaM2)} ${T.units.m2}`} tools={[{ ...removeThis, label: T.remove }]} insets={insets} />;
     // two or more of its kind: their numbers to pick, under the name while renaming
     const nums = roomNumbers(plan, room.id);
     return (
@@ -1149,20 +1305,8 @@ export default function App() {
               if (!commit(addHole(plan, room.id))) setFlash(T.noHoleSpace);
             } },
           { key: 'stair', label: T.obstacleKinds.stair, icon: ICON.stair, onClick: () => addObstacle('stair') },
-          {
-            key: 'del',
-            label: T.removeRoom,
-            icon: ICON.trash,
-            danger: true,
-            disabled: plan.rooms.length < 2,
-            onClick: () => {
-              const next = removeRoom(plan, room.id);
-              if (commit(next)) {
-                setRoomId(next.rooms[0].id);
-                setRoomCard(false);
-              }
-            },
-          },
+          { key: 'balcony', label: T.balcony, icon: ICON.balcony, onClick: addBalconyHere },
+          removeThis,
         ]}
         insets={insets}
       />
@@ -1290,7 +1434,7 @@ export default function App() {
       );
     return null;
   };
-  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2] };
+  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2], stairTile: T.pickTile };
   const spec = pad ? padSpec(pad) : null;
   const walls = wallsByStep[step];
   const last = T.steps.length - 1;
@@ -1303,6 +1447,7 @@ export default function App() {
           plan={dPlan}
           groups={groups}
           floors={laid}
+          stairs={laidStairs}
           showCuts={showCuts}
           walls={walls}
           selected={selObstacle?.id ?? null}
@@ -1439,6 +1584,7 @@ export default function App() {
             recent={tried.map(productOf)}
             onChoose={chooseProduct}
             onPattern={() => openSheet('pattern')}
+            patternDue={roomStatus(room) === 'unset'}
             onApply={plan.rooms.length > 1 ? () => openSheet('apply') : undefined}
             bare={roomStatus(room) === 'bare'}
             onNoTile={() => {
@@ -1452,13 +1598,36 @@ export default function App() {
               setRoomCard(true);
             }}
           />
+        ) : sheet === 'stairTile' && selObstacle && selStair ? (
+          // a stair's treads and landings: their own tile (until one is picked, its room's); no pattern to pick
+          <ShopSheet
+            room={T.stairIn(room.name)}
+            areaM2={pq.rooms.find((r) => r.roomId === `stair:${selObstacle.id}`)?.areaM2 ?? 0}
+            current={stairFinish(room, selObstacle) ? productOf(stairFinish(room, selObstacle)!.productId) : null}
+            recent={tried.map(productOf)}
+            onChoose={(p) => chooseStairProduct(selObstacle, p)}
+            bare={stairStatus(room, selObstacle) === 'bare'}
+            noTileLabel={T.noTileStair}
+            onNoTile={() => {
+              updateRoom((x) => ({ ...x, obstacles: x.obstacles.map((q) => (q.id === selObstacle.id ? { ...q, finish: null } : q)) }));
+              setSheet(null);
+              setSel(null);
+            }}
+            onClose={() => {
+              setSheet(null);
+              setSel(null);
+            }}
+          />
         ) : sheet === 'pattern' ? (
           <StepSheet label={T.pattern}>
             <SheetHead title={T.pattern} onBack={() => openSheet('tile')} onClose={() => {
               setSheet(null);
               setRoomCard(true);
             }} />
-            <div className="sheet-body shop-body">{sheetBody('pattern')}</div>
+            <div className="sheet-body shop-body">
+              {roomStatus(room) === 'unset' && <p className="hint pattern-due">{T.patternPick}</p>}
+              {sheetBody('pattern')}
+            </div>
           </StepSheet>
         ) : sheet ? (
           <Sheet title={sheetTitle[sheet]} onClose={() => setSheet(null)}>
@@ -1470,8 +1639,8 @@ export default function App() {
           areaM2={live ? shown.rooms.reduce((t, r) => t + roomAreaMm2(r) / 1e6, 0) : pq.rooms.reduce((t, r) => t + r.areaM2, 0)}
           totalThb={pq.totals.all}
           picked={step === 0 ? { name: room.name, areaM2 } : undefined}
-          left={step === 1 ? openRooms(plan).length : 0}
-          nextLabel={step === 0 ? T.toTiles : step === 1 ? (openRooms(plan).length ? T.nextRoom : T.steps[2]) : T.next}
+          left={step === 1 ? leftRooms(plan).length : 0}
+          nextLabel={step === 0 ? T.toTiles : step === 1 ? (nextLeft ? (nextLeftUnset ? T.nextPattern : T.nextRoom) : T.steps[2]) : T.next}
           first={step === 0}
           last={step === last}
           canQuote={groups.length > 0}
@@ -1484,16 +1653,15 @@ export default function App() {
             setEdgeSel(null);
             setHoleSel(null);
             setRoomCard(true);
-            setNaming(true);
+            setNaming(!isBalcony(room));
           }}
           onBack={() => goStep(step - 1)}
           onNext={() => {
-            // the tile step with rooms left: the nearest one, its shop up
-            const next = step === 1 && openRooms(plan).length ? nextOpenRoom(plan, room.id) : null;
-            if (!next) return goStep(step + 1);
-            setRoomId(next);
+            // the tile step with rooms left: the next one, its shop up, or its patterns if only they are left
+            if (!nextLeft) return goStep(step + 1);
+            setRoomId(nextLeft);
             setRoomCard(false);
-            openSheet('tile');
+            openSheet(nextLeftUnset ? 'pattern' : 'tile');
           }}
           onQuote={() => {
             // the pictures for the quote: the whole unit, and a detail of each floor: a 3.2 x 2.6 m sample laid

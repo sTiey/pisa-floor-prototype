@@ -144,7 +144,7 @@ function fill(map: RoomMap, rings: Polygon[], value: number) {
  * room's inside: every room's own floor is laid last, so a point inside a room is always that room's.
  * At most `maxSide` cells a side, none finer than `minCellMm`.
  */
-export function roomMap(rooms: { poly: Polygon; holes?: Polygon[] }[], growMm: number, maxSide = 1024, minCellMm = 10): RoomMap {
+export function roomMap(rooms: { poly: Polygon; holes?: Polygon[] }[], growMm: number, maxSide = 1024, minCellMm = 10, outdoor: { poly: Polygon; holes?: Polygon[] }[] = []): RoomMap {
   const all = rooms.flatMap((r) => r.poly);
   if (!all.length) return { data: new Uint8Array(1), w: 1, h: 1, minX: 0, minY: 0, cellMm: 1 };
   const b = bbox(all);
@@ -162,6 +162,8 @@ export function roomMap(rooms: { poly: Polygon; holes?: Polygon[] }[], growMm: n
   });
   shaped.forEach((rings, i) => fill(map, inflatePaths(rings.map(toClip), growMm * perMm, JoinType.Miter, EndType.Polygon).map(fromClip), Math.min(255, i + 1)));
   shaped.forEach((rings, i) => fill(map, rings, Math.min(255, i + 1)));
+  // floors outside the house (a balcony) are outside, however close to a room's grown edge
+  for (const r of outdoor) fill(map, [r.poly, ...(r.holes ?? [])], 0);
   return map;
 }
 

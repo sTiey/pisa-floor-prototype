@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Product } from '../catalog/types';
 import type { Layout } from '../engine/types';
 import type { FloorGroup } from '../plan/floors';
+import type { StairFloor } from '../plan/stairs';
 import type { Plan } from '../plan/types';
 import type { Insets } from '../render/fit';
 import type { DimSpec, DoorSpec, Outline } from '../render/annotations';
@@ -14,6 +15,14 @@ export interface FloorItem {
   groutHex: string;
 }
 
+/** A tiled stair: its steps laid (the quote's own layouts), its tile. */
+export interface StairItem {
+  floor: StairFloor;
+  layouts: Layout[];
+  product: Product;
+  groutHex: string;
+}
+
 /**
  * The 3D plan, filling the screen. The camera refits when `view` changes (preset angle), and when
  * the room being edited goes off screen after an edit (then from above); otherwise it stays put.
@@ -22,6 +31,7 @@ export function Viewer(props: {
   plan: Plan;
   groups: FloorGroup[];
   floors: FloorItem[];
+  stairs?: StairItem[];
   showCuts: boolean;
   walls: boolean;
   selected: string | null;
@@ -46,7 +56,8 @@ export function Viewer(props: {
   }, [host]);
   // the plan first: the floors read its rooms for the shading along the walls
   useEffect(() => scene?.setPlan(plan, groups), [scene, plan, groups]);
-  useEffect(() => scene?.setFloors(floors, showCuts), [scene, plan, floors, showCuts]);
+  const stairs = props.stairs;
+  useEffect(() => scene?.setFloors(floors, showCuts, stairs), [scene, plan, floors, showCuts, stairs]);
   useEffect(() => scene?.setWalls(walls), [scene, walls]);
   useEffect(() => scene?.setSelected(selected), [scene, selected]);
   useEffect(() => scene?.setSelectedRoom(selectedRoom), [scene, selectedRoom]);

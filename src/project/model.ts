@@ -36,6 +36,8 @@ export type RoomShape =
 export interface Finish {
   productId: string;
   pattern: PatternId;
+  /** The pattern was chosen on the tile step, not just the one that came with the tile (plan/progress.ts). */
+  patternSet?: boolean;
   dir: Dir;
   start: StartMode;
   jointMm: number;

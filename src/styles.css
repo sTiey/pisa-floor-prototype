@@ -455,6 +455,11 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .tile-card > small { font-size: var(--fs-xs); color: var(--c-muted); }
 .tile-card > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; }
 .tile-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding: 0 1px 0 6px; }
+/* a tile chosen, its pattern not set yet (Tai 2026-12-09): a small amber mark, here and on the shop's way to the patterns */
+.tile-card-due { display: flex; align-items: center; gap: 5px; padding: 0 6px; font-size: var(--fs-xs); font-weight: 600; color: #92400e; line-height: 1.4; }
+.tile-card-due::before, .due-dot { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c-cut); }
+.due-dot { margin-right: 6px; }
+.pattern-due { margin: 0 0 var(--sp-2); }
 .tile-card-foot b { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
 .tile-card-foot b small { margin-left: 2px; font-size: var(--fs-xs); font-weight: 400; color: var(--c-muted); }
 .tile-card-shop { flex: none; width: 36px; height: 36px; margin-left: auto; display: grid; place-items: center; border-radius: 12px; background: var(--c-navy); color: var(--c-on-navy); }

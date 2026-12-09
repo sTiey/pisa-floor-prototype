@@ -1,5 +1,6 @@
 import { difference, FillRule, union } from 'clipper2-ts';
 import { perimeter, signedArea } from './geometry';
+import { stairOf } from './stair';
 import type { Door, FloorRegion, Obstacle, Polygon, Pt } from './types';
 
 /** A rectangle of floor: lower-left corner and size, mm. */
@@ -198,6 +199,9 @@ const ON_WALL_MM = 5;
 const ccw = (p: Polygon): Polygon => (signedArea(p) < 0 ? [...p].reverse() : p);
 
 export function obstaclePath(o: Obstacle): Polygon {
+  // a stair takes its flights and landings (an L is not its box)
+  const st = stairOf(o);
+  if (st) return st.footprint.map((q) => ({ x: o.x + q.x, y: o.y + q.y }));
   if (o.kind === 'column-round') {
     const r = o.w / 2, cx = o.x + r, cy = o.y + r;
     return Array.from({ length: ROUND_SEGMENTS }, (_, i) => {
