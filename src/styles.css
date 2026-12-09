@@ -35,6 +35,10 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+/* an app in the hand, not a page (Tai 2026-12-09): a long press picks up no text and opens no callout, a tap
+   leaves no grey flash, and the page itself never zooms or bounces: fingers on the view work the 3D only
+   (.stage: touch-action none), elsewhere they scroll a list at most; a field typed in still selects */
+html, body { overscroll-behavior: none; }
 body {
   font-family: var(--font);
   font-size: var(--fs-md);
@@ -42,7 +46,14 @@ body {
   color: var(--c-text);
   background: var(--c-bg);
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y;
 }
+input:not([type='checkbox']), textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img { -webkit-user-drag: none; }
 input, button, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: none; box-shadow: var(--focus); }
