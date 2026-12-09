@@ -3,8 +3,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
+import { insideRoom } from './downlights';
+import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product } from '../catalog/types';
-import { bbox, nestHoles, rotate, signedArea } from '../engine/geometry';
+import { bbox, nestHoles, polygonArea, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
 import { difference, FillRule, union } from 'clipper2-ts';
@@ -38,7 +41,11 @@ const DOOR_H = 2.0;
 const WALL_CUT_H = 0.3;
 const WALL_DOWN_H = 0.06;
 const OBSTACLE_H: Record<Obstacle['kind'], number> = { column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 };
-const ROUGHNESS: Record<Product['finish'], number> = { polished: 0.06, gloss: 0.16, matte: 0.55, structured: 0.72 };
+// A floor's mean roughness by its finish, every material alike (a scanned roughness picture is scaled to
+// average it). matte and structured are a glazed porcelain's, not a rough stone's: at 0.55 / 0.72 a
+// wood-look tile mirrored nothing at all (Tai 2026-12-09). structured is a satin wood's, after Tai's photo of
+// a real floor (a broad sheen along the planks, the grain glinting): 0.3; at 0.45 it still looked flat.
+const ROUGHNESS: Record<Product['finish'], number> = { polished: 0.06, gloss: 0.16, matte: 0.4, structured: 0.3 };
 const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss: 0.3, matte: 0.6, structured: 1 };
 // Scanned material images: pushed up because the room light from every side flattens fine relief
 // (vault lesson ambient-light-flattens-normal-maps), less for glossy faces where it would read as ripples.
@@ -271,6 +278,10 @@ const DARK_FLOOR = 0.12;
 const SCREED_M = 2;
 /** The walls' paint: a warm off-white, a touch below white so they frame the floor instead of glaring beside it. */
 const WALL_PAINT = '#ebe6dd';
+/** The plaster's picture covers this many metres; how deep its relief shows under the paint; its mean roughness (eggshell paint). */
+const PLASTER_PIC_M = 1;
+const PLASTER_RELIEF = 1;
+const PLASTER_ROUGH = 0.8;
 /** How much grout one sand image covers (m): grains under a millimetre. */
 const GROUT_M = 0.3;
 
@@ -301,14 +312,63 @@ function headsGeometry(): THREE.BufferGeometry {
 /** The dot to take hold of, just behind the head (as in the reference: arrowhead over a dot). */
 const dotGeometry = () => new THREE.SphereGeometry(0.075, 24, 12).scale(1, 0.55, 1).translate(0.04, 0.04, 0);
 
-/** The lamp's strength at ceiling height (cd), and the exposure that keeps the floor as bright as without it (light floors kept their veins). */
-const LAMP_I = 6;
-const LAMP_EXPOSURE = 0.86;
+/**
+ * Inside the rooms only their own downlights (interiorLight.ts, Tai 2026-12-09): FLOOR_LIGHT is a floor's
+ * mean light from them, DOWNLIGHT_COLOUR theirs (a 4000 K "cool white", kept near white so the tiles'
+ * colours stay true), ROOM_EXPOSURE the exposure the room view is drawn at over each product's metering.
+ */
+const FLOOR_LIGHT = 4;
+const DOWNLIGHT_COLOUR = '#fff4ea';
+const ROOM_EXPOSURE = 0.86;
+/** The sky's light, on what is outside only. */
+const SKY_LIGHT = 0.62;
 /** The ground under the quote's picture of the whole unit: the quote's cover band (styles.css .quote-cover). */
 const QUOTE_GROUND = '#eef0f3';
 /** How long the view holds still before the occlusion is worked out, and how much of it is laid on. */
 const AO_WAIT_MS = 200;
 const AO_AMOUNT = 0.85;
+/**
+ * The light the room throws back (Tai 2026-12-09, more real): a probe looks round the biggest room from
+ * where a person stands, its ceiling on (an unseen ceiling, there for the probe only), and sees the floor
+ * and walls under the downlights; it looks twice, the second time with the first look's light on, so the
+ * ceiling and the walls throw back light too. That light falls only inside (interiorLight.ts): oak warms
+ * the walls, dark stone greys them, as in a real room. Looked round again only when what it sees changes.
+ */
+const PROBE_I = 1;
+const PROBE_WAIT_MS = 120;
+const PROBE_EYE_M = 1.2;
+/** How many times the probe looks round, each with the last look's light on: light bouncing that many times. */
+const PROBE_BOUNCES = 3;
+
+
+/** The sun's shadow box, in plan spans: half its width round the plan's middle, and its depth along the light. */
+const SHADOW_HALF_W = 1.5;
+const SHADOW_DEPTH = 5;
+/**
+ * Shadows sharp where they meet what casts them, softer further off (Tai 2026-12-09, more real; one even
+ * blur all along read as a stain on white stone): three's VSM edge is narrowed by how far the shadowed
+ * point lies behind its caster along the light. That distance (depth units x span x SHADOW_DEPTH) and the
+ * blur (shadow.radius texels of a map 2 x SHADOW_HALF_W spans wide) both grow with the plan, so their
+ * ratio is the same in a 3 m room and a 100 m plan and the shader needs nothing more than it is given.
+ * PENUMBRA_TAN: how fast an edge widens with distance (soft daylight); CONTACT_MIN: the sharpest it gets,
+ * as a share of the full blur. Costs no extra look-up in the shadow map.
+ */
+const PENUMBRA_TAN = 0.08;
+const CONTACT_MIN = 0.12;
+{
+  const vsm = 'p_max = clamp( ( p_max - 0.3 ) / 0.65, 0.0, 1.0 );';
+  const k = ((SHADOW_DEPTH * PENUMBRA_TAN) / (4 * SHADOW_HALF_W)).toFixed(5);
+  // once only: a hot reload runs this module again on the chunk already changed
+  if (THREE.ShaderChunk.shadowmap_pars_fragment.includes('float contact')) void 0;
+  else if (THREE.ShaderChunk.shadowmap_pars_fragment.includes(vsm))
+    THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+      vsm,
+      `${vsm}
+						float contact = clamp( abs( d ) * ${k} * shadowMapSize.x / max( shadowRadius, 1.0 ), ${CONTACT_MIN.toFixed(3)}, 1.0 );
+						p_max = smoothstep( 0.5 - 0.5 * contact, 0.5 + 0.5 * contact, p_max );`,
+    );
+  else console.warn('scene: three changed its VSM shadow code; shadows stay evenly soft');
+}
 /**
  * A phone's screen is 3x: drawn at 2x and stretched, veins, grout lines and the labels came out soft;
  * the view is drawn at the screen's own ratio (up to 3). Drawing moving frames at 2x into a picture
@@ -331,12 +391,17 @@ export class FloorScene {
   /** Soft shading along the foot of the walls: shown with the walls. */
   private aoGroup = new THREE.Group();
   private grid = gridFloor();
+  /** The sun: what is outside only (interiorLight.ts). */
   private sun = new THREE.DirectionalLight(0xfff1e0, 2.4);
-  /**
-   * A lamp over the plan, as in a room: walls brighter towards the top, columns shaded down their
-   * length, a highlight on a glossy floor. The light from all round alone lit every wall one flat tone.
-   */
-  private lamp = new THREE.PointLight(0xfff8f0, LAMP_I, 0, 2);
+  /** In the scene from the start (at 0 until its first look round), so no material is built again when it lights up. */
+  private probe = new THREE.LightProbe(undefined, 0);
+  private probeCam = new THREE.CubeCamera(0.05, 500, new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType }));
+  private probeStale = false;
+  private probeStaleAt = 0;
+  private probeBaking = false;
+  /** The room as it really stands, unseen by the view (layer UNSEEN): the ceiling, every wall at full height, the downlights' faces. */
+  private ceilingGroup = new THREE.Group();
+  private fullWalls = new THREE.Group();
   private plan: Plan | null = null;
   private groups: FloorGroup[] = [];
   /** Every room corner: what the view is fitted to. */
@@ -383,7 +448,10 @@ export class FloorScene {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     // less light from every side, more from the sun: shadows and fine relief read; exposure is
     // metered on each product in setFloor (exposure.ts)
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = SKY_LIGHT;
+    interiorUniforms.pisaGain.value = FLOOR_LIGHT;
+    interiorUniforms.pisaColor.value.set(DOWNLIGHT_COLOUR);
+    for (const c of this.probeCam.children) c.layers.enable(UNSEEN);
     this.scene.background = studioBackdrop();
 
     this.sun.castShadow = true;
@@ -393,7 +461,7 @@ export class FloorScene {
     this.sun.shadow.intensity = 0.85;
     this.sun.shadow.radius = 9;
     this.sun.shadow.blurSamples = 16;
-    this.scene.add(this.sun, this.sun.target, this.lamp, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
+    this.scene.add(this.sun, this.sun.target, this.probe, this.ceilingGroup, this.fullWalls, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -433,15 +501,70 @@ export class FloorScene {
         this.aoLevel = 0;
         for (const f of this.listeners) f();
       } else this.settle(performance.now());
+      if (this.probeStale && !this.probeBaking && !this.wallsMoving && performance.now() - this.probeStaleAt > PROBE_WAIT_MS) void this.bakeProbe();
     };
     loop();
+    // dev only: the scene from the console, to measure the picture (window.floorScene)
+    if (import.meta.env.DEV) Object.assign(window, { floorScene: this });
+  }
+
+  /** What the probe sees has changed (floors, rooms, walls, a picture loaded): it looks round again once that holds. */
+  private probeChanged() {
+    if (!this.halfFloat) return; // it reads half-float pictures; without, the room light alone as before
+    this.probeStale = true;
+    this.probeStaleAt = performance.now();
+  }
+
+  /** Looks round the biggest room from where a person stands and lights the room with what it saw. */
+  private async bakeProbe() {
+    this.probeStale = false;
+    const room = this.plan?.rooms.reduce<Plan['rooms'][number] | null>((m, r) => (!m || polygonArea(r.poly) > polygonArea(m.poly) ? r : m), null);
+    if (!room) return;
+    const at = insideRoom(room.poly, room.holes);
+    this.probeCam.position.set(at.x / 1000, (this.roomTop.get(room.id) ?? 0) + PROBE_EYE_M, -at.y / 1000);
+    this.probeBaking = true;
+    try {
+      // first with no light thrown back, then each time with the last look's: the light bouncing between
+      // floor, walls and ceiling as in a real room (with two looks the ceiling came out very dark)
+      let seen = await this.lookRound(null);
+      if (this.probeStale) return; // changed meanwhile: the next look round replaces it
+      for (let k = 1; k < PROBE_BOUNCES; k++) {
+        seen = await this.lookRound(seen.sh);
+        if (this.probeStale) return;
+      }
+      this.probe.sh.copy(seen.sh);
+      this.probe.intensity = PROBE_I;
+      this.dirty = true;
+    } catch {
+      // no light thrown back: the downlights alone
+    } finally {
+      this.probeBaking = false;
+    }
+  }
+
+  /** One look round from the probe's place, `thrown` as the light thrown back meanwhile (null: none); no labels, arrows or grid. */
+  private lookRound(thrown: THREE.SphericalHarmonics3 | null) {
+    // the room as it really stands (the whole walls, not the view's)
+    const hide = [...this.overlays(), this.grid.mesh, this.wallGroup, this.planWalls.group];
+    const shown = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    const keep = { sh: this.probe.sh.clone(), i: this.probe.intensity };
+    if (thrown) this.probe.sh.copy(thrown);
+    this.probe.intensity = thrown ? PROBE_I : 0;
+    this.probeCam.update(this.renderer, this.scene);
+    this.probe.sh.copy(keep.sh);
+    this.probe.intensity = keep.i;
+    hide.forEach((o, i) => (o.visible = shown[i]));
+    return LightProbeGenerator.fromCubeRenderTarget(this.renderer, this.probeCam.renderTarget);
   }
 
   private render() {
     this.scene.updateMatrixWorld();
     if (this.casterMoved()) this.renderer.shadowMap.needsUpdate = true;
-    if (this.mirrorY !== null)
-      this.reflection.update(this.renderer, this.scene, this.camera, this.mirrorY, [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh]);
+    if (this.mirrorY !== null) {
+      // the walls as the view shows them (cut down, laid flat) left out: the mirror sees them standing whole (fullWalls)
+      this.reflection.update(this.renderer, this.scene, this.camera, this.mirrorY, [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.wallGroup, this.planWalls.group, this.grid.mesh]);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -479,7 +602,8 @@ export class FloorScene {
 
   /** Once the view has held still: the occlusion, faded in over a few frames. */
   private settle(now: number) {
-    if (this.aoLevel >= 1 || now - this.movedAt < AO_WAIT_MS) return;
+    // the probe first: its light changes the picture, which would wipe the occlusion just laid
+    if (this.aoLevel >= 1 || now - this.movedAt < AO_WAIT_MS || this.probeStale || this.probeBaking) return;
     if (!this.halfFloat || this.aoFailed) {
       this.aoLevel = 1; // no occlusion: the view stays as drawn
       return;
@@ -694,6 +818,12 @@ export class FloorScene {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.wallGroup.add(mesh);
+    // the same wall standing whole, for the mirror and the probe, however the view shows this one
+    const whole = new THREE.Mesh(mesh.geometry.clone(), mesh.material);
+    whole.position.copy(mesh.position);
+    whole.rotation.copy(mesh.rotation);
+    whole.layers.set(UNSEEN);
+    this.fullWalls.add(whole);
     this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, p: { x: e.a.x + e.t.x * mid, y: e.a.y + e.t.y * mid }, n: e.normal, L, T, cuts });
   }
 
@@ -737,6 +867,7 @@ export class FloorScene {
     this.corners = plan.rooms.flatMap((r) => r.poly);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
+    this.clear(this.fullWalls);
     this.clear(this.skirtGroup);
     this.buildWalls(plan);
     for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster()));
@@ -806,18 +937,30 @@ export class FloorScene {
     this.sun.target.position.set(cx, 0, cz);
     const sc = this.sun.shadow.camera;
     // wide enough for the walls' shadows on the ground outside the rooms
-    sc.left = sc.bottom = -span * 1.5;
-    sc.right = sc.top = span * 1.5;
+    sc.left = sc.bottom = -span * SHADOW_HALF_W;
+    sc.right = sc.top = span * SHADOW_HALF_W;
     sc.near = 0.1;
-    sc.far = span * 5;
+    sc.far = span * SHADOW_DEPTH; // both also in the shadows' contact hardening
     sc.updateProjectionMatrix();
-    // over the middle of the plan; higher (and stronger, the same light under it) over a big plan, so the far rooms are not left dark
-    const lampH = Math.max(WALL_H - 0.15, span * 0.45);
-    this.lamp.position.set(cx, lampH, cz);
-    this.lamp.intensity = LAMP_I * (lampH / (WALL_H - 0.15)) ** 2;
+    // inside: each room's downlights and the map of the rooms (a room reaching over its walls' thickness)
+    // (the downlights' faces are not drawn into the floor's mirror: a few very bright pixels sampled over a
+    // rough floor's wide blur came out speckled and flickered; their highlights are worked out in the light)
+    setIndoors(plan, WALL_H, plan.wallMm.outer);
+    // the ceiling at the walls' height, facing down: unseen by the view, seen by the floor's mirror and
+    // the probe (plan y = -z: drawn mirrored, turned face down)
+    for (const c of this.ceilingGroup.children) (c as THREE.Mesh).geometry.dispose();
+    this.ceilingGroup.clear();
+    for (const r of plan.rooms) {
+      const s = new THREE.Shape(r.poly.map((p) => new THREE.Vector2(p.x / 1000, -p.y / 1000)));
+      s.holes = (r.holes ?? []).map((h) => new THREE.Path(h.map((p) => new THREE.Vector2(p.x / 1000, -p.y / 1000))));
+      const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).translate(0, WALL_H, 0), this.plaster());
+      ceiling.layers.set(UNSEEN);
+      this.ceilingGroup.add(ceiling);
+    }
 
     this.grid.place(cx, cz, span);
     this.drawSelection();
+    this.probeChanged();
     this.dirty = true;
   }
 
@@ -864,9 +1007,22 @@ export class FloorScene {
   private plaster(tint = WALL_PAINT): THREE.MeshStandardMaterial {
     const mat = this.plasterMats.get(tint);
     if (mat) return mat;
-    const normal = this.texture(`${import.meta.env.BASE_URL}textures/screed/concrete/normal.jpg`, false);
-    normal.repeat.set(1 / SCREED_M, 1 / SCREED_M);
-    const made = new THREE.MeshStandardMaterial({ color: tint, normalMap: normal, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.82 });
+    // the plaster's own surface (Tai 2026-12-09: Concrete016, ambientCG, CC0; walls and ceiling): its trowel
+    // relief and the uneven sheen of a painted wall (its roughness picture, scaled to average PLASTER_ROUGH);
+    // the colour stays the one even paint (its colour picture was not used: a wall must not look stained)
+    const at = (f: string) => {
+      const t = this.texture(`${import.meta.env.BASE_URL}textures/wall/plaster/${f}.jpg`, f === 'color', (img) => {
+        // the roughness picture scaled to average PLASTER_ROUGH
+        if (f === 'roughness') made.roughness = PLASTER_ROUGH / Math.max(0.02, FloorScene.average(img));
+        this.dirty = true;
+      });
+      t.repeat.set(1 / PLASTER_PIC_M, 1 / PLASTER_PIC_M);
+      return t;
+    };
+    // one even paint colour: the colour picture, even brought to the paint's brightness, came out blotchy (Tai 2026-12-09)
+    const made = new THREE.MeshStandardMaterial({ color: tint, normalScale: new THREE.Vector2(PLASTER_RELIEF, PLASTER_RELIEF), roughness: PLASTER_ROUGH });
+    made.normalMap = at('normal');
+    made.roughnessMap = at('roughness');
     this.plasterMats.set(tint, made);
     return made;
   }
@@ -899,6 +1055,7 @@ export class FloorScene {
     else if (onReady) this.waiting.set(url, [...(this.waiting.get(url) ?? []), onReady]);
     if (!t) {
       t = new THREE.TextureLoader().load(url, (loaded) => {
+        this.probeChanged();
         this.dirty = true;
         for (const f of this.waiting.get(url) ?? []) f(loaded.image as CanvasImageSource);
         this.waiting.delete(url);
@@ -913,6 +1070,18 @@ export class FloorScene {
   }
   private textures = new Map<string, THREE.Texture>();
   private waiting = new Map<string, ((img: CanvasImageSource) => void)[]>();
+
+  /** A data picture's average value, 0..1 (its red: a grey picture such as roughness), from a 16 x 16 sample. */
+  private static average(img: CanvasImageSource): number {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i];
+    return sum / (d.length / 4) / 255;
+  }
 
   /** Linear brightness of a picture's average colour (a 16 x 16 sample is plenty). */
   private static brightness(img: CanvasImageSource): number {
@@ -952,7 +1121,7 @@ export class FloorScene {
     const set = (albedo: number) => {
       this.metered.set(p.id, albedo);
       if (this.product === p.id) {
-        this.renderer.toneMappingExposure = exposureFor(albedo) * LAMP_EXPOSURE;
+        this.renderer.toneMappingExposure = exposureFor(albedo) * ROOM_EXPOSURE;
         this.dirty = true;
       }
     };
@@ -1017,12 +1186,13 @@ export class FloorScene {
       const obstacleShade = contactShade(around, 160, y, 0.16);
       if (obstacleShade) this.floorGroup.add(obstacleShade);
     }
+    this.probeChanged();
     this.dirty = true;
   }
 
-  /** A polished or gloss floor mirrors the room (reflection.ts); matte ones only the room light. */
+  /** Every floor mirrors the room (reflection.ts): a polished one sharp, a matte one blurred by its roughness. */
   private mirror(mat: THREE.MeshStandardMaterial, p: Product) {
-    if (!this.halfFloat || (p.finish !== 'polished' && p.finish !== 'gloss')) return;
+    if (!this.halfFloat) return;
     this.reflection.apply(mat);
     this.mirrorY = Math.max(this.mirrorY ?? -Infinity, p.thicknessMm / 1000);
   }
@@ -1080,12 +1250,20 @@ export class FloorScene {
     byFace.forEach((list, face) => {
       if (!list.length) return;
       if (real) {
+        // As rough as its finish says, the same scale as every other floor (Tai 2026-12-09: "every material
+        // meets the same physics"): the scanned roughness picture keeps its pattern but is scaled so it
+        // averages ROUGHNESS[finish]. It was finish x 1.4 x the picture, which left a structured teak at 0.33
+        // (varnished wood: each downlight a big bright blot on it) and a gloss stone at 0.03 (a mirror).
         const mat = new THREE.MeshStandardMaterial({
           map: this.texture(real.color, true),
           normalMap: this.texture(real.normal, false),
           normalScale: new THREE.Vector2(NORMAL_SCALE_REAL[p.finish], NORMAL_SCALE_REAL[p.finish]),
-          roughnessMap: this.texture(real.roughness, false),
-          roughness: Math.min(1, ROUGHNESS[p.finish] * 1.4),
+          roughness: ROUGHNESS[p.finish],
+        });
+        mat.roughnessMap = this.texture(real.roughness, false, (img) => {
+          // may well be over 1 (the shader keeps each pixel's roughness to 1 itself)
+          mat.roughness = ROUGHNESS[p.finish] / Math.max(0.02, FloorScene.average(img));
+          this.dirty = true;
         });
         this.mirror(mat, p);
         const mesh = new THREE.Mesh(mergeGeometries(list), mat);
@@ -1111,6 +1289,7 @@ export class FloorScene {
         mat.normalMap = this.faceTexture(px.normal, px.w, px.h, false);
         mat.color.set('#ffffff');
         mat.needsUpdate = true;
+        this.probeChanged();
         this.dirty = true;
       });
     });
@@ -1243,6 +1422,7 @@ export class FloorScene {
     this.aoGroup.visible = on;
     this.skirtGroup.visible = on;
     this.wallsMoving = true;
+    this.probeChanged();
     this.dirty = true;
     // columns and cabinets stand up with the walls, and lie flat with them
     if (changed && this.plan) this.setPlan(this.plan, this.groups);
@@ -1515,10 +1695,11 @@ export class FloorScene {
     const hide = [...this.overlays(), this.wallGroup, this.skirtGroup, this.planWalls.group];
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;
-    // no ceiling lamp: on a polished floor close up it shone as a white blot; the exposure makes up its light
-    const lampOn = this.lamp.visible;
-    this.lamp.visible = false;
-    const noLamp = 1 / LAMP_EXPOSURE;
+    // lit by the sun and the sky as they were made (no downlights, nor the room's light thrown back: a
+    // downlight on a polished floor close up shone as a white blot); the exposure makes up the room's light
+    const indoors = interiorUniforms.pisaOn.value;
+    interiorUniforms.pisaOn.value = 0;
+    const noLamp = 1 / ROOM_EXPOSURE;
     this.renderer.toneMappingExposure = exposure * noLamp;
     this.tween = null;
 
@@ -1581,7 +1762,7 @@ export class FloorScene {
       this.sun.target.updateMatrixWorld();
       this.sun.intensity = sun.i * 1.3;
       const albedo = this.metered.get(s.product.id);
-      this.renderer.toneMappingExposure = (albedo !== undefined ? exposureFor(albedo) * LAMP_EXPOSURE : exposure) * noLamp;
+      this.renderer.toneMappingExposure = (albedo !== undefined ? exposureFor(albedo) * ROOM_EXPOSURE : exposure) * noLamp;
       this.drawFull();
       floors[s.key] = this.cut({ x: (W - cw) / 2, y: (H - ch) / 2, w: cw, h: ch }, 900, 'image/jpeg');
       this.clear(this.floorGroup);
@@ -1597,7 +1778,7 @@ export class FloorScene {
     this.sun.intensity = sun.i;
 
     hide.forEach((o, i) => (o.visible = shown[i]));
-    this.lamp.visible = lampOn;
+    interiorUniforms.pisaOn.value = indoors;
     this.grid.mesh.visible = gridShown;
     this.renderer.toneMappingExposure = exposure;
     [this.controls.minDistance, this.controls.maxDistance] = range;
@@ -1623,6 +1804,8 @@ export class FloorScene {
     this.planWalls.clear();
     for (const t of this.textures.values()) t.dispose();
     this.reflection.dispose();
+    this.probeCam.renderTarget.dispose();
+    for (const c of this.ceilingGroup.children) (c as THREE.Mesh).geometry.dispose();
     this.ao?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

@@ -53,9 +53,12 @@ export class RestingAO {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number) {
     this.pass = new GTAOPass(scene, camera, Math.max(1, w), Math.max(1, h));
     this.pass.output = GTAOPass.OUTPUT.Off;
-    // reach about a hand's width: corners and contact, not a grey haze over the room; a thin
-    // thickness and a wide denoise, or a cabinet in front of a wall left a speckled halo on the wall
-    this.pass.updateGtaoMaterial({ radius: 0.3, distanceExponent: 1, thickness: 0.5, distanceFallOff: 1, scale: 1, samples: 16 });
+    // a corner darkest on its line and fading out slowly until it is hardly there (Tai 2026-12-09: the
+    // corners at rest were too dark, a band with an edge): a reach of 1 m, more samples close in
+    // (distanceExponent 2), and lighter (scale = power 0.5). Measured across a room's corner: 0.66 at the
+    // line, gone at 40-80 px (0.3 m reach, full strength) -> 0.81, 0.97 at 80 px, 0.99 at 160 px.
+    // A thin thickness and a wide denoise, or a cabinet in front of a wall left a speckled halo on the wall.
+    this.pass.updateGtaoMaterial({ radius: 1, distanceExponent: 2, thickness: 0.5, distanceFallOff: 1, scale: 0.5, samples: 16 });
     this.pass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 12, rings: 4, samples: 32 });
     this.quad = new FullScreenQuad(this.blend);
   }
