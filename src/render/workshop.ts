@@ -78,9 +78,9 @@ export function gridFloor() {
   };
 }
 
-/** Ground that shows only the shadows falling on it (walls and columns casting outside the room). */
+/** Ground that shows only the shadows falling on it (walls and columns casting outside the room): the building's shadow in the sun, plainly there (Tai 2026-12-09). */
 export function shadowGround(): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(GROUND, GROUND).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#1b2433', opacity: 0.16, depthWrite: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(GROUND, GROUND).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#1b2433', opacity: 0.28, depthWrite: false }));
   m.position.y = -PLINTH_M - 0.003;
   m.receiveShadow = true;
   m.renderOrder = 2;

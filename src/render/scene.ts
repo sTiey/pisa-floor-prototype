@@ -7,7 +7,7 @@ import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerat
 import { insideRoom } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product } from '../catalog/types';
-import { bbox, nestHoles, polygonArea, rotate, signedArea } from '../engine/geometry';
+import { bbox, nestHoles, pointInPolygon, polygonArea, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
 import { difference, FillRule, union } from 'clipper2-ts';
@@ -28,6 +28,7 @@ import { FloorReflection } from './reflection';
 import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
+import { floorOf, hides, lookedAt, type Floor } from './wallCut';
 
 /*
  * Plan (mm, y into the room) -> world (m): X = x, Z = -y, Y up.
@@ -322,6 +323,17 @@ const DOWNLIGHT_COLOUR = '#fff4ea';
 const ROOM_EXPOSURE = 0.86;
 /** The sky's light, on what is outside only. */
 const SKY_LIGHT = 0.62;
+/**
+ * Where the sun stands, from the plan's middle (Tai 2026-12-09: the building's shadow hugged the house):
+ * low, 35 degrees up, from the left of the room view (VIEW_DIR.room) and a little towards it, so the walls
+ * throw their shadow well out over the ground beside the house, where the view sees it. It lights only
+ * what is outside (interiorLight.ts), so a low sun costs the floors nothing. SUN_SPANS: how far off, in
+ * plan spans (inside the shadow box's depth, SHADOW_DEPTH).
+ */
+const SUN_DIR = new THREE.Vector3(-0.996, Math.tan(THREE.MathUtils.degToRad(35)), -0.087).normalize();
+const SUN_SPANS = 2.3;
+/** The quote's picture of the whole unit keeps the sun it was made with: high, on the camera's side (in plan spans). */
+const HERO_SUN = new THREE.Vector3(-0.6, 2, 0.9);
 /** The ground under the quote's picture of the whole unit: the quote's cover band (styles.css .quote-cover). */
 const QUOTE_GROUND = '#eef0f3';
 /** How long the view holds still before the occlusion is worked out, and how much of it is laid on. */
@@ -393,6 +405,8 @@ export class FloorScene {
   private grid = gridFloor();
   /** The sun: what is outside only (interiorLight.ts). */
   private sun = new THREE.DirectionalLight(0xfff1e0, 2.4);
+  /** Where the sun stands for the quote's picture of the whole unit (HERO_SUN). */
+  private heroSun = new THREE.Vector3();
   /** In the scene from the start (at 0 until its first look round), so no material is built again when it lights up. */
   private probe = new THREE.LightProbe(undefined, 0);
   private probeCam = new THREE.CubeCamera(0.05, 500, new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType }));
@@ -414,7 +428,10 @@ export class FloorScene {
   private footprint: Polygon[] = [];
   private handles: { h: Handle; obj: THREE.Group }[] = [];
   private skirtGroup = new THREE.Group();
-  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; p: Pt; n: Pt; L: number; T: number; cuts: WallCut[] }[] = [];
+  /** Each wall piece: its foot a..b on the room's edge (mid p, n pointing away from the room that built it), and whether only the ground lies beyond it (outside). */
+  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; a: Pt; b: Pt; p: Pt; n: Pt; outside: boolean; L: number; T: number; cuts: WallCut[] }[] = [];
+  /** Each room's floor as points, for what a wall hides of it (wallCut.ts). */
+  private roomFloors: { poly: Polygon; holes?: Polygon[]; floor: Floor }[] = [];
   private wallSide: THREE.Material | null = null;
   private wallCap: THREE.Material | null = null;
   private wallsUp = true;
@@ -560,13 +577,50 @@ export class FloorScene {
 
   private render() {
     this.scene.updateMatrixWorld();
-    if (this.casterMoved()) this.renderer.shadowMap.needsUpdate = true;
+    if (this.casterMoved()) this.layShadows();
     if (this.mirrorY !== null) {
       // the walls as the view shows them (cut down, laid flat) left out: the mirror sees them standing whole (fullWalls)
-      this.reflection.update(this.renderer, this.scene, this.camera, this.mirrorY, [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.wallGroup, this.planWalls.group, this.grid.mesh]);
+      this.reflection.update(this.renderer, this.scene, this.camera, this.mirrorY, this.notStanding());
     }
     this.renderer.render(this.scene, this.camera);
   }
+
+  /** Left out of the room as it really stands: the floors, the marks over them, the walls as the view shows them, the grid. */
+  private notStanding(): THREE.Object3D[] {
+    return [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.wallGroup, this.planWalls.group, this.grid.mesh];
+  }
+
+  /**
+   * The sun's shadows, laid by the room as it really stands: the walls standing whole (fullWalls) cast,
+   * however the view shows them (cut down, laid flat, switched off), so the building's shadow on the ground
+   * never moves with the view (Tai 2026-12-09). Laid in a pass of their own that draws nothing (an eye
+   * looking at nothing, onto one pixel): laid in the mirror's pass, as they were, the walls were hidden
+   * there and threw no shadow at all.
+   */
+  private layShadows() {
+    const hide = this.notStanding();
+    const was = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    const before = this.renderer.getRenderTarget();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.setRenderTarget(this.shadowPass);
+    this.renderer.render(this.scene, this.shadowEye);
+    this.renderer.setRenderTarget(before);
+    hide.forEach((o, i) => (o.visible = was[i]));
+  }
+  private shadowPass = new THREE.WebGLRenderTarget(1, 1);
+  /** Whether the walls standing whole cast the sun's shadows (not in the quote's pictures, which hide the walls). */
+  private castWalls(on: boolean) {
+    for (const w of this.fullWalls.children) w.castShadow = on;
+  }
+  /** Sees the unseen room too (whose walls cast); looks down from far below the ground, at nothing. */
+  private shadowEye = (() => {
+    const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
+    c.position.set(0, -1000, 0);
+    c.lookAt(0, -2000, 0);
+    c.layers.enable(UNSEEN);
+    return c;
+  })();
 
   /** Size (device pixels) the reflection and the occlusion are worked at. */
   private workSize(): THREE.Vector2 {
@@ -582,7 +636,7 @@ export class FloorScene {
     const now: number[] = [...this.sun.matrixWorld.elements, ...this.sun.shadow.camera.projectionMatrix.elements];
     this.scene.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
-      now.push(o.id, o.geometry.id, o.userData.shown ?? 0, ...o.matrixWorld.elements);
+      now.push(o.id, o.geometry.id, ...o.matrixWorld.elements);
     });
     const was = this.casters;
     this.casters = now;
@@ -786,6 +840,15 @@ export class FloorScene {
           this.addWall(e, 0, end, plan.wallMm.inner, []);
           this.skirtGroup.add(this.skirting(e.a, e.b, skirtMat));
         });
+    // what the walls step down for (updateWalls): each room's floor, and which walls have only the ground
+    // beyond them (no room, no other wall: a stub where a wall meets another's end is not an outer wall)
+    const inRoom = (q: Pt, r: { poly: Polygon; holes?: Polygon[] }) => pointInPolygon(q, r.poly) && !(r.holes ?? []).some((h) => pointInPolygon(q, h));
+    this.roomFloors = plan.rooms.map((r) => ({ poly: r.poly, holes: r.holes, floor: floorOf(r.poly, r.holes) }));
+    for (const w of this.walls) {
+      const off = w.T * 1000 + 40;
+      const q = { x: w.p.x + w.n.x * off, y: w.p.y + w.n.y * off };
+      w.outside = !plan.rooms.some((r) => inRoom(q, r)) && !this.footprint.some((f) => pointInPolygon(q, f));
+    }
     this.wallsMoving = true;
     // the same walls as a 2D plan: one outline round all the blocks
     const ccw = (q: Polygon) => (signedArea(q) < 0 ? [...q].reverse() : q);
@@ -815,37 +878,41 @@ export class FloorScene {
     const mesh = new THREE.Mesh(wallSolid(L, WALL_H - y0, T, cuts), [this.wallSide!, this.wallCap!]);
     mesh.position.set(cx / 1000, y0, -cy / 1000);
     mesh.rotation.y = Math.atan2(e.t.y, e.t.x);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.wallGroup.add(mesh);
-    // the same wall standing whole, for the mirror and the probe, however the view shows this one
+    // the same wall standing whole, for the mirror, the probe and the sun's shadows, however the view shows this one
     const whole = new THREE.Mesh(mesh.geometry.clone(), mesh.material);
     whole.position.copy(mesh.position);
     whole.rotation.copy(mesh.rotation);
+    whole.castShadow = true;
     whole.layers.set(UNSEEN);
     this.fullWalls.add(whole);
-    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, p: { x: e.a.x + e.t.x * mid, y: e.a.y + e.t.y * mid }, n: e.normal, L, T, cuts });
+    const foot = (s: number) => ({ x: e.a.x + e.t.x * s, y: e.a.y + e.t.y * s });
+    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, a: foot(s0), b: foot(s1), p: foot(mid), n: e.normal, outside: false, L, T, cuts });
   }
 
   /**
-   * Walls step out of the way like in a game: a wall standing between the camera and the spot the
-   * camera looks at drops to a low cut; the walls behind stay up. Looking down from above, or with the
-   * walls switched off, every wall is a low line. Heights ease towards their target; true while moving.
+   * Walls step out of the way like in a game, each piece on its own (wallCut.ts, Tai 2026-12-09): a piece
+   * drops to a low cut when it hides some of the floor of the room the view looks at (the room under the
+   * spot the camera turns round), or when it is an outer wall the camera sees from outside; the rest
+   * stand, so the other rooms keep their walls. Looking down from above, or with the walls switched off,
+   * every wall is a low line. Heights ease towards their target; true while moving.
    */
   private updateWalls(): boolean {
     if (!this.walls.length) return false;
     const cam = { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000 };
+    const camH = this.camera.position.y * 1000;
     const tgt = { x: this.controls.target.x * 1000, y: -this.controls.target.z * 1000 };
+    const room = lookedAt(tgt, this.roomFloors);
     const topDown = this.controls.getPolarAngle() < 0.35;
     const now = performance.now();
     const k = Math.min(1, (now - this.wallClock) / 140);
     this.wallClock = now;
     let moving = false;
     for (const w of this.walls) {
-      const sc = (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y;
-      const st = (tgt.x - w.p.x) * w.n.x + (tgt.y - w.p.y) * w.n.y;
-      const between = (sc > 50 && st < 0) || (sc < -50 && st > 0);
-      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || between ? WALL_CUT_H : w.y1;
+      const seenOutside = w.outside && (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y > 50;
+      const inTheWay = seenOutside || (!!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
+      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || inTheWay ? WALL_CUT_H : w.y1;
       const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
       if (h !== w.h) moving = true;
       w.h = h;
@@ -854,7 +921,7 @@ export class FloorScene {
       if (w.mesh.visible && w.mesh.userData.shown !== shown) {
         w.mesh.geometry.dispose();
         w.mesh.geometry = wallSolid(w.L, shown, w.T, w.cuts);
-        w.mesh.userData.shown = shown; // the shadows see the change (casterMoved)
+        w.mesh.userData.shown = shown;
       }
     }
     return moving;
@@ -932,9 +999,9 @@ export class FloorScene {
     const b = bbox(this.corners.length ? this.corners : [{ x: 0, y: 0 }]);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
     const span = Math.max(1, Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000);
-    // high sun: short wall shadows, so the whole floor stays readable
-    this.sun.position.set(cx - span * 0.6, span * 2, cz + span * 0.9);
     this.sun.target.position.set(cx, 0, cz);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, span * SUN_SPANS);
+    this.heroSun.copy(this.sun.target.position).addScaledVector(HERO_SUN, span);
     const sc = this.sun.shadow.camera;
     // wide enough for the walls' shadows on the ground outside the rooms
     sc.left = sc.bottom = -span * SHADOW_HALF_W;
@@ -1707,6 +1774,10 @@ export class FloorScene {
     // the colour of the quote's cover band (no workshop grid): the floors sit on the page like a product shot
     const bg = this.scene.background;
     this.scene.background = new THREE.Color(QUOTE_GROUND);
+    // under the sun it was made with, the walls (hidden here) casting nothing on the floors it lights
+    const sun = { p: this.sun.position.clone(), t: this.sun.target.position.clone(), i: this.sun.intensity };
+    this.sun.position.copy(this.heroSun);
+    this.castWalls(false);
     const gridShown = this.grid.mesh.visible;
     this.grid.mesh.visible = false;
     const f = fitView(bbox(this.corners), { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir: VIEW_DIR.room, insets: { top: 0, bottom: 0 }, marginM: 0.3 });
@@ -1739,7 +1810,6 @@ export class FloorScene {
     const pitch = THREE.MathUtils.degToRad(40);
     const dist = 0.55 / Math.tan(hfov / 2); // 1.1 m of floor across the picture
     const look = new THREE.Vector3(1, 0, -0.55).normalize(); // the eye's way, along the floor
-    const sun = { p: this.sun.position.clone(), t: this.sun.target.position.clone(), i: this.sun.intensity };
     const others = [this.roomGroup, this.aoGroup, this.grid.mesh, this.ground];
     const othersShown = others.map((o) => o.visible);
     for (const o of others) o.visible = false;
@@ -1776,6 +1846,7 @@ export class FloorScene {
     this.sun.target.position.copy(sun.t);
     this.sun.target.updateMatrixWorld();
     this.sun.intensity = sun.i;
+    this.castWalls(true);
 
     hide.forEach((o, i) => (o.visible = shown[i]));
     interiorUniforms.pisaOn.value = indoors;
@@ -1805,6 +1876,7 @@ export class FloorScene {
     for (const t of this.textures.values()) t.dispose();
     this.reflection.dispose();
     this.probeCam.renderTarget.dispose();
+    this.shadowPass.dispose();
     for (const c of this.ceilingGroup.children) (c as THREE.Mesh).geometry.dispose();
     this.ao?.dispose();
     this.renderer.dispose();
