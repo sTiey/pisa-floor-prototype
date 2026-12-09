@@ -53,6 +53,13 @@ describe('estimateLabor', () => {
 
   test('a 60x120 tile adds the large-tile rate', () => {
     expect(ids(estimateLabor({ ...base, tile: { lengthMm: 1200, widthMm: 600 } }))).toContain('layLarge');
+    expect(ids(estimateLabor({ ...base, tile: { lengthMm: 800, widthMm: 800 } }))).toContain('layLarge');
+  });
+
+  test('a long narrow plank is not a large tile, nor is 60x60 (Tai 2026-12-09: a 15x90 wood plank was charged it)', () => {
+    expect(ids(estimateLabor({ ...base, tile: { lengthMm: 900, widthMm: 150 } }))).not.toContain('layLarge');
+    expect(ids(estimateLabor({ ...base, tile: { lengthMm: 1200, widthMm: 200 } }))).not.toContain('layLarge');
+    expect(ids(estimateLabor({ ...base, tile: { lengthMm: 600, widthMm: 600 } }))).not.toContain('layLarge');
   });
 
   test('small and pressed ceramic tiles use their own laying rate', () => {

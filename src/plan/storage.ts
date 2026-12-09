@@ -1,5 +1,6 @@
 import { loadProject } from '../project/storage';
 import { fromV1 } from './migrate';
+import { tidyNames } from './names';
 import { isSimpleOrthogonal, validRoomShape } from './poly';
 import type { Plan } from './types';
 
@@ -17,7 +18,7 @@ function validPlan(p: Plan): boolean {
     (r) =>
       str(r?.id) && str(r.name) && Array.isArray(r.poly) && r.poly.every((q) => num(q?.x) && num(q?.y)) && isSimpleOrthogonal(r.poly) &&
       (r.holes === undefined || (Array.isArray(r.holes) && r.holes.every((h) => Array.isArray(h) && h.every((q) => num(q?.x) && num(q?.y))) && validRoomShape(r.poly, r.holes))) &&
-      Array.isArray(r.obstacles) && (r.finish === null || str(r.finish?.productId)) && typeof r.site?.wet === 'boolean',
+      Array.isArray(r.obstacles) && (r.finish === null || str(r.finish?.productId)) && (r.noTile === undefined || typeof r.noTile === 'boolean') && typeof r.site?.wet === 'boolean',
   );
   const ids = new Set(p.rooms.map((r) => r.id));
   const openingsOk = p.openings.every(
@@ -35,7 +36,8 @@ export function loadPlan(s: Pick<Storage, 'getItem'>): Plan | null {
       return v1 ? fromV1(v1) : null;
     }
     const p = JSON.parse(raw) as Plan;
-    return validPlan(p) ? p : null;
+    // a plan saved before rooms of a kind were numbered (two plain ห้องนอน) is numbered now
+    return validPlan(p) ? tidyNames(p) : null;
   } catch {
     return null;
   }

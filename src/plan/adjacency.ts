@@ -1,5 +1,6 @@
 import { pointInPolygon } from '../engine/geometry';
 import type { Polygon, Pt } from '../engine/types';
+import { tidyNames } from './names';
 import { edgeGeom, type EdgeGeom } from './poly';
 import { T } from '../text';
 import { box, BOX_MM, MIN_WIDTH_MM, newRoom, type Opening, type Plan } from './types';
@@ -178,19 +179,22 @@ export function addRoom(plan: Plan, roomId: string, edge: number): Plan {
   const far = near + s * d;
   const [c0, c1] = [Math.min(near, far), Math.max(near, far)];
   const poly = e.axis === 'x' ? box(lo, c0, hi - lo, c1 - c0) : box(c0, lo, c1 - c0, hi - lo);
-  const fresh = newRoom(nextName(plan), poly, A.finish);
+  // not dressed as the room beside it: open, for the tile step to walk to (Tai 2026-12-09)
+  const fresh = newRoom(nextName(plan), poly, null);
   const next = { ...plan, rooms: [...plan.rooms, fresh] };
-  return next.rooms.some((r) => r !== fresh && tooClose(r.poly, poly, plan.wallMm.inner)) ? plan : cleanOpenings(next);
+  // numbered after the rooms not yet named (ห้อง 1, 2… with no gaps)
+  return next.rooms.some((r) => r !== fresh && tooClose(r.poly, poly, plan.wallMm.inner)) ? plan : tidyNames(cleanOpenings(next), fresh.id);
 }
 
 /** Removes a room and the openings into it. The last room stays. */
 export function removeRoom(plan: Plan, roomId: string): Plan {
   if (plan.rooms.length <= 1 || !plan.rooms.some((r) => r.id === roomId)) return plan;
-  return {
+  // the rooms of its kind left are numbered again (one left: no number)
+  return tidyNames({
     ...plan,
     rooms: plan.rooms.filter((r) => r.id !== roomId),
     openings: plan.openings.filter((o) => o.roomA !== roomId && o.roomB !== roomId),
-  };
+  });
 }
 
 /** The openings of one room as gaps in its own edges (for a room B, the stretch on B's edge facing A's). */

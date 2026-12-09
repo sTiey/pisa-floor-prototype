@@ -10,6 +10,8 @@ export const T = {
   steps: ['แปลน', 'กระเบื้อง', 'สรุปราคา'],
   // ---- plan editor (round 4 words, picked by Antigravity: docs/thai-words-review.md)
   roomN: (n: number) => `ห้อง ${n}`,
+  /** rooms not yet named, as a kind: the caption over their number circles */
+  room: 'ห้อง',
   edgeN: (n: number) => `ขอบ ${n}`,
   pushEdge: (n: number) => `ลากขอบ ${n}`,
   splitEdge: 'แบ่งขอบ',
@@ -39,7 +41,7 @@ export const T = {
   coachOk: 'เข้าใจแล้ว',
   roomsCount: (n: number) => `${n} ห้อง`,
   roomName: 'ชื่อห้อง',
-  presets: { living: 'ห้องนั่งเล่น', bed: 'ห้องนอน', kitchen: 'ห้องครัว', bath: 'ห้องน้ำ', balcony: 'ระเบียง', hall: 'ทางเดิน' },
+  presets: { living: 'ห้องนั่งเล่น', bed: 'ห้องนอน', kitchen: 'ห้องครัว', bath: 'ห้องน้ำ', multi: 'ห้องอเนกประสงค์', garage: 'โรงจอดรถ', balcony: 'ระเบียง', hall: 'ทางเดิน' },
   splitPoint: 'จุดแบ่งขอบ',
   fromCorner: 'ระยะจากมุม',
   noSpace: 'ตรงนี้ไม่มีที่ว่างพอสำหรับห้องใหม่',
@@ -54,12 +56,18 @@ export const T = {
   byRoom: 'ปรับแยกรายห้อง',
   notTiled: 'ไม่ปูกระเบื้อง',
   planUnit: 'แปลนรวมทุกห้อง',
-  transitionsAt: (n: number) => `ตัวจบพื้น ${n} จุด`,
 
   // frame: 3D fills the screen, bars and sheets float over it
   stageLabel: 'ภาพห้อง 3 มิติ',
   next: 'ถัดไป',
   toTiles: 'เลือกกระเบื้อง',
+  // the tile step walks every room before the price (Tai 2026-12-09)
+  left: (n: number) => `เหลือ ${n} ห้อง`,
+  nextRoom: 'เลือกลายต่อ',
+  notChosen: (rooms: string) => `ยังไม่ได้เลือกลาย: ${rooms}`,
+  andMore: (n: number) => `และอีก ${n} ห้อง`,
+  needOneTile: 'เลือกปูอย่างน้อย 1 ห้องก่อนสรุปราคา',
+  noTileYet: 'แตะเลือกลาย',
   prev: 'ย้อนกลับ',
   stepOf: (n: number, total: number, name: string) => `ขั้นตอนที่ ${n} จาก ${total} · ${name}`,
   stepsNav: 'ขั้นตอน',
@@ -101,6 +109,22 @@ export const T = {
   doorN: (n: number) => `ประตู ${n}`,
   fromWallStart: 'ห่างจุดเริ่มผนัง',
   quoteTitle: 'ใบเสนอราคา',
+  // the quote's cards of the floors chosen, each with its close-up (Tai 2026-12-09)
+  chosenTiles: 'กระเบื้องที่เลือก',
+  // the quote's labels (Tai 2026-12-09: a designed sheet, not a spreadsheet)
+  q: {
+    valid: 'ยืนราคาถึง',
+    rooms: 'พื้นที่รวม',
+    size: 'ขนาด',
+    surface: 'ผิวหน้า',
+    pattern: 'ลายปู',
+    grout: 'ยาแนว',
+    groutValue: (color: string, mm: string) => `สี${color} ${mm} มม.`,
+    where: 'บริเวณปู',
+    area: 'พื้นที่',
+    qty: 'จำนวน',
+    grandTotal: 'รวมทั้งสิ้น',
+  },
   quoteDate: (d: string) => `วันที่ ${d}`,
   validUntil: (d: string) => `ราคานี้ใช้ได้ถึง ${d}`,
   requestQuote: 'ขอใบเสนอราคา',
@@ -195,7 +219,8 @@ export const T = {
   pieces: (n: number) => `${n} ชิ้น`,
   groutLine: (kg: number, color: string) => `ยาแนวสี${color} ${kg} กก.`,
   total: 'รวม',
-  vat: (inc: boolean) => (inc ? 'ราคารวม VAT แล้ว' : 'ราคายังไม่รวม VAT'),
+  // labour is a market estimate, no VAT on it (Tai 2026-12-09); the words Gemini's pick
+  vat: (inc: boolean) => (inc ? 'ค่าสินค้ารวม VAT · ค่าแรงไม่รวม VAT' : 'ราคายังไม่รวม VAT'),
   waste: (p: string) => `เผื่อจากพื้นที่ห้อง ${p}%`,
   blocks: { materials: 'กระเบื้อง', supplies: 'วัสดุและอุปกรณ์ปู', labor: 'ค่าแรง (ประมาณ)' },
   units: { box: 'กล่อง', bag: 'ถุง', kg: 'กก.', piece: 'เส้น', m2: 'ตร.ม.', m: 'ม.' },

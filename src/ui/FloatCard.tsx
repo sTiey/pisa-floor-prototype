@@ -1,4 +1,4 @@
-import { Pencil, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FloorScene } from '../render/scene';
 import { T } from '../text';
@@ -33,8 +33,18 @@ export function FloatCard(props: {
   insets: { top: number; bottom: number };
   /** A card of its own in place of the head and its row of tools (the tile step's room). */
   body?: ReactNode;
-  /** The head is a button that renames what was picked (a room: Tai 2026-12-08, tap the name). */
+  /**
+   * The head is a button that renames what was picked: a room's name, bold with ⌄ (a list to pick from,
+   * not text to type), over its area (Tai 2026-12-09: the pencil by the numbers read as editing them).
+   * Tapped, the card turns to the names in place of its tools (`renaming`, `row`), and back.
+   */
   onRename?: () => void;
+  /** The card shows its names, not its tools: the head's ⌄ turns ⌃. */
+  renaming?: boolean;
+  /** In place of the row of tools (the room's names while renaming). */
+  row?: ReactNode;
+  /** In place of the title under a renamed room's name (its kind's numbers, Tai 2026-12-09: no third row). */
+  sub?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
@@ -96,8 +106,12 @@ export function FloatCard(props: {
     window.addEventListener('pointercancel', up);
     place();
     const off = scene.onViewChange(place);
+    // a card that grows or shrinks (a room's tools turned to its names) is placed again, its tail kept on the room
+    const grown = new ResizeObserver(() => place());
+    if (ref.current) grown.observe(ref.current);
     return () => {
       off();
+      grown.disconnect();
       view.removeEventListener('pointerdown', down, true);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
@@ -112,11 +126,23 @@ export function FloatCard(props: {
         <div className="float-card-card float-card-body">{props.body}</div>
       ) : (
       <div className="float-card-card">
-      {props.onRename ? (
-        <button type="button" className="float-card-head" aria-label={`${T.roomName} ${props.caption}`} onClick={props.onRename}>
-          <small>{props.caption}</small>
-          <Pencil size={13} aria-hidden="true" />
-          <b className="num">{props.title}</b>
+      {props.onRename && props.sub ? (
+        <div className="float-card-head float-card-name">
+          <button type="button" className="float-card-rename" aria-label={`${T.roomName} ${props.caption}`} aria-expanded={!!props.renaming} onClick={props.onRename}>
+            <b>
+              {props.caption}
+              {props.renaming ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            </b>
+          </button>
+          {props.sub}
+        </div>
+      ) : props.onRename ? (
+        <button type="button" className="float-card-head float-card-name" aria-label={`${T.roomName} ${props.caption}`} aria-expanded={!!props.renaming} onClick={props.onRename}>
+          <b>
+            {props.caption}
+            {props.renaming ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </b>
+          <small className="num">{props.title}</small>
         </button>
       ) : (
         <div className="float-card-head">
@@ -124,6 +150,7 @@ export function FloatCard(props: {
           <b className="num">{props.title}</b>
         </div>
       )}
+      {props.row ?? (
       <div className="float-card-row">
         {props.tools?.map((t) => (
           <button key={t.key} type="button" title={t.label} className={t.danger ? 'danger' : undefined} aria-pressed={t.pressed} disabled={t.disabled} onClick={t.onClick}>
@@ -134,6 +161,7 @@ export function FloatCard(props: {
           </button>
         ))}
       </div>
+      )}
       </div>
       )}
     </div>

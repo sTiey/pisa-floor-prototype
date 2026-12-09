@@ -61,6 +61,17 @@ describe('floors across rooms', () => {
     expect(roomSkirtingMm(open, open.rooms[1].id)).toBeCloseTo(11100, 3);
   });
 
+  test('a wet room has no skirting: its walls are tiled (Tai 2026-12-09)', () => {
+    const p = twoRooms(false);
+    const wet = { ...p, rooms: p.rooms.map((r, i) => (i === 0 ? { ...r, site: { ...r.site, wet: true } } : r)) };
+    expect(roomSkirtingMm(wet, wet.rooms[0].id)).toBe(0);
+    expect(roomSkirtingMm(wet, wet.rooms[1].id)).toBeCloseTo(12000, 3);
+  });
+
+  test('a new plan takes the old floor as "not sure" (sand and cement) until told: the safe price (Tai 2026-12-09)', () => {
+    expect(newPlan().floorState).toBe('uneven');
+  });
+
   test('a door to the outside from a tiled room gets a strip and a tongue to the middle of the outer wall', () => {
     const p = newPlan();
     p.rooms[0].finish = defaultFinish(); // a tiled room: a new plan's room starts with none

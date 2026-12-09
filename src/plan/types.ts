@@ -9,7 +9,8 @@ import { T } from '../text';
  * Which rooms touch is worked out from the outlines (see adjacency.ts), never stored.
  */
 
-export type RoomPreset = 'living' | 'bed' | 'kitchen' | 'bath' | 'balcony' | 'hall';
+/** balcony and hall are no longer offered (Tai 2026-12-09) but stay for plans saved with them. */
+export type RoomPreset = 'living' | 'bed' | 'kitchen' | 'bath' | 'multi' | 'garage' | 'balcony' | 'hall';
 
 export interface PlanRoom {
   id: string;
@@ -20,8 +21,10 @@ export interface PlanRoom {
   /** Gaps in the floor (a court, a shaft): clockwise, so the floor lies to the left of every edge as on `poly`. */
   holes?: Polygon[];
   obstacles: Obstacle[];
-  /** null = this room is not tiled. */
+  /** null = no tile: "not tiled" with `noTile`, else not chosen yet (the tile step walks every room, Tai 2026-12-09). */
   finish: Finish | null;
+  /** Chosen on the tile step: this room is not tiled (with no `finish`). See plan/progress.ts. */
+  noTile?: boolean;
   /** floor overrides the plan's floorState for this room. */
   site: { floor?: FloorState; wet: boolean };
   /** For floors at another level later; unused now. */
@@ -75,6 +78,7 @@ export function newRoom(n: number, poly: Polygon, finish: Finish | null = defaul
 }
 
 export function newPlan(): Plan {
-  // a new plan's room has no tile yet: the customer picks one in the tile shop (Tai 2026-12-08)
-  return { version: 2, rooms: [newRoom(1, box(0, 0, BOX_MM.w, BOX_MM.d), null)], openings: [], wallMm: { ...WALL_MM }, floorState: 'flat' };
+  // a new plan's room has no tile yet: the customer picks one in the tile shop (Tai 2026-12-08); the old
+  // floor is "not sure" (set on sand and cement) until told: the safe price, not the cheapest (Tai 2026-12-09)
+  return { version: 2, rooms: [newRoom(1, box(0, 0, BOX_MM.w, BOX_MM.d), null)], openings: [], wallMm: { ...WALL_MM }, floorState: 'uneven' };
 }

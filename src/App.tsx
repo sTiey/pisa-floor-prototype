@@ -8,6 +8,7 @@ import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
 import { layoutRoom } from './engine/layout';
+import { buildRegion } from './engine/region';
 import type { Layout, ObstacleKind, PatternId, Pt } from './engine/types';
 import type { Finish } from './project/model';
 import { addRoom, adjacency, cleanOpenings, removeRoom, roomOpenings } from './plan/adjacency';
@@ -18,7 +19,9 @@ import { keepLook, onlyLook } from './plan/look';
 import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm } from './plan/poly';
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
-import { defaultFinish, MAX_SPAN_MM, newId, newPlan, WET_PRESETS, type Opening, type Plan, type PlanRoom } from './plan/types';
+import { presetRoom, renumberRoom, roomNumbers } from './plan/names';
+import { canPrice, nextOpenRoom, openRooms, roomStatus } from './plan/progress';
+import { box as rect, defaultFinish, MAX_SPAN_MM, newId, newPlan, type Opening, type Plan, type PlanRoom } from './plan/types';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode } from './render/scene';
 import { fmt, T } from './text';
@@ -26,7 +29,7 @@ import { Switch } from './ui/controls';
 import { Keypad, type KeypadSpec } from './ui/Keypad';
 import { moveWithin } from './ui/move';
 import { angleFor, dirOptions, PatternStep } from './ui/PatternStep';
-import { QuotePage } from './ui/QuotePage';
+import { QuotePage, type QuoteShots } from './ui/QuotePage';
 import { doorSpecOf } from './ui/doors';
 import { roomAnchor } from './ui/cardPlace';
 import { FloatCard, type CardTool } from './ui/FloatCard';
@@ -36,7 +39,7 @@ import { isTypingTarget, shortcutOf } from './ui/keys';
 import { MoreMenu } from './ui/MoreMenu';
 import { PlanBar } from './ui/PlanBar';
 import { freeMiddle, roomHandles, type PlanHandle } from './ui/handles';
-import { RoomNameSheet } from './ui/RoomNameSheet';
+import { RoomNames, RoomNumbers } from './ui/RoomNames';
 import { doorDims, obstacleDims, type DimDef } from './ui/roomDims';
 import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { Sheet } from './ui/Sheet';
@@ -62,7 +65,10 @@ const EDGE_TAP_MM = 220; // a tap this close to an edge of the selected room pic
 const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'name' | 'tile' | 'pattern' | 'apply' | 'price';
+type SheetKind = 'tile' | 'pattern' | 'apply' | 'price';
+
+/** The rooms left, by name: "ห้องน้ำ, ห้อง 2"; past two, "… และอีก N ห้อง". */
+const roomList = (names: string[]) => (names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} ${T.andMore(names.length - 2)}`);
 type Sel = { kind: 'obstacle' | 'opening'; id: string } | null;
 
 const ICON = {
@@ -148,6 +154,8 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   // the picked room's own card (a tap on its floor); other picks close it
   const [roomCard, setRoomCard] = useState(false);
+  // that card turned to the room's ready-made names (a tap on its name, on the card or in the bar)
+  const [naming, setNaming] = useState(false);
   // the price step: a room tapped on the plan, its row found and lit in the sheet
   const [focusRoom, setFocusRoom] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -166,7 +174,7 @@ export default function App() {
   const [guide, setGuide] = useState<{ axis: 'x' | 'y'; pos: number; lo: number; hi: number } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [fitKey, setFitKey] = useState(0);
-  const [quoteShot, setQuoteShot] = useState<string | null | undefined>(undefined);
+  const [quoteShot, setQuoteShot] = useState<QuoteShots | undefined>(undefined);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 0, bottom: 0 });
   const sceneRef = useRef<FloorScene | null>(null);
@@ -552,7 +560,7 @@ export default function App() {
       viewBeforeSheet.current = null;
       return;
     }
-    if (sheet === 'name' || !scene) return;
+    if (!scene) return;
     // already looking down for a sheet: a taller or shorter one gets the floor fitted to the band it leaves
     if (viewBeforeSheet.current) return scene.setView('top');
     if (scene.roomInView(room.id)) return;
@@ -614,10 +622,22 @@ export default function App() {
     // one tap, no question: the old plan is one undo away, and this says so
     setFlash(T.restarted);
   };
-  const goStep = (i: number) => {
+  const goStep = (to: number) => {
+    let i = to;
+    // the price waits until every room is tiled or not tiled, one tiled at least (Tai 2026-12-09): from
+    // any step (the bar's button, the step pill), it says which rooms are left and goes to the first
+    if (i === 2 && !canPrice(plan)) {
+      const open = openRooms(plan);
+      setFlash(open.length ? T.notChosen(roomList(open.map((r) => r.name))) : T.needOneTile);
+      if (!open.length && step === 1) return;
+      i = 1;
+    }
     setStep(i);
-    // the tile step opens on the current room: its card, or the tile shop while it has no tile yet
-    const shop = i === 1 && !room.finish;
+    // the tile step opens on the current room if it is not chosen yet, else on the nearest one that is
+    // not (its shop up); every room chosen: the current room's card
+    const target = i === 1 && roomStatus(room) !== 'open' ? (nextOpenRoom(plan, room.id) ?? room.id) : room.id;
+    if (target !== room.id) setRoomId(target);
+    const shop = i === 1 && roomStatus(plan.rooms.find((r) => r.id === target) ?? room) === 'open';
     setRoomCard(i === 1 && !shop);
     // with the shop up, look down at the floor straight away (the step's own view comes back when it closes)
     viewBeforeSheet.current = shop ? stepView(i) : null;
@@ -714,11 +734,17 @@ export default function App() {
       }
       if (rid) setRoomId(rid);
       setRoomCard(!!rid);
+      setNaming(false);
       return;
     }
     const rid = scene.pickRoom(x, y);
     if (rid) setRoomId(rid);
-    if (step === 1) setRoomCard(!!rid);
+    if (step === 1) {
+      // a room not chosen yet: straight to its shop; one chosen: its card
+      const open = rid && roomStatus(plan.rooms.find((r) => r.id === rid)!) === 'open';
+      setRoomCard(!!rid && !open);
+      if (open) openSheet('tile');
+    }
     if (step === 2) {
       openSheet('price');
       if (rid) setFocusRoom(rid);
@@ -983,7 +1009,7 @@ export default function App() {
     if (!roomCard || sheet || pad) return null;
     // a tile's card (Tai 2026-12-08, after a shop's product card): the tile, the room, its name, its
     // price a square metre, and the way into the shop; the whole card is that one tap
-    const title = fin ? product.name : T.notTiled;
+    const title = fin ? product.name : roomStatus(room) === 'bare' ? T.notTiled : T.noTileYet;
     const base = product.texture.kind === 'wood' ? product.texture.light : product.texture.base;
     return (
       <FloatCard
@@ -1085,14 +1111,39 @@ export default function App() {
       );
     }
     if (!roomCard) return null;
+    // two or more of its kind: their numbers to pick, under the name while renaming
+    const nums = roomNumbers(plan, room.id);
     return (
       <FloatCard
         scene={scene}
         anchor={pinOn(scene)}
         pin
-        caption={room.name}
+        caption={naming && nums ? nums.label : room.name}
         title={`${fmt(areaM2)} ${T.units.m2}`}
-        onRename={() => openSheet('name')}
+        onRename={() => setNaming(!naming)}
+        renaming={naming}
+        sub={
+          naming && nums ? (
+            <RoomNumbers
+              {...nums}
+              onPick={(n) => {
+                commit(renumberRoom(plan, room.id, n));
+                setNaming(false);
+              }}
+            />
+          ) : undefined
+        }
+        row={
+          naming ? (
+            <RoomNames
+              preset={room.preset}
+              onPick={(p) => {
+                commit(presetRoom(plan, room.id, p));
+                setNaming(false);
+              }}
+            />
+          ) : undefined
+        }
         tools={[
           { key: 'hole', label: T.addHole, icon: ICON.hole, onClick: () => {
               if (!commit(addHole(plan, room.id))) setFlash(T.noHoleSpace);
@@ -1121,16 +1172,6 @@ export default function App() {
   // ---- the bar above the buttons: what is chosen, and how to change it
 
   const sheetBody = (k: SheetKind) => {
-    if (k === 'name')
-      return (
-        <RoomNameSheet
-          preset={room.preset}
-          onPick={(p) => {
-            updateRoom((r) => ({ ...r, preset: p, name: T.presets[p], site: { ...r.site, wet: WET_PRESETS.includes(p) } }));
-            setSheet(null);
-          }}
-        />
-      );
     if (k === 'pattern' && fin)
       return (
         <PatternStep
@@ -1249,7 +1290,7 @@ export default function App() {
       );
     return null;
   };
-  const sheetTitle: Record<SheetKind, string> = { name: T.roomName, tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2] };
+  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[2] };
   const spec = pad ? padSpec(pad) : null;
   const walls = wallsByStep[step];
   const last = T.steps.length - 1;
@@ -1399,8 +1440,9 @@ export default function App() {
             onChoose={chooseProduct}
             onPattern={() => openSheet('pattern')}
             onApply={plan.rooms.length > 1 ? () => openSheet('apply') : undefined}
+            bare={roomStatus(room) === 'bare'}
             onNoTile={() => {
-              updateRoom((r) => ({ ...r, finish: null }));
+              updateRoom((r) => ({ ...r, finish: null, noTile: true }));
               setSheet(null);
               setRoomCard(true);
             }}
@@ -1427,20 +1469,47 @@ export default function App() {
           rooms={plan.rooms.length}
           areaM2={live ? shown.rooms.reduce((t, r) => t + roomAreaMm2(r) / 1e6, 0) : pq.rooms.reduce((t, r) => t + r.areaM2, 0)}
           totalThb={pq.totals.all}
-          picked={step === 0 ? { name: room.name, areaM2: (!live && pq.rooms.find((r) => r.roomId === room.id)?.areaM2) || roomAreaMm2(room) / 1e6 } : undefined}
-          nextLabel={step === 0 ? T.toTiles : T.next}
+          picked={step === 0 ? { name: room.name, areaM2 } : undefined}
+          left={step === 1 ? openRooms(plan).length : 0}
+          nextLabel={step === 0 ? T.toTiles : step === 1 ? (openRooms(plan).length ? T.nextRoom : T.steps[2]) : T.next}
           first={step === 0}
           last={step === last}
           canQuote={groups.length > 0}
           onPrice={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))}
-          onName={() => openSheet('name')}
+          onName={() => {
+            // the picked room's card, turned to its names: the same place as tapping the name on the card
+            setPad(null);
+            setSheet(null);
+            setSel(null);
+            setEdgeSel(null);
+            setHoleSel(null);
+            setRoomCard(true);
+            setNaming(true);
+          }}
           onBack={() => goStep(step - 1)}
-          onNext={() => goStep(step + 1)}
-          onQuote={() => setQuoteShot(sceneRef.current?.snapshot() ?? null)}
+          onNext={() => {
+            // the tile step with rooms left: the nearest one, its shop up
+            const next = step === 1 && openRooms(plan).length ? nextOpenRoom(plan, room.id) : null;
+            if (!next) return goStep(step + 1);
+            setRoomId(next);
+            setRoomCard(false);
+            openSheet('tile');
+          }}
+          onQuote={() => {
+            // the pictures for the quote: the whole unit, and a detail of each floor: a 3.2 x 2.6 m sample laid
+            // as chosen (tile, pattern and its way, joint, grout), from the middle, the same for every floor
+            const closeUps = laid.map(({ group, product, groutHex }) => {
+              const f = group.finish;
+              const region = buildRegion(rect(0, 0, 3200, 2600), [], []);
+              const layout = layoutRoom(region, { tile: product.tile, jointMm: f.jointMm, pattern: f.pattern, angleDeg: angleFor(f.pattern, f.dir, true), start: 'center', seed: 11 });
+              return { key: group.key, region, layout, product, groutHex };
+            });
+            setQuoteShot(sceneRef.current?.shots(closeUps) ?? { hero: null, floors: {} });
+          }}
         />
       </div>
 
-      {quoteShot !== undefined && <QuotePage pq={pq} plan={dPlan} floors={laid} snapshot={quoteShot} onClose={() => setQuoteShot(undefined)} />}
+      {quoteShot !== undefined && <QuotePage pq={pq} plan={dPlan} floors={laid} shots={quoteShot} onClose={() => setQuoteShot(undefined)} />}
     </div>
   );
 }

@@ -26,7 +26,9 @@ export const LABOR_RATES = {
   diagonal: { thb: 15, unit: 'percent', source: 'none', seen: SEEN },
   remove: { thb: 185, unit: 'm2', source: 'tppdismantled.com/article/119: รื้อพร้อมขนทิ้ง 185', seen: SEEN },
   waterproof: { thb: 39, unit: 'm2', source: 'yotathai.com/passadu/21-11-68-2: อัตรากรมบัญชีกลาง 36–39 (ต่ำกว่าตลาด)', seen: SEEN },
-  waterproofMaterial: { thb: 150, unit: 'm2', source: 'none', seen: SEEN },
+  // HomePro listed prices × data-sheet coverage, 2 coats: Jorakay Flex Shield 100–149, Lanko 226 128–171,
+  // Lanko 227 229–344 baht/m² (homepro.co.th/p/271155, /p/275187, /p/1042710; jorakay.co.th; tha.sika.com)
+  waterproofMaterial: { thb: 150, unit: 'm2', source: 'HomePro (Lanko 226, Lanko 227, จระเข้ Flex Shield ทา 2 รอบ): วัสดุกันซึมฐานซีเมนต์ 100–340 กลาง ~150', seen: '2026-12-09' },
   skirting: { thb: 150, unit: 'm', source: `${TS}: ติดตั้งบัวพื้น 100–200 บาท/เมตร`, seen: SEEN },
 } satisfies Record<string, LaborRate>;
 
@@ -64,7 +66,10 @@ export function estimateLabor(i: {
     ? small ? LABOR_RATES.layPorcelainSmall : LABOR_RATES.layPorcelain
     : small ? LABOR_RATES.layCeramicSmall : LABOR_RATES.layCeramic;
   add('lay', lay, i.areaM2);
-  if (i.tile.lengthMm > 600) add('layLarge', LABOR_RATES.layLarge, i.areaM2);
+  // large = 60 cm wide or more and longer than 60 (60x120, 80x80): the source's "แผ่นใหญ่ 60x120". A long
+  // narrow plank (15x90, 20x120) is not one, nor 60x60, the base rate's own tile (Tai 2026-12-09)
+  const shortMm = Math.min(i.tile.lengthMm, i.tile.widthMm), longMm = Math.max(i.tile.lengthMm, i.tile.widthMm);
+  if (shortMm >= 600 && longMm > 600) add('layLarge', LABOR_RATES.layLarge, i.areaM2);
   if (i.pattern === 'herringbone') add('herringbone', LABOR_RATES.herringbone, i.areaM2);
   if (Math.abs(((i.angleDeg % 90) + 90) % 90 - 45) < 1 && i.pattern !== 'herringbone')
     add('diagonal', LABOR_RATES.diagonal, i.areaM2, (lay.thb * LABOR_RATES.diagonal.thb) / 100);

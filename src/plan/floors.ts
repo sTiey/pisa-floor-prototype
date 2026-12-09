@@ -53,7 +53,8 @@ export function transitions(plan: Plan): { openingId: string; widthMm: number }[
 /** Skirting along a room's walls: its outline less doorways and less cabinet or bath sides against a wall. */
 export function roomSkirtingMm(plan: Plan, roomId: string): number {
   const r = roomOf(plan, roomId);
-  if (!r) return 0;
+  // a wet room (a bathroom) has its walls tiled: no skirting, nor its fitting (Tai 2026-12-09)
+  if (!r || r.site.wet) return 0;
   const doors = plan.openings.filter((o) => o.roomA === roomId || o.roomB === roomId).reduce((s, o) => s + o.widthMm, 0);
   // round a hole the skirting runs along its walls as well
   const round = (r.holes ?? []).reduce((s, h) => s + ringLengthMm(h), 0);

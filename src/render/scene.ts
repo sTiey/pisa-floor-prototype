@@ -11,6 +11,7 @@ import { fromClip, toClip } from '../engine/region';
 import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline } from './annotations';
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
+import { roomStatus } from '../plan/progress';
 import type { Plan } from '../plan/types';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
@@ -139,6 +140,8 @@ const dotGeometry = () => new THREE.SphereGeometry(0.075, 24, 12).scale(1, 0.55,
 /** The lamp's strength at ceiling height (cd), and the exposure that keeps the floor as bright as without it (light floors kept their veins). */
 const LAMP_I = 6;
 const LAMP_EXPOSURE = 0.86;
+/** The ground under the quote's picture of the whole unit: the quote's cover band (styles.css .quote-cover). */
+const QUOTE_GROUND = '#eef0f3';
 /** How long the view holds still before the occlusion is worked out, and how much of it is laid on. */
 const AO_WAIT_MS = 200;
 const AO_AMOUNT = 0.85;
@@ -546,27 +549,39 @@ export class FloorScene {
     // a room left bare shows just the slab
     // the base is under the floors only; walls drawn as a plan lie flat on the ground beside it
     const ccwP = (q: Polygon) => (signedArea(q) < 0 ? [...q].reverse() : q);
-    const parts = [...groups.flatMap((g) => [g.region.outer, ...g.region.islands]), ...plan.rooms.filter((r) => !r.finish).map((r) => r.poly)].filter((q) => q.length >= 3);
+    // a room not chosen yet on the tile step (no tile, not "not tiled") is a slab of its own with a plain
+    // light grey top, so the rooms left show at a glance, apart from a room left bare (the screed) (Tai
+    // 2026-12-09). Its own slab, not a sheet laid on the screed: one 2 mm up met the door swings and
+    // lengths drawn there and they flickered as the view turned
+    const isOpen = (r: (typeof plan.rooms)[number]) => roomStatus(r) === 'open';
+    const parts = [...groups.flatMap((g) => [g.region.outer, ...g.region.islands]), ...plan.rooms.filter((r) => !r.finish && !isOpen(r)).map((r) => r.poly)];
+    const openParts = plan.rooms.filter(isOpen).map((r) => r.poly);
     // a room's holes go right through it: no slab there
     const voids = plan.rooms.flatMap((r) => r.holes ?? []).map((q) => toClip(ccwP(q)));
-    const joined = union(parts.map((q) => toClip(ccwP(q))), [], FillRule.NonZero);
-    const baseRes = (voids.length ? difference(joined, voids, FillRule.NonZero) : joined).map(fromClip);
     const v2 = (p: Pt) => new THREE.Vector2(p.x / 1000, p.y / 1000);
-    const shapes = nestHoles(baseRes.filter((q) => signedArea(q) > 0), baseRes.filter((q) => signedArea(q) < 0)).map(({ outer, holes }) => {
-      const s = new THREE.Shape(outer.map(v2));
-      s.holes = holes.map((h) => new THREE.Path(h.map(v2)));
-      return s;
-    });
-    const slabGeo = new THREE.ExtrudeGeometry(shapes, { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
-    slabGeo.rotateX(-Math.PI / 2);
-    slabGeo.translate(0, -PLINTH_M, 0);
-    const slab = new THREE.Mesh(slabGeo, [
-      new THREE.MeshStandardMaterial({ color: '#77746e', roughness: 0.9 }), // top: screed under the tiles
-      new THREE.MeshStandardMaterial({ color: '#ebe7e0', roughness: 0.85 }), // sides
-    ]);
-    slab.receiveShadow = true;
-    slab.castShadow = true;
-    this.roomGroup.add(slab);
+    const slabOf = (polys: Polygon[], top: string) => {
+      const ps = polys.filter((q) => q.length >= 3);
+      if (!ps.length) return;
+      const joined = union(ps.map((q) => toClip(ccwP(q))), [], FillRule.NonZero);
+      const baseRes = (voids.length ? difference(joined, voids, FillRule.NonZero) : joined).map(fromClip);
+      const shapes = nestHoles(baseRes.filter((q) => signedArea(q) > 0), baseRes.filter((q) => signedArea(q) < 0)).map(({ outer, holes }) => {
+        const s = new THREE.Shape(outer.map(v2));
+        s.holes = holes.map((h) => new THREE.Path(h.map(v2)));
+        return s;
+      });
+      const slabGeo = new THREE.ExtrudeGeometry(shapes, { depth: PLINTH_M, bevelEnabled: false, curveSegments: 12 });
+      slabGeo.rotateX(-Math.PI / 2);
+      slabGeo.translate(0, -PLINTH_M, 0);
+      const slab = new THREE.Mesh(slabGeo, [
+        new THREE.MeshStandardMaterial({ color: top, roughness: 0.9 }), // top
+        new THREE.MeshStandardMaterial({ color: '#ebe7e0', roughness: 0.85 }), // sides
+      ]);
+      slab.receiveShadow = true;
+      slab.castShadow = true;
+      this.roomGroup.add(slab);
+    };
+    slabOf(parts, '#77746e'); // screed under the tiles
+    slabOf(openParts, '#d3d8df');
 
     const b = bbox(this.corners.length ? this.corners : [{ x: 0, y: 0 }]);
     const cx = (b.minX + b.maxX) / 2000, cz = -(b.minY + b.maxY) / 2000;
@@ -730,6 +745,8 @@ export class FloorScene {
     }
     const top = new Map<string, number>();
     this.mirrorY = null;
+    // every product metered, not only the largest: the quote's detail pictures take each one's own
+    for (const it of items) this.meter(it.product);
     for (const it of items) {
       this.addTiles(it.group.region, it.layout, it.product, it.groutHex, showCuts);
       for (const id of it.group.roomIds) top.set(id, it.product.thicknessMm / 1000);
@@ -1195,26 +1212,154 @@ export class FloorScene {
     return { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000, topDown: this.controls.getPolarAngle() < 0.35 };
   }
 
-  /** Picture of the plan for the quote: the view cropped to the rooms (walls included when shown), not the whole screen. */
-  snapshot(): string {
-    // the full picture, occlusion and all
+  /** The part of the view the rooms take (CSS px), walls included when shown, a little room round them. */
+  private roomsRect(): { x: number; y: number; w: number; h: number } | null {
+    const pts = this.corners.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallsUp && this.wallGroup.visible ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
+    if (!pts.length) return null;
+    const pad = 24, W = this.host.clientWidth, H = this.host.clientHeight;
+    const x0 = Math.max(0, Math.min(...pts.map((q) => q.x)) - pad), x1 = Math.min(W, Math.max(...pts.map((q) => q.x)) + pad);
+    const y0 = Math.max(0, Math.min(...pts.map((q) => q.y)) - pad), y1 = Math.min(H, Math.max(...pts.map((q) => q.y)) + pad);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /** A part of what was just drawn (CSS px), as a picture at most `maxPx` wide. */
+  private cut(r: { x: number; y: number; w: number; h: number }, maxPx = 1200, type = 'image/png'): string {
+    const src = this.renderer.domElement;
+    const k = src.width / (this.host.clientWidth || 1);
+    const sw = Math.max(1, r.w * k), sh = Math.max(1, r.h * k);
+    const s = Math.min(1, maxPx / sw);
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(sw * s));
+    out.height = Math.max(1, Math.round(sh * s));
+    out.getContext('2d')!.drawImage(src, r.x * k, r.y * k, sw, sh, 0, 0, out.width, out.height);
+    return out.toDataURL(type, 0.9);
+  }
+
+  /** The view drawn in full, occlusion and all. */
+  private drawFull() {
+    this.updateClip();
     if (this.ao) {
       this.ao.compute(this.renderer, this.notOccluding());
       this.renderRested(1);
       this.aoLevel = 1;
     } else this.render();
-    const src = this.renderer.domElement;
-    const k = src.width / (this.host.clientWidth || 1);
-    const pts = this.corners.flatMap((q) => [this.project(q.x, q.y, 0), ...(this.wallsUp ? [this.project(q.x, q.y, WALL_H)] : [])]).filter((q) => q.ok);
-    if (!pts.length) return src.toDataURL('image/png');
-    const pad = 24;
-    const x0 = Math.max(0, Math.min(...pts.map((q) => q.x)) - pad) * k, x1 = Math.min(this.host.clientWidth, Math.max(...pts.map((q) => q.x)) + pad) * k;
-    const y0 = Math.max(0, Math.min(...pts.map((q) => q.y)) - pad) * k, y1 = Math.min(this.host.clientHeight, Math.max(...pts.map((q) => q.y)) + pad) * k;
-    const out = document.createElement('canvas');
-    out.width = Math.max(1, Math.round(x1 - x0));
-    out.height = Math.max(1, Math.round(y1 - y0));
-    out.getContext('2d')!.drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
-    return out.toDataURL('image/png');
+  }
+
+  /** Picture of the plan: the view cropped to the rooms (walls included when shown), not the whole screen. */
+  snapshot(): string {
+    this.drawFull();
+    const r = this.roomsRect();
+    return r ? this.cut(r) : this.renderer.domElement.toDataURL('image/png');
+  }
+
+  /**
+   * Pictures for the quote (Tai 2026-12-09): the whole unit from a set three-quarter view (not wherever the
+   * person left the camera), and each floor close up, from low over a point in its biggest room, so its
+   * tiles, joints and sheen show as laid. Drawn on the live canvas with the camera moved for the moment
+   * (the quote page covers it), labels, arrows and walls hidden, each close-up at its own product's
+   * exposure; then all put back as it was.
+   */
+  shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[]): { hero: string | null; floors: Record<string, string> } {
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    if (!W || !H || !this.corners.length) return { hero: null, floors: {} };
+    const keep = { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY };
+    const exposure = this.renderer.toneMappingExposure;
+    const range = [this.controls.minDistance, this.controls.maxDistance];
+    this.controls.minDistance = 0;
+    this.controls.maxDistance = Infinity;
+    const hide = [...this.overlays(), this.wallGroup, this.skirtGroup, this.planWalls.group];
+    const shown = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    // no ceiling lamp: on a polished floor close up it shone as a white blot; the exposure makes up its light
+    const lampOn = this.lamp.visible;
+    this.lamp.visible = false;
+    const noLamp = 1 / LAMP_EXPOSURE;
+    this.renderer.toneMappingExposure = exposure * noLamp;
+    this.tween = null;
+
+    // the whole unit, from the room view's direction, fitted with no bars to leave free, on a plain ground
+    // the colour of the quote's cover band (no workshop grid): the floors sit on the page like a product shot
+    const bg = this.scene.background;
+    this.scene.background = new THREE.Color(QUOTE_GROUND);
+    const gridShown = this.grid.mesh.visible;
+    this.grid.mesh.visible = false;
+    const f = fitView(bbox(this.corners), { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir: VIEW_DIR.room, insets: { top: 0, bottom: 0 }, marginM: 0.3 });
+    this.apply({ p: f.position, t: f.target, o: 0 });
+    this.drawFull();
+    // widened (or deepened) to 4:3 round the rooms, as far as the view goes: a tall unit made a picture
+    // taller than the page on a computer
+    const rr = this.roomsRect();
+    if (rr) {
+      const want = 4 / 3;
+      if (rr.w / rr.h < want) {
+        const w = Math.min(W, rr.h * want);
+        rr.x = Math.max(0, Math.min(W - w, rr.x - (w - rr.w) / 2));
+        rr.w = w;
+      } else {
+        const h = Math.min(H, rr.w / want);
+        rr.y = Math.max(0, Math.min(H - h, rr.y - (h - rr.h) / 2));
+        rr.h = h;
+      }
+    }
+    const hero = rr ? this.cut(rr, 1400, 'image/jpeg') : null;
+    this.scene.background = bg;
+
+    // each floor as a detail picture, not a room (Tai 2026-12-09: "ดีเทลกระเบื้อง มุมเดิม pattern เดิม",
+    // the relief and the light it gives back showing): a sample of it laid as chosen (tile, pattern, joint,
+    // grout), the room's floors set aside for the moment, seen the same way every time, close, with a low
+    // light across it from the far side: the relief casts and the sheen comes back to the eye
+    const cw = Math.min(W, (H * 4) / 3), ch = cw * 0.75;
+    const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (cw / H));
+    const pitch = THREE.MathUtils.degToRad(40);
+    const dist = 0.55 / Math.tan(hfov / 2); // 1.1 m of floor across the picture
+    const look = new THREE.Vector3(1, 0, -0.55).normalize(); // the eye's way, along the floor
+    const sun = { p: this.sun.position.clone(), t: this.sun.target.position.clone(), i: this.sun.intensity };
+    const others = [this.roomGroup, this.aoGroup, this.grid.mesh, this.ground];
+    const othersShown = others.map((o) => o.visible);
+    for (const o of others) o.visible = false;
+    const kept = { floor: [...this.floorGroup.children], cut: [...this.cutGroup.children], mirrorY: this.mirrorY };
+    this.floorGroup.remove(...kept.floor);
+    this.cutGroup.remove(...kept.cut);
+    const floors: Record<string, string> = {};
+    for (const s of samples) {
+      this.mirrorY = null;
+      this.addTiles(s.region, s.layout, s.product, s.groutHex, false);
+      const b = bbox(s.region.outer);
+      const t = new THREE.Vector3((b.minX + b.maxX) / 2000, s.product.thicknessMm / 1000, -(b.minY + b.maxY) / 2000);
+      this.apply({ p: t.clone().addScaledVector(look, -Math.cos(pitch) * dist).add(new THREE.Vector3(0, Math.sin(pitch) * dist, 0)), t, o: 0 });
+      // the sun low (30 degrees) beyond the floor, a little to the side, near where a gloss tile mirrors it
+      // back to the eye: the sheen lies across the far part of the picture; brighter, as it falls flatter
+      const sunWay = look.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(12));
+      const elev = THREE.MathUtils.degToRad(30);
+      this.sun.position.copy(t).addScaledVector(sunWay, Math.cos(elev) * 10).add(new THREE.Vector3(0, Math.sin(elev) * 10, 0));
+      this.sun.target.position.copy(t);
+      this.sun.target.updateMatrixWorld();
+      this.sun.intensity = sun.i * 1.3;
+      const albedo = this.metered.get(s.product.id);
+      this.renderer.toneMappingExposure = (albedo !== undefined ? exposureFor(albedo) * LAMP_EXPOSURE : exposure) * noLamp;
+      this.drawFull();
+      floors[s.key] = this.cut({ x: (W - cw) / 2, y: (H - ch) / 2, w: cw, h: ch }, 900, 'image/jpeg');
+      this.clear(this.floorGroup);
+      this.clear(this.cutGroup);
+    }
+    this.floorGroup.add(...kept.floor);
+    this.cutGroup.add(...kept.cut);
+    this.mirrorY = kept.mirrorY;
+    others.forEach((o, i) => (o.visible = othersShown[i]));
+    this.sun.position.copy(sun.p);
+    this.sun.target.position.copy(sun.t);
+    this.sun.target.updateMatrixWorld();
+    this.sun.intensity = sun.i;
+
+    hide.forEach((o, i) => (o.visible = shown[i]));
+    this.lamp.visible = lampOn;
+    this.grid.mesh.visible = gridShown;
+    this.renderer.toneMappingExposure = exposure;
+    [this.controls.minDistance, this.controls.maxDistance] = range;
+    this.apply(keep);
+    this.aoLevel = 0;
+    this.dirty = true;
+    return { hero, floors };
   }
 
   dispose() {

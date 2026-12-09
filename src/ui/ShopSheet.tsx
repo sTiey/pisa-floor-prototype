@@ -139,6 +139,8 @@ export function ShopSheet(props: {
   onPattern: () => void;
   /** Use this room's tile and pattern in others too; undefined with one room. */
   onApply?: () => void;
+  /** The room is not tiled already: no "not tiled" to offer. */
+  bare?: boolean;
   onNoTile: () => void;
   onClose: () => void;
 }) {
@@ -290,10 +292,11 @@ export function ShopSheet(props: {
   return (
     <StepSheet label={T.pickTile}>
       {head}
-      {!sub && current && (
-        // the rarer two, moved off the room's card (Tai 2026-12-08): only for a room with a tile
+      {!sub && !props.bare && (
+        // the rarer two, moved off the room's card (Tai 2026-12-08); "not tiled" for a room not chosen
+        // yet too, so it can be passed on the walk through every room (Tai 2026-12-09)
         <div className="shop-acts">
-          {props.onApply && (
+          {current && props.onApply && (
             <button type="button" className="shop-chip" onClick={props.onApply}>
               <Copy size={16} aria-hidden="true" />
               {T.applyOther}

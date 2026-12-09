@@ -238,24 +238,133 @@ button { cursor: pointer; }
 /* level with the middle of the undo pair (48 px, 8 px over the bar), its right edge on the bar's */
 .badge-sim { position: absolute; right: var(--sp-3); z-index: 3; height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: 12px; font-size: var(--fs-xs); background: rgba(255, 255, 255, 0.9); color: var(--c-text); pointer-events: none; }
 
-/* ---------- quote page (screen + print) ---------- */
-.quote-page { position: fixed; inset: 0; z-index: 20; background: var(--c-bg); overflow-y: auto; display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-4); }
-.quote-sheet { background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
-.quote-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); border-bottom: 2px solid var(--c-ink); padding-bottom: var(--sp-2); }
-.quote-head b { display: block; font-size: var(--fs-xl); color: var(--c-navy); line-height: 1.1; }
-.quote-head span { font-size: var(--fs-sm); color: var(--c-text); }
-.quote-head > div:last-child { text-align: right; font-weight: 700; color: var(--c-ink); }
-.quote-head small { display: block; font-weight: 400; color: var(--c-muted); font-size: var(--fs-xs); }
-.quote-img { width: 100%; border-radius: var(--r-sm); }
-.plan { width: 100%; max-height: 320px; background: #f1efe9; border-radius: var(--r-sm); }
-.quote-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.quote-table td { padding: 6px 0; border-bottom: 1px solid var(--c-line); vertical-align: top; }
-.quote-table td.num { text-align: right; white-space: nowrap; padding-left: var(--sp-2); }
-.quote-table tr.sec td { font-weight: 700; color: var(--c-ink); padding-top: var(--sp-3); }
-.quote-table tr.total td { font-weight: 700; font-size: var(--fs-md); color: var(--c-ink); border-bottom: 0; }
-.quote-table small { color: var(--c-sliver); }
-.quote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-.quote-actions .primary { grid-column: 1 / -1; min-height: 48px; }
+/* ---------- quote page (screen + print) ----------
+   Tai 2026-12-09: the product-sheet quote, made easy to read: each part answers one question in the
+   order asked, the answer (the sum) at the top; numbers in one column all the way down; one navy (Pisa's)
+   for the band and the sum; the tiles' pictures the only other colour; hairlines, not boxes */
+.quote-page { position: fixed; inset: 0; z-index: 20; background: #e6e9ee; overflow: auto; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); padding: var(--sp-4) 0; }
+.quote-sheet { --qpad: 20px; --muted: #6b7686; --hair: #e3e7ec; width: 860px; flex: none; margin: 0 auto; background: #fff; color: #334155; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 14px 40px rgba(15, 23, 42, 0.1); display: grid; gap: 36px; padding-bottom: 28px; }
+.quote-sheet h1, .quote-sheet h2, .quote-sheet h3, .quote-sheet p, .quote-sheet dl, .quote-sheet dd { margin: 0; }
+.quote-sheet > :not(.quote-band):not(.quote-hero):not(.quote-tiles) { margin-left: var(--qpad); margin-right: var(--qpad); }
+.quote-sheet .nb { white-space: nowrap; }
+
+/* head: from whom; what this is, when, until when */
+.quote-band { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 24px var(--qpad) 20px; background: var(--c-navy); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.quote-band b { display: block; font-size: 28px; line-height: 1; letter-spacing: -0.02em; }
+.quote-band > div > span { display: block; margin-top: 8px; font-size: 13px; opacity: 0.78; }
+.quote-band-doc { text-align: right; }
+.quote-band-doc h1 { font-size: 20px; font-weight: 600; }
+.quote-band-doc span { display: block; margin-top: 6px; font-size: 12px; line-height: 1.5; opacity: 0.78; }
+
+/* the answer: how much in all, for what, and its three parts */
+.quote-answer { display: grid; gap: 18px; margin-top: -8px; }
+.quote-answer-rooms { font-size: 20px; font-weight: 600; line-height: 1.35; color: var(--c-ink); }
+.quote-answer-what > p:last-child { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.quote-answer-sum p { font-size: 13px; color: var(--muted); }
+.quote-answer-sum b { display: block; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; color: var(--c-ink); }
+.quote-answer-sum small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.quote-answer-parts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--c-ink); border-bottom: 1px solid var(--hair); }
+.quote-answer-parts > div { padding: 12px 12px 12px 0; }
+.quote-answer-parts > div + div { padding-left: 12px; border-left: 1px solid var(--hair); }
+.quote-answer-parts dt { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.quote-answer-parts dd { margin-top: 4px; font-size: 16px; font-weight: 600; color: var(--c-ink); }
+
+.quote-hero { display: block; width: 100%; background: #eef0f3; }
+.quote-section h2 { margin-bottom: 16px; font-size: 18px; font-weight: 700; color: var(--c-ink); }
+
+/* each tile as a product sheet, the picture full to the page's edge, turning sides down the page (Tai:
+   "การ์ดกระเบื้องโอเค", then "อันก่อนหน้าที่ไขว้กันดูดีกว่า") */
+.quote-tiles { display: grid; gap: 40px; }
+.quote-tiles > h2 { margin: 0 var(--qpad) -24px; }
+.quote-tile { display: grid; gap: 18px; }
+.quote-tile-text { padding: 0 var(--qpad); }
+.quote-tile img, .quote-tile-pic { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #f1f3f6; }
+.quote-tile-brand { font-size: 12px; color: var(--muted); }
+.quote-tile h3 { margin: 2px 0 10px; font-size: 20px; font-weight: 700; color: var(--c-ink); letter-spacing: -0.01em; }
+.quote-tile dl { display: grid; }
+.quote-tile dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: 14px; }
+.quote-tile dt { color: var(--muted); }
+.quote-tile dd { color: var(--c-ink); }
+.quote-tile dl > div.quote-tile-price { border-top-color: var(--c-ink); }
+.quote-tile-price dd { display: flex; justify-content: space-between; gap: 8px; }
+.quote-tile-price b { font-size: 16px; color: var(--c-ink); }
+
+/* the plan beside the rooms: which tile goes where, how much floor */
+.quote-planwrap { display: grid; gap: 16px; }
+.quote-planwrap .plan { display: block; width: 100%; max-height: 420px; background: #f1f3f6; border-radius: 6px; }
+.quote-roomlist { margin: 0; padding: 0; list-style: none; }
+.quote-roomlist li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 14px; }
+.quote-roomlist li:first-child { border-top: 1px solid var(--c-ink); }
+.quote-roomlist i { width: 14px; height: 14px; border-radius: 3px; background: #ece8e1; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15); }
+.quote-roomlist i.hatch { background: repeating-linear-gradient(45deg, #b9bec6 0 2px, #fff 2px 4px); }
+.quote-roomlist b { display: block; font-weight: 600; color: var(--c-ink); }
+.quote-roomlist small { display: block; font-size: 12px; color: var(--muted); }
+.quote-roomlist .num { color: var(--c-ink); white-space: nowrap; }
+
+/* the price: every line in the same three columns, each group's sum on its head */
+.quote-lines { display: grid; gap: 22px; }
+.quote-lines h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--c-ink); font-size: 16px; font-weight: 700; color: var(--c-ink); }
+.quote-lines h3 b { font-weight: 700; }
+.quote-lines p { display: grid; grid-template-columns: 1fr auto 88px; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.quote-lines .qty { color: var(--muted); white-space: nowrap; text-align: right; }
+.quote-lines .num { text-align: right; color: var(--c-ink); white-space: nowrap; }
+.quote-lines .tag { margin-left: 6px; font-size: 11px; }
+.quote-lines-roomhead { font-weight: 600; color: var(--c-ink); }
+.quote-lines-roomhead .qty { font-weight: 400; }
+.quote-lines p.sub { padding-left: 14px; font-size: 13px; color: var(--muted); }
+.quote-lines p.sub .num { color: #475569; }
+
+/* the sum again, full width: its parts, then the whole */
+.quote-total { margin-top: 26px; display: grid; background: var(--c-navy); color: #fff; border-radius: 6px; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.quote-total dl { display: grid; gap: 6px; padding: 18px 20px; }
+.quote-total dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.quote-total dt { opacity: 0.8; }
+.quote-total-all { padding: 16px 20px 20px; border-top: 1px solid rgba(255, 255, 255, 0.22); }
+.quote-total-all p { font-size: 14px; font-weight: 600; }
+.quote-total-all b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.quote-total-all small { display: block; margin-top: 4px; font-size: 12px; opacity: 0.75; }
+
+.quote-notes { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 1.6; color: #8a93a2; }
+.quote-actions { position: sticky; bottom: 12px; z-index: 1; display: flex; align-items: center; gap: 8px; width: min(860px, calc(100% - 16px)); margin: 0 auto; padding: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 10px 30px rgba(15, 23, 42, 0.16); }
+.quote-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 1px solid #d5dbe3; border-radius: 999px; background: #fff; color: var(--c-ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform 0.08s ease-out, background-color 0.12s, border-color 0.12s; }
+.quote-act:hover { border-color: #b8c1cd; background: #f7f9fb; }
+.quote-act:active { transform: scale(0.97); }
+.quote-act:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
+.quote-act-close { margin-right: auto; border-color: transparent; background: none; color: #475569; padding: 0 16px 0 12px; }
+.quote-act-close:hover { background: #eef1f5; border-color: transparent; }
+.quote-act-main { border-color: var(--c-navy); background: var(--c-navy); color: #fff; padding: 0 24px; }
+.quote-act-main:hover { background: var(--c-navy-hover); border-color: var(--c-navy-hover); }
+.quote-act:disabled { opacity: 0.4; cursor: default; }
+/* a narrow screen: close as its icon alone, the other two share the rest */
+@media (max-width: 520px) {
+  .quote-act { padding: 0 14px; font-size: 14px; }
+  .quote-act-close { width: 48px; padding: 0; margin-right: 0; }
+  .quote-act-close span { display: none; }
+  .quote-act:not(.quote-act-close) { flex: 1; }
+}
+
+/* the page as on a computer, always (Tai 2026-12-09: it becomes a PDF): a phone sees the same page,
+   scaled down whole to its width (QuotePage sets the zoom) */
+.quote-page { padding: 32px 24px; }
+@media (max-width: 719px) { .quote-page { padding: 10px 8px; } }
+.quote-sheet { --qpad: 48px; gap: 44px; padding-bottom: 40px; }
+.quote-band { padding-top: 34px; padding-bottom: 26px; }
+.quote-band b { font-size: 36px; }
+.quote-band-doc h1 { font-size: 24px; }
+.quote-answer { grid-template-columns: 1fr auto; align-items: end; column-gap: 32px; }
+.quote-answer-rooms { font-size: 22px; }
+.quote-answer-sum { text-align: right; }
+.quote-answer-sum b { font-size: 44px; }
+.quote-tiles { gap: 56px; }
+.quote-tile { grid-template-columns: 1fr 1fr; gap: 0; align-items: center; }
+.quote-tile-text { padding: 0 var(--qpad) 0 40px; }
+.quote-tile:nth-of-type(even) > :first-child { order: 2; }
+.quote-tile:nth-of-type(even) .quote-tile-text { padding: 0 40px 0 var(--qpad); }
+.quote-planwrap { grid-template-columns: 1.5fr 1fr; gap: 28px; align-items: start; }
+.quote-total { grid-template-columns: 1fr 1fr; }
+.quote-total-all { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.22); padding: 18px 24px; text-align: right; display: grid; align-content: center; }
+.quote-notes { grid-template-columns: 1fr 1fr; column-gap: 32px; }
+.quote-notes p:last-child { grid-column: 1 / -1; }
 .contact { display: grid; gap: var(--sp-3); background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); }
 .select { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--c-muted); }
 .select select { min-height: 48px; border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: 0 var(--sp-3); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-md); }
@@ -266,7 +375,17 @@ button { cursor: pointer; }
   html, body, #root { overflow: visible; height: auto; }
   .app, .quote-actions, .contact { display: none !important; }
   .quote-page { position: static; padding: 0; background: #fff; }
-  .quote-sheet { box-shadow: none; padding: 0; }
+  .quote-sheet { --qpad: 14mm; width: auto; max-width: none; zoom: 1 !important; box-shadow: none; gap: 9mm; }
+  .quote-answer { grid-template-columns: 1fr auto; align-items: end; column-gap: 8mm; }
+  .quote-answer-sum { text-align: right; }
+  .quote-tile { grid-template-columns: 1fr 1fr; gap: 0; align-items: center; }
+  .quote-tile-text { padding: 0 var(--qpad) 0 8mm; }
+  .quote-tile:nth-of-type(even) > :first-child { order: 2; }
+  .quote-tile:nth-of-type(even) .quote-tile-text { padding: 0 8mm 0 var(--qpad); }
+  .quote-planwrap { grid-template-columns: 1.5fr 1fr; gap: 8mm; }
+  .quote-total { grid-template-columns: 1fr 1fr; }
+  .quote-total-all { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.22); text-align: right; }
+  .quote-tile, .quote-planwrap, .quote-lines-group h3, .quote-lines p, .quote-total, .quote-answer { break-inside: avoid; }
 }
 
 /* ---- plan editor */
@@ -283,7 +402,6 @@ button { cursor: pointer; }
 .room-site select { min-height: 44px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface); font: inherit; padding: 0 8px; }
 .room-site > :last-child { grid-column: 1 / -1; }
 .row.room-head { margin-top: var(--sp-2); }
-.quote-table .room-row td { padding-top: 10px; }
 
 /* the picked thing's tools, floating beside its arrow in the 3D view: the outer box is placed (a
    translate set every frame), the card inside carries the look, the tail and the growing-in */
@@ -293,10 +411,30 @@ button { cursor: pointer; }
 .float-card-head { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--c-line, #e5e7eb); width: 100%; justify-content: center; }
 .float-card-head small { font-size: var(--fs-xs); color: var(--c-muted); }
 .float-card-head b { font-size: var(--fs-md); color: var(--c-ink); font-weight: 700; letter-spacing: -0.01em; }
-/* a room's head renames it: the name with a small pencil, the whole head the button */
+/* a room's head renames it: the name bold with ⌄ over its area, the whole head the button */
 button.float-card-head { border: 0; border-bottom: 1px solid var(--c-line, #e5e7eb); border-radius: 12px 12px 0 0; background: none; font: inherit; cursor: pointer; transition: background-color 0.08s; }
 button.float-card-head:active { background: var(--c-bg); }
-button.float-card-head svg { align-self: center; margin-left: -2px; color: var(--c-muted); }
+/* a room's head is one row (Tai 2026-12-09 "เปลืองที่": name over area, centred, left both sides empty):
+   the name at the left, the area (or, renaming two or more of a kind, their numbers) at the right */
+.float-card-name { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; padding: 0 8px 4px 6px; line-height: 1.3; }
+/* ⌄ after a room's name, on its card and in the bar: tap, pick a name from the list */
+.float-card-name b svg, .plan-bar-sum b svg { vertical-align: -3px; margin-left: 2px; color: var(--c-muted); }
+/* the room's card turned to its names (in place of its tools), Tai 2026-12-09 "ดูระยะ ความสมดุล สมมาตร":
+   three equal columns, 6px all round and between (the card's own padding), soft fills like the tools'
+   circles rather than boxes inside the card, radius 12 = the card's 18 less its 6 padding, the name it has navy */
+.float-card-names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; padding-top: 2px; }
+.float-card-names .choice { min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: #eef2f8; color: var(--c-ink); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 0.08s ease-out, background-color 0.08s; }
+.float-card-names .choice:active { transform: scale(0.96); }
+.float-card-names .choice[aria-pressed='true'] { background: var(--c-navy); color: var(--c-on-navy); }
+/* two or more of a kind: the name, and under it their numbers as small circles (the room's own navy), in
+   place of the area while renaming. 32px circles, 4px apart; the head's own padding brings the hit area up */
+/* with the numbers: the name at the left edge of the names below, the circles at the right edge */
+div.float-card-head.float-card-name { padding: 0 0 6px; }
+.float-card-rename { min-height: 36px; border: 0; background: none; font: inherit; padding: 0 6px 0 2px; border-radius: 8px; cursor: pointer; }
+.float-card-nums { display: flex; justify-content: center; gap: 4px; }
+.float-card-nums button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #eef2f8; color: var(--c-ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; transition: transform 0.08s ease-out, background-color 0.08s; }
+.float-card-nums button:active { transform: scale(0.94); }
+.float-card-nums button[aria-pressed='true'] { background: var(--c-navy); color: var(--c-on-navy); }
 .float-card-row { display: flex; gap: 4px; }
 /* never wider than the screen: labels wrap rather than run off the edge */
 .float-card-card { max-width: calc(100vw - 16px); }
@@ -353,11 +491,9 @@ button.float-card-head svg { align-self: center; margin-left: -2px; color: var(-
 /* the bottom bar: an even 8 px round the 48 px buttons, corners concentric with theirs (24 + 8), and the
    words as far in from the left edge as the arrow is from the right (8 + 22): balanced (Tai 2026-12-08) */
 .plan-bar { --bar-pad: 8px; display: flex; align-items: center; gap: var(--sp-2); padding: var(--bar-pad); background: var(--c-surface); border-radius: calc(24px + var(--bar-pad)); box-shadow: var(--shadow); }
-.plan-bar-sum { position: relative; flex: 1; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0 0 0 22px; line-height: 1.3; }
+.plan-bar-sum { flex: 1; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0 0 0 22px; line-height: 1.3; }
 .plan-bar-sum b { font-size: var(--fs-sm); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-bar-sum small { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the plan step: a pencil in the indent says the name can be changed, never cut off by a long one */
-.plan-bar-sum > svg { position: absolute; left: 3px; top: 50%; translate: 0 -50%; color: var(--c-muted); }
 /* back to the step before, beside next */
 .plan-back { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); display: grid; place-items: center; }
 
@@ -464,9 +600,11 @@ button.float-card-head svg { align-self: center; margin-left: -2px; color: var(-
 .shop-use, .shop-inuse { margin-top: 12px; min-height: 52px; border-radius: 999px; }
 .shop-inuse { display: flex; align-items: center; justify-content: center; gap: 6px; background: #eef6f0; color: #1f6b3a; font-weight: 600; font-size: var(--fs-sm); }
 
-/* a sheet up: it and the bar below are one surface, sitting on the screen's bottom edge */
-.dock.docked { padding: 0; gap: 0; }
+/* a sheet up: it and the bar below are one surface, the capsule grown upward: as wide as the capsule
+   and where it was (Tai 2026-12-09: it went full width, wider than the capsule it came out of), the bar
+   inside as tall as the capsule, its bottom corners the capsule's */
+.dock.docked { gap: 0; }
 .dock.docked .sheet { border-radius: 28px 28px 0 0; box-shadow: 0 -10px 36px rgba(15, 23, 42, 0.16); }
-.dock.docked .plan-bar { border-radius: 0; box-shadow: none; border-top: 1px solid var(--c-line); padding: 10px var(--sp-3) calc(10px + env(safe-area-inset-bottom)); }
+.dock.docked .plan-bar { border-radius: 0 0 calc(24px + var(--bar-pad)) calc(24px + var(--bar-pad)); box-shadow: 0 14px 24px -14px rgba(15, 23, 42, 0.3); border-top: 1px solid var(--c-line); }
 .dock.docked .plan-bar .primary.next { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .shop-pic, .sheet.shop { transition: none; } }
