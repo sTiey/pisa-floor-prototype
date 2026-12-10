@@ -38,7 +38,7 @@ const url = server.resolvedUrls.local[0];
 /** Edge headless; WebGL through SwiftShader if the GPU is not offered. Stops if there is still none. */
 async function launch() {
   for (const extra of [[], ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']]) {
-    const browser = await chromium.launch({ channel: 'msedge', headless: true, args: extra });
+    const browser = await chromium.launch({ channel: process.env.TAP_CHANNEL || (process.platform === 'darwin' ? 'chrome' : 'msedge'), headless: true, args: extra });
     const page = await browser.newPage();
     await page.goto(url);
     const gl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));

@@ -15,6 +15,8 @@ export const T = {
   edgeN: (n: number) => `ขอบ ${n}`,
   pushEdge: (n: number) => `ลากขอบ ${n}`,
   splitEdge: 'แบ่งขอบ',
+  /** The picked edge's joystick (read aloud): drag in or out, or to a side for a tool. */
+  moveEdge: 'เลื่อนขอบ',
   joinEdge: 'รวมขอบ',
   centerDoor: 'ไว้กลางผนัง',
   doorNoRoom: 'ประตูเลื่อนไปไกลกว่านี้ไม่ได้ ผนังไม่พอ',

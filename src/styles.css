@@ -494,6 +494,36 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 @keyframes float-card-pop { from { transform: scale(0.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .float-card, .float-card-row button { transition: none; } .float-card-card.pop { animation: none; } }
 
+/* the picked edge's joystick (EdgeGrip): the four-way arrow across the wall moves it in and out; the tools on its sides
+   act on the wall (push the knob to one, or tap it); the tip, out past the knob, adds a room */
+.edge-grip-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.edge-grip-layer.away { visibility: hidden; }
+/* the patch of floor it lies on (EdgeGrip lays it there in perspective, like the 3D arrows) */
+.edge-grip-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.edge-grip { position: absolute; left: 0; top: 0; width: 48px; height: 76px; margin: -38px 0 0 -24px; padding: 0; border: 0; background: none; pointer-events: auto; touch-action: none; cursor: grab; will-change: transform; -webkit-tap-highlight-color: transparent; }
+.edge-grip-body { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; transition: transform 0.1s ease-out; }
+.edge-grip-body svg { flex: none; width: 58px; height: 58px; overflow: visible; fill: var(--c-cut); stroke: #fff; stroke-width: 0.025; stroke-linejoin: round; paint-order: stroke; }
+.edge-grip.held { cursor: grabbing; }
+.edge-grip.held .edge-grip-body { transform: scale(1.12); }
+.edge-grip:focus-visible .edge-grip-body { outline: 2px solid var(--c-navy); outline-offset: 2px; border-radius: 12px; }
+.edge-grip.nudge .edge-grip-body { animation: edge-grip-nudge 0.9s ease-in-out 1; }
+@keyframes edge-grip-nudge { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-7px); } 55% { transform: translateY(5px); } 80% { transform: translateY(-2px); } }
+.edge-tool { opacity: var(--tools, 1); position: absolute; left: 0; top: 0; height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px 0 13px; border: 0; border-radius: 22px; background: var(--c-surface); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.08); font-size: var(--fs-sm); font-weight: 600; line-height: 20px; color: var(--c-navy); white-space: nowrap; pointer-events: auto; will-change: transform; transition: opacity 0.12s, background-color 0.1s, color 0.1s; -webkit-tap-highlight-color: transparent; }
+.edge-tool-icon { display: grid; place-items: center; flex: none; }
+.edge-tool-icon svg { width: 18px; height: 18px; stroke-width: 2.25; }
+.edge-tool-label { display: block; }
+.edge-tool.danger { color: #b42318; }
+.edge-tool:active { background: var(--c-bg); }
+.edge-tool.lit { background: var(--c-navy); color: var(--c-on-navy); }
+.edge-tool.danger.lit { background: #b42318; color: #fff; }
+.edge-tool:disabled { opacity: 0.35; }
+.edge-tool:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
+.edge-grip-layer.picking .edge-tool.tip, .edge-grip-layer.dragging .edge-tool { opacity: 0; pointer-events: none; }
+.edge-grip-layer.tilted .edge-tool { pointer-events: none; }
+.edge-grip-delta { position: absolute; left: 0; top: 0; width: 72px; margin: -14px 0 0 -36px; padding: 4px 0; text-align: center; border-radius: 14px; background: var(--c-navy); color: var(--c-on-navy); font-size: var(--fs-xs); font-weight: 600; opacity: 0; pointer-events: none; }
+.edge-grip-layer.dragging .edge-grip-delta { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .edge-grip.nudge .edge-grip-body { animation: none; } }
+
 /* the top bar's ⋯ menu */
 .more-menu { position: absolute; right: var(--sp-3); top: 100%; z-index: 6; display: grid; padding: 6px; background: var(--c-surface); border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 18px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08); }
 /* the icons: the same buttons as the card on the floor (round icon, word under it, filled while on) */

@@ -36,6 +36,7 @@ import { QuotePage, type QuoteShots } from './ui/QuotePage';
 import { doorSpecOf } from './ui/doors';
 import { roomAnchor } from './ui/cardPlace';
 import { FloatCard, type CardTool } from './ui/FloatCard';
+import { EdgeGrip, type GripPress } from './ui/EdgeGrip';
 import { Coach } from './ui/Coach';
 import { coachSeen, markCoachSeen } from './ui/coachSeen';
 import { isTypingTarget, shortcutOf } from './ui/keys';
@@ -166,6 +167,10 @@ export default function App() {
   const [dragEdge, setDragEdge] = useState<number | null>(null);
   // letting go now would join two parts: the outline pulses amber and a note says so
   const [merging, setMerging] = useState(false);
+  /** How far (mm) the edge being dragged has been pushed out, shown by the picked edge's joystick. */
+  const [dragD, setDragD] = useState(0);
+  /** A finger down on an edge's arrow: the edge's joystick comes up at once and this finger drives it. */
+  const [gripPress, setGripPress] = useState<GripPress | null>(null);
   const [guide, setGuide] = useState<{ axis: 'x' | 'y'; pos: number; lo: number; hi: number } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [fitKey, setFitKey] = useState(0);
@@ -328,6 +333,7 @@ export default function App() {
     const mpp = sceneRef.current?.mmPerPx() ?? 10;
     const al = alignSnap(base, room.id, edge, d, SNAP_PX * mpp);
     d = al.d;
+    setDragD(snap(d));
     setGuide(al.guide);
     if (snap(d) === 0) {
       setMerging(false);
@@ -365,10 +371,14 @@ export default function App() {
   // whole plan after an edit, an undo or a finger near the screen's edge; the whole plan is the ⋯ menu's
   const toTop = () => sceneRef.current?.tiltToTop();
   const tapHandle = (h: PlanHandle) => {
+    toTop(); // working an arrow: the plan from above
+    pickHandle(h);
+  };
+  /** An arrow taken: its edge picked (its joystick comes up), or a split point's number pad. */
+  const pickHandle = (h: PlanHandle) => {
     setShaping(false);
     setRoomCard(false);
     dragBase.current = null;
-    toTop(); // working an arrow: the plan from above
     if (h.kind === 'split') return openPad(`split${h.index}`);
     setEdgeSel(h.index);
     setSheet(null);
@@ -838,13 +848,16 @@ export default function App() {
     }
   };
   const ringShown = edgeSel !== null && edgeSel < edgeCount(room) ? ringEdge(room, edgeSel).ring : holeSel !== null && holeSel < (room.holes ?? []).length ? holeSel + 1 : 0;
-  const handles = useMemo(() => (step === 0 && !sel ? roomHandles(room, edgeSel, ringShown) : []), [step, sel, room, edgeSel, ringShown]);
+  const allHandles = useMemo(() => (step === 0 && !sel ? roomHandles(room, edgeSel, ringShown) : []), [step, sel, room, edgeSel, ringShown]);
+  // the picked edge has its joystick (EdgeGrip) in place of its arrow and card, while nothing covers the view
+  const gripHandle = !pad && !sheet ? allHandles.find((h) => h.kind === 'edge' && h.active) : undefined;
+  const handles = useMemo(() => (gripHandle ? allHandles.filter((h) => h !== gripHandle) : allHandles), [allHandles, gripHandle]);
   const closeCoach = () => {
     setCoach(false);
     markCoachSeen(localStorage);
   };
-  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, coach, closeCoach });
-  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, coach: coach && step === 0, closeCoach };
+  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach, closeCoach });
+  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach: coach && step === 0, closeCoach };
   // dev only: the tap audit reads what this screen shows (src/dev/tapProbe.ts, scripts/tap-audit.mjs)
   const probe = useRef<TapProbeState | null>(null);
   probe.current = { scene: sceneRef.current, step, plan, room, pad: !!pad, coach: coach && step === 0, sel, edgeSel, roomCard, sheet, menu };
@@ -862,7 +875,7 @@ export default function App() {
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    let down: { id: number; x: number; y: number; t: number; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
+    let down: { id: number; x: number; y: number; t: number; grip?: boolean; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
     let pending: { x: number; y: number } | null = null;
     let frame = 0;
     // fingers down on the view (each until it lifts, anywhere); two or more: the view's pinch and turn and
@@ -893,6 +906,8 @@ export default function App() {
           }
           L.cancelDrag();
         }
+        // a finger on an edge's arrow: its joystick gives the drag up itself
+        if (down?.grip) L.setGripPress(null);
         down = null;
         scene.setOrbit(true);
         return;
@@ -910,6 +925,15 @@ export default function App() {
       const hk = L.step === 0 ? scene.pickHandle(e.clientX, e.clientY) : null;
       const h = hk ? L.handles.find((x) => x.key === hk) : undefined;
       const p0 = h ? scene.floorPoint(e.clientX, e.clientY) : null;
+      if (h && p0 && h.kind === 'edge') {
+        // an edge's arrow: its joystick comes up under the finger at once, and this finger drives it from here
+        // (EdgeGrip reads it on the window); the camera holds still meanwhile (a second finger still pinches)
+        down.grip = true;
+        L.pickHandle(h);
+        L.setGripPress({ id: e.pointerId, x: e.clientX, y: e.clientY });
+        scene.setOrbit(false);
+        return;
+      }
       if (h && p0) {
         down.handle = { h, p0, moved: false };
         L.startDrag();
@@ -946,7 +970,7 @@ export default function App() {
     };
     const onMove = (e: PointerEvent) => {
       // a drag follows its own finger only; with two fingers down the view has them
-      if (many || (down && e.pointerId !== down.id)) return;
+      if (many || (down && e.pointerId !== down.id) || down?.grip) return;
       const scene = sceneRef.current;
       if (down?.handle && scene) {
         const g = down.handle;
@@ -1009,6 +1033,11 @@ export default function App() {
       const d = down;
       down = null;
       if (!d) return;
+      // the joystick had this finger: it has dealt with the lift
+      if (d.grip) {
+        latest.current.setGripPress(null);
+        return void sceneRef.current?.setOrbit(true);
+      }
       if (d.handle) {
         sceneRef.current?.setOrbit(true);
         // the last spot the finger reached counts, even if its frame has not come round yet
@@ -1190,7 +1219,7 @@ export default function App() {
   const planCard = (scene: FloorScene): ReactNode => {
     if (step === 1) return tileCard(scene);
     if (step !== 0 || pad || sheet || shaping) return null;
-    if (edge && edgeSel !== null && !sel)
+    if (edge && edgeSel !== null && !sel && !gripHandle)
       return <FloatCard scene={scene} anchor={() => scene.handleOnScreen(`e${edgeSel}`)} caption={T.edgeLength} title={`${fmt(edge.len / 1000)} ${T.metre}`} tools={edgeTools} insets={insets} />;
     if (selOpening) {
       const d = doorSpecOf(shown, selOpening, 0, true);
@@ -1531,6 +1560,22 @@ export default function App() {
                   />
                 )}
                 {planCard(scene)}
+                {step === 0 && gripHandle && edge && edgeSel !== null && !sel && (
+                  <EdgeGrip
+                    scene={scene}
+                    handle={gripHandle}
+                    along={edgeTools.filter((t) => t.key !== 'room')}
+                    out={edgeTools.find((t) => t.key === 'room')}
+                    insets={insets}
+                    delta={shaping && dragEdge === edgeSel ? `${dragD > 0 ? '+' : dragD < 0 ? '−' : ''}${fmt(Math.abs(dragD) / 10, 0)} ${T.cmUnit}` : null}
+                    onStart={startDrag}
+                    onMove={(d) => onEdgeDrag(edgeSel, d)}
+                    onEnd={() => onDragEnd()}
+                    onCancel={cancelDrag}
+                    press={gripPress}
+                    onTap={toTop}
+                  />
+                )}
                 {/* rooms are picked by a tap on their floor; for keyboards and screen readers, a button each */}
                 {step < 2 && (
                   <div className="sr-only">
@@ -1555,7 +1600,7 @@ export default function App() {
                 {handles.some((h) => h.kind === 'edge') && (
                   <div className="sr-only">
                     {Array.from({ length: edgeCount(room) }, (_, i) => (
-                      <button key={i} type="button" aria-pressed={edgeSel === i} onClick={() => tapHandle(handles.find((h) => h.key === `e${i}`)!)}>
+                      <button key={i} type="button" aria-pressed={edgeSel === i} onClick={() => tapHandle(allHandles.find((h) => h.key === `e${i}`)!)}>
                         {T.edgeN(i + 1)}
                       </button>
                     ))}
