@@ -167,6 +167,99 @@ export function roomMap(rooms: { poly: Polygon; holes?: Polygon[] }[], growMm: n
   return map;
 }
 
+/*
+ * The floors' share of the downlights, made cheap (iPad 10, 2026-12-10: a 69 m² room's 42 lights, each
+ * worked out at every pixel, took 70 of a frame's 92 ms; the frame was 11 fps, whatever the zoom). Two
+ * parts, each the same light as before, worked out once per plan instead of once per pixel per light:
+ *   - the light falling on a floor is the same from wherever it is seen: added up over the room's lights
+ *     on a grid (floorLight), read back blended between grid points;
+ *   - the lights a polished floor mirrors are the ones round where the eye's ray, bounced off the floor,
+ *     meets the ceiling: each grid cell lists the lights near it (any room's; the shader keeps its own
+ *     room's), and the highlight is worked out for those alone, fading out with distance from that point.
+ */
+
+/** A grid cell of the floor light and the light lists (mm). */
+export const FLOOR_CELL_MM = 200;
+/** A floor highlight counts in full from lights this near where the floor mirrors the ceiling (mm)... */
+export const SHINE_NEAR_MM = 1200;
+/** ...and none past this. */
+export const SHINE_FAR_MM = 2000;
+/** The most lights a cell lists (nearest first). */
+export const SHINE_MAX = 16;
+
+export interface RoomLight extends Downlight {
+  /** The room it lights (place in the list + 1, as in the room map). */
+  room: number;
+}
+
+export interface LightGrid {
+  w: number;
+  h: number;
+  /** The grid's corner and cell, plan mm (a cell's value is the one at its middle). */
+  minX: number;
+  minY: number;
+  cellMm: number;
+  /** Per cell: the light on a floor facing up there, its room's lights added up (per unit of the shader's gain). */
+  floor: Float32Array;
+  /** Per cell, SHINE_MAX numbers: the place in `lights` of each light within SHINE_FAR_MM of any point of the cell, nearest first; -1 after the last. */
+  lists: Float32Array;
+}
+
+/**
+ * The floor light and the light lists over the room map's extent. `heightM`: from the floor's face up to
+ * the lights. At most `maxSide` cells a side, none finer than FLOOR_CELL_MM.
+ */
+export function lightGrid(map: RoomMap, lights: RoomLight[], heightM: number, maxSide = 256): LightGrid {
+  const spanX = map.w * map.cellMm, spanY = map.h * map.cellMm;
+  const cellMm = Math.max(FLOOR_CELL_MM, Math.max(spanX, spanY) / maxSide);
+  const w = Math.max(1, Math.ceil(spanX / cellMm)), h = Math.max(1, Math.ceil(spanY / cellMm));
+  const floor = new Float32Array(w * h);
+  const lists = new Float32Array(w * h * SHINE_MAX).fill(-1);
+  const byRoom = new Map<number, RoomLight[]>();
+  for (const l of lights) (byRoom.get(l.room) ?? byRoom.set(l.room, []).get(l.room)!).push(l);
+  const mid = (i: number, j: number) => ({ x: map.minX + (i + 0.5) * cellMm, y: map.minY + (j + 0.5) * cellMm });
+  // the floor light: in a room, all its lights (as the shader added them up, each pixel)
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const c = mid(i, j);
+      const own = byRoom.get(roomAt(map, c));
+      if (!own) continue;
+      let sum = 0;
+      for (const l of own) sum += l.strength * floorLight(c, l, heightM);
+      floor[j * w + i] = sum;
+    }
+  // the lists: each light into the cells within reach of it, kept nearest first, SHINE_MAX at most
+  const reach = SHINE_FAR_MM + (cellMm * Math.SQRT2) / 2;
+  const dist = new Float32Array(w * h * SHINE_MAX).fill(Infinity);
+  lights.forEach((l, k) => {
+    const i0 = Math.max(0, Math.floor((l.x - reach - map.minX) / cellMm)), i1 = Math.min(w - 1, Math.floor((l.x + reach - map.minX) / cellMm));
+    const j0 = Math.max(0, Math.floor((l.y - reach - map.minY) / cellMm)), j1 = Math.min(h - 1, Math.floor((l.y + reach - map.minY) / cellMm));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const c = mid(i, j);
+        const d = Math.hypot(l.x - c.x, l.y - c.y);
+        if (d > reach) continue;
+        const base = (j * w + i) * SHINE_MAX;
+        if (d >= dist[base + SHINE_MAX - 1]) continue;
+        let n = SHINE_MAX - 1;
+        while (n > 0 && dist[base + n - 1] > d) {
+          dist[base + n] = dist[base + n - 1];
+          lists[base + n] = lists[base + n - 1];
+          n--;
+        }
+        dist[base + n] = d;
+        lists[base + n] = k;
+      }
+  });
+  return { w, h, minX: map.minX, minY: map.minY, cellMm, floor, lists };
+}
+
+/** How much of a light's highlight counts, `dMm` from where the floor mirrors the ceiling (the shader's smoothstep). */
+export function shineWeight(dMm: number): number {
+  const t = Math.min(1, Math.max(0, (dMm - SHINE_NEAR_MM) / (SHINE_FAR_MM - SHINE_NEAR_MM)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** The room (place in the list + 1, 0 = none) at a plan point. */
 export function roomAt(map: RoomMap, q: Pt): number {
   const i = Math.floor((q.x - map.minX) / map.cellMm), j = Math.floor((q.y - map.minY) / map.cellMm);

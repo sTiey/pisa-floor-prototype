@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isBalcony } from '../plan/balcony';
 import type { Plan } from '../plan/types';
-import { BEAM, MAX_PER_ROOM, roomLights, roomMap, SPILL, type Downlight } from './downlights';
+import { BEAM, lightGrid, MAX_PER_ROOM, roomLights, roomMap, SHINE_FAR_MM, SHINE_MAX, SHINE_NEAR_MM, SPILL, type Downlight, type RoomLight } from './downlights';
 
 /*
  * Two lights that never mix (Tai 2026-12-09): the world's (sun and sky) for what is outside, and the
@@ -20,6 +20,10 @@ import { BEAM, MAX_PER_ROOM, roomLights, roomMap, SPILL, type Downlight } from '
 const LIGHTS_ROW = 1024;
 /** A downlight's face, its radius (m): a 9 cm disc. */
 const FACE_R_M = 0.045;
+/** A face lower than this (m), facing up, is a floor: its light comes off the grid (lightGrid); higher (a stair tread), light by light. */
+const FLOOR_TOP_M = 0.06;
+/** The floor's face above the plan, where the grid's floor light is worked out (m): a tile's thickness. */
+const FLOOR_FACE_M = 0.01;
 
 /**
  * The layer of the room as it really stands, which the view's camera never draws: every wall at full
@@ -43,6 +47,17 @@ function floatTexture(data: Float32Array, w: number, h: number) {
   t.needsUpdate = true;
   return t;
 }
+/** One number a texel, blended between texels as read (half float: filtered on every WebGL 2 device). */
+function smoothTexture(data: Float32Array, w: number, h: number) {
+  const half = new Uint16Array(data.length);
+  for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
+  const t = new THREE.DataTexture(half, w, h, THREE.RedFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** Shared by every patched material: set once, seen by all. */
 export const interiorUniforms = {
@@ -51,8 +66,15 @@ export const interiorUniforms = {
   pisaRoomMap: { value: byteTexture(new Uint8Array(1), 1, 1) },
   /** The map's corner (plan x, y in m) and 1 / its size (m). */
   pisaMapXform: { value: new THREE.Vector4(0, 0, 1, 1) },
-  /** Per light: x, z (world m), strength. */
+  /** Per light: x, z (world m), strength, its room (as in the room map). */
   pisaLights: { value: floatTexture(new Float32Array(4), 1, 1) },
+  /** The floors' light grid (downlights.ts lightGrid): the light on a floor, blended between cells. */
+  pisaFloorLight: { value: smoothTexture(new Float32Array(1), 1, 1) },
+  /** Per cell, SHINE_MAX light numbers (4 a texel, a cell's texels side by side); -1 after the last. */
+  pisaLists: { value: floatTexture(new Float32Array(4).fill(-1), 1, 1) },
+  /** The grid's corner (plan x, y in m) and 1 / its size (m); its size in cells. */
+  pisaGridXform: { value: new THREE.Vector4(0, 0, 1, 1) },
+  pisaGridSize: { value: new THREE.Vector2(1, 1) },
   /** Per room (index = place in the plan + 1): its first light, how many. */
   pisaRooms: { value: floatTexture(new Float32Array(4), 1, 1) },
   /** Height of the lights (m). */
@@ -79,20 +101,29 @@ export function setIndoors(plan: Plan, ceilM: number, growMm: number): Downlight
   const lights = new Float32Array(lw * lh * 4);
   const firsts = new Float32Array((rooms.length + 1) * 4);
   let k = 0;
+  const all: RoomLight[] = [];
   lists.forEach((list, i) => {
     firsts[(i + 1) * 4] = k;
     firsts[(i + 1) * 4 + 1] = list.length;
     for (const l of list) {
-      lights.set([l.x / 1000, -l.y / 1000, l.strength], k * 4);
+      lights.set([l.x / 1000, -l.y / 1000, l.strength, i + 1], k * 4);
+      all.push({ ...l, room: i + 1 });
       k++;
     }
   });
+  const grid = lightGrid(map, all, ceilM - FLOOR_FACE_M);
   u.pisaRoomMap.value.dispose();
   u.pisaLights.value.dispose();
   u.pisaRooms.value.dispose();
+  u.pisaFloorLight.value.dispose();
+  u.pisaLists.value.dispose();
   u.pisaRoomMap.value = byteTexture(map.data, map.w, map.h);
   u.pisaLights.value = floatTexture(lights, lw, lh);
   u.pisaRooms.value = floatTexture(firsts, rooms.length + 1, 1);
+  u.pisaFloorLight.value = smoothTexture(grid.floor, grid.w, grid.h);
+  u.pisaLists.value = floatTexture(grid.lists, (grid.w * SHINE_MAX) / 4, grid.h);
+  u.pisaGridXform.value.set(grid.minX / 1000, grid.minY / 1000, 1000 / (grid.w * grid.cellMm), 1000 / (grid.h * grid.cellMm));
+  u.pisaGridSize.value.set(grid.w, grid.h);
   u.pisaMapXform.value.set(map.minX / 1000, map.minY / 1000, 1000 / (map.w * map.cellMm), 1000 / (map.h * map.cellMm));
   u.pisaReach.value = 0.03 + (1.5 * map.cellMm) / 1000;
   u.pisaCeil.value = ceilM;
@@ -113,11 +144,19 @@ const HEAD = /* glsl */ `
 #define PISA_MAX ${MAX_PER_ROOM}
 #define PISA_ROW ${LIGHTS_ROW}
 #define PISA_FACE_R ${FACE_R_M.toFixed(3)}
+#define PISA_FLOOR_TOP ${FLOOR_TOP_M.toFixed(3)}
+#define PISA_SHINE_MAX ${SHINE_MAX}
+#define PISA_SHINE_NEAR ${(SHINE_NEAR_MM / 1000).toFixed(3)}
+#define PISA_SHINE_FAR ${(SHINE_FAR_MM / 1000).toFixed(3)}
 uniform float pisaOn;
 uniform sampler2D pisaRoomMap;
 uniform vec4 pisaMapXform;
 uniform sampler2D pisaLights;
 uniform sampler2D pisaRooms;
+uniform sampler2D pisaFloorLight;
+uniform sampler2D pisaLists;
+uniform vec4 pisaGridXform;
+uniform vec2 pisaGridSize;
 uniform float pisaCeil;
 uniform vec3 pisaColor;
 uniform float pisaGain;
@@ -136,18 +175,11 @@ if ( pisaOn > 0.5 ) {
 }
 float pisaIn = pisaRoom > 0.5 ? 1.0 : 0.0;`;
 
-/** The room's downlights, through three's own light model (diffuse and the highlight on a glossy face). */
-const DOWNLIGHTS = /* glsl */ `
-#if defined( RE_Direct )
-if ( pisaIn > 0.5 ) {
-	vec4 pisaRange = texelFetch( pisaRooms, ivec2( int( pisaRoom ), 0 ), 0 );
-	int pisaFirst = int( pisaRange.x + 0.5 );
-	int pisaCount = int( pisaRange.y + 0.5 );
-	vec3 pisaDown = normalize( ( viewMatrix * vec4( 0.0, - 1.0, 0.0, 0.0 ) ).xyz );
-	for ( int i = 0; i < PISA_MAX; i ++ ) {
-		if ( i >= pisaCount ) break;
-		int j = pisaFirst + i;
-		vec4 pisaL = texelFetch( pisaLights, ivec2( j % PISA_ROW, j / PISA_ROW ), 0 );
+/**
+ * One downlight, `pisaL` (x, z, strength, room), through three's own light model: its highlight on a glossy
+ * face, times `weight`, and (with `diffuse`) the light it throws on the face.
+ */
+const ONE_LIGHT = (weight: string, diffuse: boolean) => /* glsl */ `
 		vec3 pisaTo = ( viewMatrix * vec4( pisaL.x, pisaCeil, pisaL.y, 1.0 ) ).xyz - geometryPosition;
 		float pisaD2 = max( dot( pisaTo, pisaTo ), 0.04 );
 		directLight.direction = pisaTo * inversesqrt( pisaD2 );
@@ -167,10 +199,60 @@ if ( pisaIn > 0.5 ) {
 		float pisaA = pow2( material.roughness );
 		float pisaA2 = saturate( pisaA + PISA_FACE_R / ( 2.0 * sqrt( pisaD2 ) ) );
 		pisaM.roughness = sqrt( pisaA2 );
-		reflectedLight.directSpecular += pisaIrr * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, pisaM ) * material.multiScatteringCompensation * pow2( pisaA / pisaA2 );
+		reflectedLight.directSpecular += ( ${weight} ) * pisaIrr * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, pisaM ) * material.multiScatteringCompensation * pow2( pisaA / pisaA2 );${
+      diffuse
+        ? `
 		vec3 pisaH = normalize( directLight.direction + geometryViewDir );
 		vec3 pisaF = F_Schlick( material.specularColor, material.specularF90, saturate( dot( geometryViewDir, pisaH ) ) );
-		reflectedLight.directDiffuse += pisaIrr * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - pisaF );
+		reflectedLight.directDiffuse += pisaIrr * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - pisaF );`
+        : ''
+    }`;
+
+/**
+ * The room's downlights. A floor (facing up, at floor height) takes them off the grid (downlights.ts
+ * lightGrid): the light falling on it read off, blended between cells, and the highlights of the lights
+ * near where the eye's ray, bounced off it, meets the ceiling, fading out with distance from that point.
+ * Anything else (walls, columns, a stair's treads), light by light, every light of its room.
+ */
+const DOWNLIGHTS = /* glsl */ `
+#if defined( RE_Direct )
+if ( pisaIn > 0.5 ) {
+	vec3 pisaDown = normalize( ( viewMatrix * vec4( 0.0, - 1.0, 0.0, 0.0 ) ).xyz );
+	vec3 pisaUp = inverseTransformDirection( nonPerturbedNormal, viewMatrix );
+	if ( pisaUp.y > 0.9 && vPisaWorld.y < PISA_FLOOR_TOP ) {
+		vec3 pisaNw = inverseTransformDirection( geometryNormal, viewMatrix );
+		vec2 pisaG = ( vec2( vPisaWorld.x, - vPisaWorld.z ) - pisaGridXform.xy ) * pisaGridXform.zw;
+		float pisaE = texture2D( pisaFloorLight, pisaG ).r;
+		vec3 pisaFv = F_Schlick( material.specularColor, material.specularF90, saturate( dot( geometryNormal, geometryViewDir ) ) );
+		reflectedLight.directDiffuse += pisaColor * ( pisaGain * pisaE * saturate( pisaNw.y ) ) * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - pisaFv );
+		vec3 pisaRw = reflect( - inverseTransformDirection( geometryViewDir, viewMatrix ), pisaNw );
+		if ( pisaRw.y > 0.01 ) {
+			vec2 pisaQ = vPisaWorld.xz + pisaRw.xz * ( ( pisaCeil - vPisaWorld.y ) / pisaRw.y );
+			vec2 pisaQg = ( vec2( pisaQ.x, - pisaQ.y ) - pisaGridXform.xy ) * pisaGridXform.zw;
+			if ( all( greaterThanEqual( pisaQg, vec2( 0.0 ) ) ) && all( lessThan( pisaQg, vec2( 1.0 ) ) ) ) {
+				ivec2 pisaC = ivec2( pisaQg * pisaGridSize );
+				for ( int k = 0; k < PISA_SHINE_MAX; k ++ ) {
+					float pisaId = texelFetch( pisaLists, ivec2( pisaC.x * ( PISA_SHINE_MAX / 4 ) + k / 4, pisaC.y ), 0 )[ k % 4 ];
+					if ( pisaId < 0.0 ) break;
+					int j = int( pisaId + 0.5 );
+					vec4 pisaL = texelFetch( pisaLights, ivec2( j % PISA_ROW, j / PISA_ROW ), 0 );
+					if ( abs( pisaL.w - pisaRoom ) > 0.5 ) continue;
+					float pisaW = 1.0 - smoothstep( PISA_SHINE_NEAR, PISA_SHINE_FAR, distance( pisaL.xy, pisaQ ) );
+					if ( pisaW <= 0.0 ) continue;
+${ONE_LIGHT('pisaW', false)}
+				}
+			}
+		}
+	} else {
+		vec4 pisaRange = texelFetch( pisaRooms, ivec2( int( pisaRoom ), 0 ), 0 );
+		int pisaFirst = int( pisaRange.x + 0.5 );
+		int pisaCount = int( pisaRange.y + 0.5 );
+		for ( int i = 0; i < PISA_MAX; i ++ ) {
+			if ( i >= pisaCount ) break;
+			int j = pisaFirst + i;
+			vec4 pisaL = texelFetch( pisaLights, ivec2( j % PISA_ROW, j / PISA_ROW ), 0 );
+${ONE_LIGHT('1.0', true)}
+		}
 	}
 }
 #endif

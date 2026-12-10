@@ -1966,8 +1966,9 @@ export class FloorScene {
     const othersShown = others.map((o) => o.visible);
     for (const o of others) o.visible = false;
     const kept = { floor: [...this.floorGroup.children], cut: [...this.cutGroup.children], mirrorY: this.mirrorY };
-    this.floorGroup.remove(...kept.floor);
-    this.cutGroup.remove(...kept.cut);
+    // add()/remove() with nothing spread in is add(undefined): three logs an error (cut pieces switched off)
+    if (kept.floor.length) this.floorGroup.remove(...kept.floor);
+    if (kept.cut.length) this.cutGroup.remove(...kept.cut);
     const floors: Record<string, string> = {};
     for (const s of samples) {
       this.mirrorY = null;
@@ -1990,8 +1991,8 @@ export class FloorScene {
       this.clear(this.floorGroup);
       this.clear(this.cutGroup);
     }
-    this.floorGroup.add(...kept.floor);
-    this.cutGroup.add(...kept.cut);
+    if (kept.floor.length) this.floorGroup.add(...kept.floor);
+    if (kept.cut.length) this.cutGroup.add(...kept.cut);
     this.mirrorY = kept.mirrorY;
     others.forEach((o, i) => (o.visible = othersShown[i]));
     this.sun.position.copy(sun.p);
