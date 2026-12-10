@@ -208,6 +208,129 @@ for (const how of ['to the door', 'there and back', 'slanted 50°']) {
   check(!!tilted && tilted.o < 0.05 && !tilted.takes && !!top && top.o > 0.95 && top.takes, `joystick capsules: tilted 45° gone ${tilted?.o}, untappable ${!tilted?.takes}; from above clear ${top?.o}, tappable ${top?.takes}`);
   await p.close();
 }
+// two fingers twisting turn the view, the floor under the fingers turning with them (Tai 2026-12-10); a plain
+// pinch does not turn it
+for (const how of ['twist', 'twist and pinch', 'pinch']) {
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('one'));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  const c = { x: 195, y: 470 }, R = 90;
+  const yaw = () => p.evaluate(() => { const s = window.floorScene, t = s.controls.target; return Math.atan2(s.camera.position.x - t.x, s.camera.position.z - t.z); });
+  // the floor point under the first finger, to see where it ends up on screen
+  const under = await p.evaluate(({ x, y }) => {
+    const s = window.floorScene, r = s.renderer.domElement.getBoundingClientRect();
+    s.raycaster.setFromCamera({ x: ((x - r.left) / r.width) * 2 - 1, y: -((y - r.top) / r.height) * 2 + 1 }, s.camera);
+    const { origin: o, direction: d } = s.raycaster.ray;
+    if (d.y >= 0) return null;
+    const t = -o.y / d.y;
+    return [o.x + d.x * t, 0, o.z + d.z * t];
+  }, { x: c.x - R, y: c.y });
+  const y0 = await yaw();
+  const cdp = await ctx.newCDPSession(p);
+  const pts = (a, r) => [{ x: c.x - r * Math.cos(a), y: c.y - r * Math.sin(a), id: 1 }, { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a), id: 2 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts(0, R)[0]] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(0, R) });
+  const N = 20, turn = (40 * Math.PI) / 180;
+  for (let k = 1; k <= N; k++) {
+    // a pinch wobbles a few degrees; a twist turns 40
+    const tw = how !== 'pinch';
+    const a = tw ? (turn * k) / N : Math.sin(k) * 0.05;
+    const r = how === 'twist' ? R : R * (1 - k * 0.02);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(a, r) });
+    await p.waitForTimeout(16);
+  }
+  const end = pts(how !== 'pinch' ? turn : Math.sin(N) * 0.05, how === 'twist' ? R : R * (1 - N * 0.02))[0];
+  const seen = under && (await p.evaluate((w) => {
+    const s = window.floorScene, r = s.renderer.domElement.getBoundingClientRect();
+    const v = new s.camera.position.constructor(...w).project(s.camera);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }, under));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(300);
+  const dy = (((await yaw()) - y0 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  // the point the view turns round stays on the floor (zooming toward the fingers moves it)
+  const ty = await p.evaluate(() => window.floorScene.controls.target.y);
+  const deg = (dy * 180) / Math.PI;
+  if (how !== 'pinch') {
+    // the floor under the finger stays under it (Tai 2026-12-10: "it does not stick to the fingers")
+    const off = seen ? Math.hypot(seen.x - end.x, seen.y - end.y) : 999;
+    check(Math.abs(deg) > 30 && off < 24 && Math.abs(ty) < 0.02, `two fingers ${how === 'twist' ? 'twisting' : 'twisting and pinching'} 40°: view turned ${deg.toFixed(1)}°, floor under the finger ${off.toFixed(0)} px from it, turning point ${(ty * 100).toFixed(1)} cm off the floor`);
+  } else check(Math.abs(deg) < 1, `two fingers pinching (wobbling ±3°): view turned ${deg.toFixed(1)}°`);
+  await p.close();
+}
+// one finger turning the view turns it round the floor point it came down on: that point holds still on the
+// screen (Tai 2026-12-10: "an invisible point it turns round, not where the finger is")
+{
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('one'));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  const a = { x: 110, y: 560 };
+  const hit = await p.evaluate(({ x, y }) => {
+    const s = window.floorScene, r = s.renderer.domElement.getBoundingClientRect();
+    s.raycaster.setFromCamera({ x: ((x - r.left) / r.width) * 2 - 1, y: -((y - r.top) / r.height) * 2 + 1 }, s.camera);
+    const { origin: o, direction: d } = s.raycaster.ray;
+    const t = -o.y / d.y;
+    return [o.x + d.x * t, 0, o.z + d.z * t];
+  }, a);
+  const where = () => p.evaluate((w) => {
+    const s = window.floorScene, r = s.renderer.domElement.getBoundingClientRect();
+    const v = new s.camera.position.constructor(...w).project(s.camera);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, yaw: Math.atan2(s.camera.position.x - s.controls.target.x, s.camera.position.z - s.controls.target.z) };
+  }, hit);
+  const w0 = await where();
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y, id: 1 }] });
+  for (let k = 1; k <= 12; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + k * 10, y: a.y - k * 3, id: 1 }] });
+    await p.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(300);
+  const w1 = await where();
+  const off = Math.hypot(w1.x - w0.x, w1.y - w0.y), turned = Math.abs(((w1.yaw - w0.yaw) * 180) / Math.PI);
+  check(turned > 20 && off < 3, `one finger turning the view: turned ${turned.toFixed(0)}°, the floor point it came down on moved ${off.toFixed(1)} px`);
+  await p.close();
+}
+// from straight above, one finger pushing the view up and down does not flip it half round over the top
+// (Tai 2026-12-10 on the iPad: "the camera flips back and forth")
+{
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('one'));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  await p.evaluate(() => {
+    const s = window.floorScene, t = s.controls.target, r = s.camera.position.distanceTo(t), k = (1.5 * Math.PI) / 180;
+    s.camera.position.set(t.x, t.y + r * Math.cos(k), t.z + r * Math.sin(k));
+    s.controls.update();
+  });
+  const yaw = () => p.evaluate(() => { const s = window.floorScene, t = s.controls.target; return Math.atan2(s.camera.position.x - t.x, s.camera.position.z - t.z); });
+  const y0 = await yaw();
+  let worst = 0;
+  const cdp = await ctx.newCDPSession(p);
+  const a = { x: 150, y: 420 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+  // down (toward straight down and past it), then back up, a little sideways wobble
+  for (const k of [4, 8, 12, 16, 20, 24, 28, 24, 18, 10, 4, 0, 6, 14, 22, 30]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + (k % 3), y: a.y + k * 2, id: 1 }] });
+    await p.waitForTimeout(16);
+    const d = Math.abs(((((await yaw()) - y0) * 180) / Math.PI + 540) % 360 - 180);
+    worst = Math.max(worst, d);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  check(worst < 15, `one finger up and down from straight above: the view swung round at most ${worst.toFixed(1)}° (no flip)`);
+  await p.close();
+}
 await b.close();
 await server.close();
 console.log(failed ? `${failed} failed` : 'all passed');

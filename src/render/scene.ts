@@ -25,6 +25,8 @@ import { requestFacePixels } from './faces';
 import type { FacePixels } from './textures';
 import { wallSpans } from './wallSpans';
 import { FloorReflection } from './reflection';
+import { Twist } from './twist';
+import { orbitAbout } from './grabOrbit';
 import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
@@ -549,11 +551,68 @@ export class FloorScene {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    // a pinch zooms toward the fingers, not the middle of the screen: what is under them stays under them
+    // (Tai 2026-12-10, twisting and pinching together: "it does not stick to the fingers")
+    this.controls.zoomToCursor = true;
     // no lower than about 18 degrees above the floor: lower, the floor turns to glare and tells nothing
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(72);
-    this.controls.addEventListener('change', () => (this.dirty = true));
+    this.controls.addEventListener('change', () => {
+      this.dirty = true;
+      // zooming toward the fingers sets the point the view turns round off the floor (26 cm in a pinch): put it
+      // back on the floor along the same line of sight, so the picture stays and turning still pivots on the floor
+      const t = this.controls.target, c = this.camera.position;
+      if (Math.abs(t.y) > 1e-4 && c.y - t.y > 1e-3 && c.y > 0) t.lerpVectors(c, t, c.y / (c.y - t.y));
+    });
     // the person turns or zooms the view: from now on it is theirs, not refitted when the bars change
     this.controls.addEventListener('start', () => (this.held = null));
+    // two fingers twisting turn the view (twist.ts): the controls themselves only pinch and pan with two
+    const twist = new Twist();
+    const el = this.renderer.domElement;
+    el.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && twist.down(e.pointerId, e.clientX, e.clientY));
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'touch') return;
+      const d = twist.move(e.pointerId, e.clientX, e.clientY);
+      const m = twist.middle();
+      // not while something is dragged (App.tsx turns rotation off then; a second finger gives the drag up first)
+      if (d && m && this.controls.enabled && this.controls.enableRotate) this.turnAbout(m.x, m.y, d);
+    });
+    // one finger, or the mouse's left button, turns the view round the floor point it came down on (grabOrbit.ts),
+    // not round the controls' target; the controls keep the pinch, the wheel and the pan
+    this.controls.touches.ONE = -1 as unknown as THREE.TOUCH;
+    this.controls.mouseButtons.LEFT = -1 as unknown as THREE.MOUSE;
+    const downs = new Set<number>();
+    let grab: { id: number; x: number; y: number; pivot: THREE.Vector3 } | null = null;
+    el.addEventListener('pointerdown', (e) => {
+      downs.add(e.pointerId);
+      if (downs.size !== 1 || (e.pointerType === 'mouse' && e.button !== 0)) return void (grab = null);
+      const r = this.ray(e.clientX, e.clientY).ray;
+      const pivot = r.direction.y < -1e-6 ? r.at(-r.origin.y / r.direction.y, new THREE.Vector3()) : this.controls.target.clone();
+      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, pivot };
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!grab || e.pointerId !== grab.id || downs.size !== 1) return;
+      const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+      grab.x = e.clientX;
+      grab.y = e.clientY;
+      // not while something is dragged (App.tsx turns rotation off then)
+      if (!this.controls.enabled || !this.controls.enableRotate || (!dx && !dy)) return;
+      // as OrbitControls turns: a whole screen height across is a full turn
+      const h = el.clientHeight || 1;
+      this.held = null;
+      orbitAbout(this.camera.position, this.controls.target, grab.pivot, (-2 * Math.PI * dx) / h, (-2 * Math.PI * dy) / h, {
+        maxPolar: this.controls.maxPolarAngle,
+        minPolar: Math.max(this.controls.minPolarAngle, 0.001),
+      });
+      this.controls.update();
+      this.dirty = true;
+    });
+    const lift = (e: PointerEvent) => {
+      twist.up(e.pointerId);
+      downs.delete(e.pointerId);
+      if (grab?.id === e.pointerId || downs.size) grab = null;
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
     // the view takes taps itself: with a click handler (doing nothing; taps are read from pointer events in
     // App.tsx) Chromium on a phone counts the canvas as tappable and no longer moves a touch on it to a button
     // within 10 px ("touch adjustment"; Tai 2026-12-10: a tap on an arrow beside a room's card deleted the room)
@@ -1599,6 +1658,22 @@ export class FloorScene {
     const dx = this.controls.target.x - this.camera.position.x, dz = this.controls.target.z - this.camera.position.z;
     const L = Math.hypot(dx, dz) || 1;
     return { x: dx / L, y: -dz / L };
+  }
+
+  /**
+   * Turn the view by `angle` (radians, clockwise on screen) round the upright line through the floor under the
+   * screen point: what lies under the fingers turns with them, as a map does.
+   */
+  private turnAbout(clientX: number, clientY: number, angle: number) {
+    const r = this.ray(clientX, clientY);
+    const hit = r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const pivot = hit ?? this.controls.target.clone();
+    const up = new THREE.Vector3(0, 1, 0);
+    // seen from above, the view turning one way makes the floor turn the other on screen
+    for (const v of [this.camera.position, this.controls.target]) v.sub(pivot).applyAxisAngle(up, angle).add(pivot);
+    this.held = null;
+    this.controls.update();
+    this.dirty = true;
   }
 
   /**
