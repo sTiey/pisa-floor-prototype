@@ -19,7 +19,7 @@ import { addHole, alignSnap, moveSplit, pushEdge, removeHole, setEdgeLength, sna
 import { floorGroups, sameFinish } from './plan/floors';
 import { History } from './plan/history';
 import { keepLook, onlyLook } from './plan/look';
-import { edgeCount, edgeGeom, insideRing, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm } from './plan/poly';
+import { edgeCount, edgeGeom, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm } from './plan/poly';
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
 import { presetRoom, renumberRoom, roomNumbers } from './plan/names';
@@ -47,6 +47,8 @@ import { doorDims, obstacleDims, type DimDef } from './ui/roomDims';
 import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { Sheet } from './ui/Sheet';
 import { StepPill } from './ui/StepPill';
+import { NOT_THE_VIEW, tapTarget } from './ui/tapTarget';
+import type { TapProbeState } from './dev/tapProbe';
 import { productOf, SummaryStep } from './ui/SummaryStep';
 import { Doorway, Stairs } from './ui/icons';
 import { useSwatch } from './ui/swatch';
@@ -63,9 +65,7 @@ const OBSTACLE_SIZE: Record<ObstacleKind, { w: number; d: number }> = {
 };
 const FLOORS: FloorState[] = ['flat', 'uneven', 'overlay', 'remove'];
 const cm = (mm: number) => `${fmt(mm / 10, 0)} ${T.cmUnit}`;
-const EDGE_TAP_MM = 220; // a tap this close to an edge of the selected room picks the edge
 /** Taps on these are theirs, not the 3D view's under them. */
-const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
 type SheetKind = 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile';
@@ -113,17 +113,6 @@ function joinArea(base: Plan | null, now: PlanRoom): Pt[][] {
     .map(fromClip)
     .map((q) => (signedArea(q) < 0 ? [...q].reverse() : q))
     .filter((q) => Math.abs(signedArea(q)) > 100);
-}
-
-function nearestEdge(room: PlanRoom, q: Pt): { edge: number; dist: number } {
-  let best = { edge: 0, dist: Infinity };
-  Array.from({ length: edgeCount(room) }, (_, i) => i).forEach((i) => {
-    const e = roomEdge(room, i);
-    const s = Math.max(0, Math.min(e.len, (q.x - e.a.x) * e.t.x + (q.y - e.a.y) * e.t.y));
-    const dist = Math.hypot(e.a.x + e.t.x * s - q.x, e.a.y + e.t.y * s - q.y);
-    if (dist < best.dist) best = { edge: i, dist };
-  });
-  return best;
 }
 
 export default function App() {
@@ -384,6 +373,17 @@ export default function App() {
     setEdgeSel(h.index);
     setSheet(null);
     setPad(null);
+  };
+  /** A drag given up (a second finger came down: the view's pinch, not the drag): the plan as it was. */
+  const cancelDrag = () => {
+    dragBase.current = null;
+    setShaping(false);
+    setLive(null);
+    setDragEdge(null);
+    setGuide(null);
+    setMerging(false);
+    blocked.current = false;
+    atLimit.current = false;
   };
   const onDragEnd = (fromArrow = true) => {
     const next = liveRef.current;
@@ -759,70 +759,72 @@ export default function App() {
   const tapRef = useRef<(x: number, y: number) => void>(() => {});
   tapRef.current = (x, y) => {
     const scene = sceneRef.current;
-    if (!scene || pad) return;
+    if (!scene) return;
+    // what the tap lands on is decided in one place (tapTarget.ts); the tap audit asks the same
+    const t = tapTarget(scene, { step, plan, room, pad: !!pad, coach: false }, x, y);
+    if (t.kind === 'handle') {
+      // the finger went down just beside the arrow and came up on it
+      const h = handles.find((x) => x.key === t.key);
+      if (h) tapHandle(h);
+      return;
+    }
+    if (pad) return;
     if (step === 0) {
       // a length on the floor opens the number pad; a door swing picks the door
-      const mark = scene.pickAnnotation(x, y);
-      if (mark?.kind === 'dim') {
+      if (t.kind === 'dim') {
         // a door's width picks the door and opens its width to type; any other length opens its number pad
-        if (mark.key.startsWith('door:')) {
-          setSel({ kind: 'opening', id: mark.key.slice(5) });
+        if (t.key.startsWith('door:')) {
+          setSel({ kind: 'opening', id: t.key.slice(5) });
           setEdgeSel(null);
           setSheet(null);
           setPad('dw');
           return;
         }
-        return openPad(mark.key);
+        return openPad(t.key);
       }
-      if (mark?.kind === 'opening') {
-        setSel({ kind: 'opening', id: mark.key });
+      if (t.kind === 'opening') {
+        setSel({ kind: 'opening', id: t.key });
         setEdgeSel(null);
         setSheet(null);
         return;
       }
-      const oid = scene.pickObstacle(x, y);
-      if (oid) {
-        const owner = plan.rooms.find((r) => r.obstacles.some((o) => o.id === oid));
+      if (t.kind === 'obstacle') {
+        const owner = plan.rooms.find((r) => r.obstacles.some((o) => o.id === t.key));
         if (owner) setRoomId(owner.id);
-        setSel({ kind: 'obstacle', id: oid });
+        setSel({ kind: 'obstacle', id: t.key });
         setEdgeSel(null);
         setSheet(null);
         return;
       }
-      const p = scene.floorPoint(x, y);
-      const near = p ? nearestEdge(room, p) : null;
-      const inHole = p ? (room.holes ?? []).findIndex((h) => insideRing(p, h)) : -1;
-      setHoleSel(inHole >= 0 ? inHole : null);
-      if (near && near.dist < EDGE_TAP_MM) {
-        setEdgeSel(near.edge);
+      setHoleSel(t.kind === 'hole' ? t.index : t.kind === 'edge' ? t.hole : null);
+      if (t.kind === 'edge') {
+        setEdgeSel(t.index);
         setSel(null);
         setSheet(null);
         return;
       }
-      const rid = scene.pickRoom(x, y);
       setSel(null);
       setEdgeSel(null);
-      if (inHole >= 0) {
+      if (t.kind === 'hole') {
         setRoomCard(false);
         setSheet(null);
         return;
       }
-      if (rid) setRoomId(rid);
-      setRoomCard(!!rid);
+      if (t.kind === 'room') setRoomId(t.key);
+      setRoomCard(t.kind === 'room');
       setNaming(false);
       return;
     }
     // the tile step: a stair tapped opens the shop for its treads and landings (its own tile)
-    const oid = step === 1 ? scene.pickObstacle(x, y) : null;
-    const stairRoom = oid ? plan.rooms.find((r) => r.obstacles.some((o) => o.id === oid && stairOf(o))) : undefined;
-    if (oid && stairRoom) {
-      setRoomId(stairRoom.id);
-      setSel({ kind: 'obstacle', id: oid });
+    if (t.kind === 'stair') {
+      const stairRoom = plan.rooms.find((r) => r.obstacles.some((o) => o.id === t.key));
+      if (stairRoom) setRoomId(stairRoom.id);
+      setSel({ kind: 'obstacle', id: t.key });
       setRoomCard(false);
       openSheet('stairTile');
       return;
     }
-    const rid = scene.pickRoom(x, y);
+    const rid = t.kind === 'room' ? t.key : null;
     if (rid) setRoomId(rid);
     if (step === 1) {
       // a room not chosen yet: straight to its shop; one chosen: its card
@@ -841,18 +843,60 @@ export default function App() {
     setCoach(false);
     markCoachSeen(localStorage);
   };
-  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, tapHandle, coach, closeCoach });
-  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, tapHandle, coach: coach && step === 0, closeCoach };
+  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, coach, closeCoach });
+  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, coach: coach && step === 0, closeCoach };
+  // dev only: the tap audit reads what this screen shows (src/dev/tapProbe.ts, scripts/tap-audit.mjs)
+  const probe = useRef<TapProbeState | null>(null);
+  probe.current = { scene: sceneRef.current, step, plan, room, pad: !!pad, coach: coach && step === 0, sel, edgeSel, roomCard, sheet, menu };
+  useEffect(() => {
+    let off: (() => void) | undefined, gone = false;
+    if (import.meta.env.DEV)
+      void import('./dev/tapProbe').then((m) => {
+        if (!gone) off = m.registerTapProbe(() => ({ ...probe.current!, scene: sceneRef.current }));
+      });
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    let down: { x: number; y: number; t: number; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
+    let down: { id: number; x: number; y: number; t: number; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
     let pending: { x: number; y: number } | null = null;
     let frame = 0;
+    // fingers down on the view (each until it lifts, anywhere); two or more: the view's pinch and turn and
+    // nothing else, until all have lifted (Tai 2026-12-10: one finger on an arrow in a pinch resized the room)
+    const fingers = new Set<number>();
+    let many = false;
+    const forget = (e: PointerEvent) => {
+      fingers.delete(e.pointerId);
+      if (!fingers.size) many = false;
+    };
     const onDown = (e: PointerEvent) => {
       const scene = sceneRef.current;
       if (!scene || (e.target as Element).closest(NOT_THE_VIEW)) return;
       const L = latest.current;
+      fingers.add(e.pointerId);
+      if (fingers.size > 1 || many) {
+        // a second finger: what the first one held (an arrow, a door, a thing) is given up, the plan as it was;
+        // the camera's controls have followed the first finger all along, so the two make a pinch
+        many = true;
+        if (down?.handle || down?.door || down?.drag) {
+          if (frame) cancelAnimationFrame(frame);
+          frame = 0;
+          pending = null;
+          try {
+            el.releasePointerCapture(down.id);
+          } catch {
+            // not held by the view
+          }
+          L.cancelDrag();
+        }
+        down = null;
+        scene.setOrbit(true);
+        return;
+      }
       // the first-run guide: any touch closes it, and that touch does nothing else
       if (L.coach) {
         L.closeCoach();
@@ -860,8 +904,9 @@ export default function App() {
         down = null;
         return;
       }
-      down = { x: e.clientX, y: e.clientY, t: performance.now() };
-      // a grab handle under the finger: the camera holds still; the drag starts once the finger moves
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+      // a grab handle under the finger: the camera does not turn (a second finger still pinches); the drag starts
+      // once the finger moves
       const hk = L.step === 0 ? scene.pickHandle(e.clientX, e.clientY) : null;
       const h = hk ? L.handles.find((x) => x.key === hk) : undefined;
       const p0 = h ? scene.floorPoint(e.clientX, e.clientY) : null;
@@ -869,7 +914,6 @@ export default function App() {
         down.handle = { h, p0, moved: false };
         L.startDrag();
         scene.setOrbit(false);
-        e.stopPropagation();
         return;
       }
       // a finger down on a door: dragging slides it along its wall (a tap still picks it)
@@ -883,7 +927,6 @@ export default function App() {
         if (o && A && p0) {
           down.door = { id: o.id, p0, t: edgeGeom(A.poly, o.edgeA).t, offset0: o.offsetMm, width: o.widthMm, base: L.plan, moved: false };
           scene.setOrbit(false);
-          e.stopPropagation();
           return;
         }
       }
@@ -893,7 +936,6 @@ export default function App() {
         if (p && o) {
           down.drag = { id: o.id, dx: o.x - p.x, dy: o.y - p.y, base: L.plan };
           scene.setOrbit(false);
-          e.stopPropagation();
           try {
             el.setPointerCapture(e.pointerId);
           } catch {
@@ -903,6 +945,8 @@ export default function App() {
       }
     };
     const onMove = (e: PointerEvent) => {
+      // a drag follows its own finger only; with two fingers down the view has them
+      if (many || (down && e.pointerId !== down.id)) return;
       const scene = sceneRef.current;
       if (down?.handle && scene) {
         const g = down.handle;
@@ -960,6 +1004,8 @@ export default function App() {
       setLive({ ...base, rooms: base.rooms.map((x) => (x.id === r.id ? { ...x, obstacles: x.obstacles.map((o) => (o.id === id ? moveWithin(o, p.x + dx, p.y + dy, bx) : o)) } : x)) });
     };
     const onUp = (e: PointerEvent) => {
+      // a finger of a pinch (forget has already counted it off), or not the finger the drag follows
+      if (many || (down && e.pointerId !== down.id)) return;
       const d = down;
       down = null;
       if (!d) return;
@@ -992,15 +1038,28 @@ export default function App() {
       if ((e.target as Element).closest(NOT_THE_VIEW)) return;
       tapRef.current(e.clientX, e.clientY);
     };
+    // a touch on the 3D view is read from pointer events above and nothing else: the mouse events and click a
+    // phone sends after the finger lifts would land on whatever the tap just opened under it (Tai 2026-12-10:
+    // a tap on an arrow brought its card up under the finger, and the click pressed "add room" on it)
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.cancelable && !(e.target as Element).closest(NOT_THE_VIEW)) e.preventDefault();
+    };
     el.addEventListener('pointerdown', onDown, true);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    // a finger lifts anywhere (over a bar, off the view): no longer down
+    window.addEventListener('pointerup', forget, true);
+    window.addEventListener('pointercancel', forget, true);
     return () => {
+      window.removeEventListener('pointerup', forget, true);
+      window.removeEventListener('pointercancel', forget, true);
       el.removeEventListener('pointerdown', onDown, true);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('touchend', onTouchEnd);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

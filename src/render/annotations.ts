@@ -452,6 +452,14 @@ export class Annotations {
     return o.dimKey ? { kind: 'dim', key: o.dimKey as string } : { kind: 'opening', key: o.openingKey as string };
   }
 
+  /** What `pick` can hit, each with the object drawn for it: the length labels shown and the door swings. */
+  marks(): { kind: 'dim' | 'opening'; key: string; obj: THREE.Object3D }[] {
+    return [
+      ...this.dims.filter((p) => p.label.visible).map((p) => ({ kind: 'dim' as const, key: p.label.userData.dimKey as string, obj: p.label })),
+      ...this.doors.map((p) => ({ kind: 'opening' as const, key: p.pad.userData.openingKey as string, obj: p.pad })),
+    ];
+  }
+
   clear() {
     for (const p of this.dims) (p.label.material as THREE.Material).dispose();
     for (const p of this.doors) {

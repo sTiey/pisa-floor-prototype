@@ -4,3 +4,5 @@ dist/
 .superpowers/
 # Tai's source materials (large .blend/.png); web copies live in public/textures (scripts/prepare-textures.py)
 mat/
+# tap audit pictures: made again by npm run tap-audit (~14 MB)
+docs/usability/tap-audit/img/

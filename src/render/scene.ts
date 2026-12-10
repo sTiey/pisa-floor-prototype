@@ -554,6 +554,10 @@ export class FloorScene {
     this.controls.addEventListener('change', () => (this.dirty = true));
     // the person turns or zooms the view: from now on it is theirs, not refitted when the bars change
     this.controls.addEventListener('start', () => (this.held = null));
+    // the view takes taps itself: with a click handler (doing nothing; taps are read from pointer events in
+    // App.tsx) Chromium on a phone counts the canvas as tappable and no longer moves a touch on it to a button
+    // within 10 px ("touch adjustment"; Tai 2026-12-10: a tap on an arrow beside a room's card deleted the room)
+    this.renderer.domElement.addEventListener('click', () => {});
     // a mouse over something to drag (an arrow, a door) shows a hand
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -1597,9 +1601,14 @@ export class FloorScene {
     return { x: dx / L, y: -dz / L };
   }
 
-  /** Turn finger rotation off while something is being dragged. */
+  /**
+   * Turn finger rotation off while something is being dragged. Only turning and panning: the controls still
+   * follow every finger, so a second finger coming down makes a pinch with the one on the arrow (App.tsx
+   * gives the drag up then).
+   */
   setOrbit(on: boolean) {
-    this.controls.enabled = on;
+    this.controls.enableRotate = on;
+    this.controls.enablePan = on;
   }
 
   private ray(clientX: number, clientY: number) {
@@ -1718,6 +1727,54 @@ export class FloorScene {
   pickRoom(clientX: number, clientY: number): string | null {
     const p = this.floorPoint(clientX, clientY);
     return (p && this.plan?.rooms.find((r) => onFloor(p, r))?.id) || null;
+  }
+
+  /**
+   * Where the tappable marks are drawn on screen (client px), for the tap audit: each grab handle as drawn
+   * (its arrow or knob, not the wider pad that takes the finger), each length label and door swing that
+   * `pickAnnotation` can hit, and each column, cabinet or stair.
+   */
+  tapMarks(): { kind: 'handle' | 'dim' | 'opening' | 'obstacle'; key: string; rect: { x: number; y: number; w: number; h: number } }[] {
+    this.camera.updateMatrixWorld();
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    const rectOf = (objs: THREE.Object3D[]) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const o of objs) {
+        o.updateWorldMatrix(true, true);
+        box.setFromObject(o);
+        if (box.isEmpty()) continue;
+        for (let i = 0; i < 8; i++) {
+          v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera);
+          if (v.z < -1 || v.z > 1) continue;
+          const sx = r.left + ((v.x + 1) / 2) * r.width, sy = r.top + ((1 - v.y) / 2) * r.height;
+          x0 = Math.min(x0, sx);
+          y0 = Math.min(y0, sy);
+          x1 = Math.max(x1, sx);
+          y1 = Math.max(y1, sy);
+        }
+      }
+      return x0 <= x1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+    };
+    const out: ReturnType<FloorScene['tapMarks']> = [];
+    for (const { h, obj } of this.handles) {
+      const rect = obj.visible ? rectOf([obj.children[1], obj.children[3]]) : null;
+      if (rect) out.push({ kind: 'handle', key: h.key, rect });
+    }
+    for (const m of this.ann.marks()) {
+      const rect = rectOf([m.obj]);
+      if (rect) out.push({ kind: m.kind, key: m.key, rect });
+    }
+    const things = new Map<string, THREE.Object3D[]>();
+    this.roomGroup.traverseVisible((o) => {
+      const id = o.userData.obstacleId as string | undefined;
+      if (id && o instanceof THREE.Mesh) things.set(id, [...(things.get(id) ?? []), o]);
+    });
+    for (const [key, objs] of things) {
+      const rect = rectOf(objs);
+      if (rect) out.push({ kind: 'obstacle', key, rect });
+    }
+    return out;
   }
 
   /** Plan point (mm) on the floor under the finger, or null when the finger is above the horizon. */

@@ -1,0 +1,4491 @@
+[
+ {
+  "scenario": "one",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "edge:1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-card",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-edge",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-top",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "one-tilt",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "keypad",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "opening:o1",
+  "exact": "opening:o1",
+  "said": "opening:o1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "opening:o2",
+  "exact": "opening:o2",
+  "said": "opening:o2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o2"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "opening:o3",
+  "exact": "opening:o3",
+  "said": "opening:o3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o3"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "room:r2",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "room:r3",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "room:r4",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "opening:o1",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "opening:o2",
+  "exact": "opening:o2",
+  "said": "opening:o2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o2"
+   },
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "opening:o3",
+  "exact": "opening:o3",
+  "said": "opening:o3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o3"
+   },
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "room:r1",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-card",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "dim:dw",
+  "exact": "dim:dw",
+  "said": "dim:dw",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "dim:doff",
+  "exact": "dim:doff",
+  "said": "dim:doff",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "opening:o1",
+  "exact": "opening:o1",
+  "said": "opening:o1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "opening:o3",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-door",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "opening:o1",
+  "exact": "opening:o1",
+  "said": "opening:o1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "opening:o2",
+  "exact": "opening:o2",
+  "said": "opening:o2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o2"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "opening:o3",
+  "exact": "opening:o3",
+  "said": "opening:o3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o3"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "condo-zoomout",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "opening:o1",
+  "exact": "opening:o1",
+  "said": "opening:o1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "opening:o2",
+  "exact": "opening:o2",
+  "said": "opening:o2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o2"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "opening:o3",
+  "exact": "opening:o3",
+  "said": "opening:o3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "opening",
+    "id": "o3"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "room:r2",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "room:r3",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "room:r4",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "menu",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "bath",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "edge:1",
+  "exact": "edge:1",
+  "said": "edge:1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "hall",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "handle:e0",
+  "exact": "handle:e0",
+  "said": "handle:e0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "handle:e1",
+  "exact": "handle:e1",
+  "said": "handle:e1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 1,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "handle:e2",
+  "exact": "handle:e2",
+  "said": "handle:e2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "handle:e3",
+  "exact": "handle:e3",
+  "said": "handle:e3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "dim:edge0",
+  "exact": "dim:edge0",
+  "said": "dim:edge0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "dim:edge1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "dim:edge2",
+  "exact": "dim:edge2",
+  "said": "dim:edge2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "dim:edge3",
+  "exact": "dim:edge3",
+  "said": "dim:edge3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "obstacle:c1",
+  "exact": "obstacle:c1",
+  "said": "obstacle:c1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "obstacle",
+    "id": "c1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "obstacle:k1",
+  "exact": "obstacle:k1",
+  "said": "obstacle:k1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "obstacle",
+    "id": "k1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "obstacle:s1",
+  "exact": "dim:edge1",
+  "said": "dim:edge1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": true,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "room:r1",
+  "exact": "obstacle:s1",
+  "said": "obstacle:s1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "obstacle",
+    "id": "s1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:0",
+  "exact": "edge:0",
+  "said": "edge:0",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 0,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:1",
+  "exact": "obstacle:s1",
+  "said": "obstacle:s1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": {
+    "kind": "obstacle",
+    "id": "s1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:2",
+  "exact": "edge:2",
+  "said": "edge:2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 2,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:3",
+  "exact": "edge:3",
+  "said": "edge:3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 3,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:4",
+  "exact": "edge:4",
+  "said": "edge:4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 4,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:5",
+  "exact": "edge:5",
+  "said": "edge:5",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 5,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:6",
+  "exact": "edge:6",
+  "said": "edge:6",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 6,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things",
+  "target": "edge:7",
+  "exact": "edge:7",
+  "said": "edge:7",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 0,
+   "sel": null,
+   "edgeSel": 7,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things-tile",
+  "target": "stair:s1",
+  "exact": "stair:s1",
+  "said": "stair:s1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": {
+    "kind": "obstacle",
+    "id": "s1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": "stairTile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "things-tile",
+  "target": "room:r1",
+  "exact": "stair:s1",
+  "said": "stair:s1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": {
+    "kind": "obstacle",
+    "id": "s1"
+   },
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": "stairTile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้อง 1"
+   }
+  }
+ },
+ {
+  "scenario": "tile-shop",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": "tile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-shop",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": "tile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-shop",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": false,
+   "sheet": "tile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-shop",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": false,
+   "sheet": "tile",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-pattern",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": "pattern",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-pattern",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": "pattern",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-pattern",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": true,
+   "sheet": "pattern",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-pattern",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": true,
+   "sheet": "pattern",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-card",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-card",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-card",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "tile-card",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 1,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": true,
+   "sheet": null,
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "price",
+  "target": "room:r1",
+  "exact": "room:r1",
+  "said": "room:r1",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 2,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r1",
+   "roomCard": false,
+   "sheet": "price",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "price",
+  "target": "room:r2",
+  "exact": "room:r2",
+  "said": "room:r2",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 2,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r2",
+   "roomCard": false,
+   "sheet": "price",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "price",
+  "target": "room:r3",
+  "exact": "room:r3",
+  "said": "room:r3",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 2,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r3",
+   "roomCard": false,
+   "sheet": "price",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ },
+ {
+  "scenario": "price",
+  "target": "room:r4",
+  "exact": "room:r4",
+  "said": "room:r4",
+  "went": "view",
+  "ok": true,
+  "checked": "state",
+  "got": {
+   "step": 2,
+   "sel": null,
+   "edgeSel": null,
+   "roomId": "r4",
+   "roomCard": false,
+   "sheet": "price",
+   "pad": false,
+   "menu": false,
+   "rooms": {
+    "r1": "ห้องนั่งเล่น",
+    "r2": "ห้องนอน",
+    "r3": "ห้องครัว",
+    "r4": "ห้องน้ำ"
+   }
+  }
+ }
+]
