@@ -29,7 +29,8 @@ import { Twist } from './twist';
 import { orbitAbout } from './grabOrbit';
 import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
-import { contactShade, gridFloor, shadowGround, studioBackdrop, PLINTH_M } from './workshop';
+import { gradeStill, STILL_GRADE } from './stillGrade';
+import { contactShade, footShadow, gridFloor, shadowGround, studioBackdrop, wallFootShade, PLINTH_M } from './workshop';
 import { floorOf, hides, lookedAt, type Floor } from './wallCut';
 import { layRail } from '../engine/rail';
 import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
@@ -403,8 +404,20 @@ const SUN_DIR = new THREE.Vector3(-0.996, Math.tan(THREE.MathUtils.degToRad(35))
 const SUN_SPANS = 2.3;
 /** The quote's picture of the whole unit keeps the sun it was made with: high, on the camera's side (in plan spans). */
 const HERO_SUN = new THREE.Vector3(-0.6, 2, 0.9);
-/** The ground under the quote's picture of the whole unit: the quote's cover band (styles.css .quote-cover). */
-const QUOTE_GROUND = '#eef0f3';
+/**
+ * The quote's stills seen as an eye sees (Tai 2026-12-10): each picture 29 degrees tall, a 50 mm lens on
+ * its 4:3 (the camera comes as close as that takes, with the perspective that gives).
+ */
+const EYE_VFOV = 29;
+/** A room's own still frames its floor and the walls up to this height (m): the room, not its walls (Tai 2026-12-10). */
+const ROOM_SHOT_WALL_M = 0.9;
+/** How high a room's own still looks down from (degrees above the floor); a small room from higher up. */
+const ROOM_SHOT_ELEV_DEG = { room: 42, small: 50 };
+/** The whole unit's main picture: the camera's height above the ground (degrees) and its lens, as in the target. */
+const HERO_ELEV_DEG = 32;
+const HERO_FOV = 26;
+/** Frames averaged for each of the quote's stills (`still`). */
+const STILL_FRAMES = 16;
 /** How long the view holds still before the occlusion is worked out, and how much of it is laid on. */
 const AO_WAIT_MS = 200;
 const AO_AMOUNT = 0.85;
@@ -495,6 +508,8 @@ export class FloorScene {
   private ann = new Annotations();
   private planWalls = new PlanWalls();
   private footprint: Polygon[] = [];
+  /** The building's outside outline (plan mm, counter-clockwise): the walls' outer faces. */
+  private outline: Polygon[] = [];
   private handles: { h: Handle; obj: THREE.Group }[] = [];
   private skirtGroup = new THREE.Group();
   /** Each wall piece: its foot a..b on the room's edge (mid p, n pointing away from the room that built it), and whether only the ground lies beyond it (outside). */
@@ -989,6 +1004,7 @@ export class FloorScene {
     const res = union(this.footprint.map((q) => toClip(ccw(q))), [], FillRule.NonZero).map(fromClip);
     const outers = res.filter((q) => signedArea(q) > 0), holes = res.filter((q) => signedArea(q) < 0);
     this.planWalls.set(nestHoles(outers, holes));
+    this.outline = outers;
   }
 
   /** One run of wall along edge e from s0 to s1 mm, t mm thick on the outer side, with its openings (mm from s0). */
@@ -1032,7 +1048,7 @@ export class FloorScene {
    * stand, so the other rooms keep their walls. Looking down from above, or with the walls switched off,
    * every wall is a low line. Heights ease towards their target; true while moving.
    */
-  private updateWalls(): boolean {
+  private updateWalls(everyRoom = false): boolean {
     if (!this.walls.length) return false;
     const cam = { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000 };
     const camH = this.camera.position.y * 1000;
@@ -1045,7 +1061,8 @@ export class FloorScene {
     let moving = false;
     for (const w of this.walls) {
       const seenOutside = w.outside && (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y > 50;
-      const inTheWay = seenOutside || (!!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
+      // (the whole unit's still: in the way of any room's floor, not just the one looked at)
+      const inTheWay = seenOutside || (everyRoom ? this.roomFloors.some((f) => hides(w.a, w.b, w.y1 * 1000, cam, camH, f.floor)) : !!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
       const goal = !this.wallsUp ? WALL_DOWN_H : topDown || inTheWay ? WALL_CUT_H : w.y1;
       const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
       if (h !== w.h) moving = true;
@@ -1954,6 +1971,86 @@ export class FloorScene {
     return out.toDataURL(type, 0.9);
   }
 
+  /**
+   * The view drawn STILL_FRAMES times, each a fraction of a pixel off (a Halton 2,3 pattern), averaged in
+   * floating point: a still with clean edges and the tiles' fine pattern, where one frame shimmers.
+   */
+  /**
+   * How the quote's stills differ from the live view (Tai 2026-12-10, the target: docs/ref-img/quote-hero-target-nb3.jpg):
+   * the light thrown back round the rooms less coloured (bounced three times off cream walls it turned the
+   * walls peach), the wall tops a light taupe, the building's shadow on the ground lighter, tighter framing;
+   * an early evening (Tai 2026-12-10: evening, the outside not that dark): the sun and the sky (the outside
+   * only: inside is lit by its downlights alone) turned down and cooler, the ground a mid blue grey, so the
+   * rooms glow against it.
+   */
+  stillLook = {
+    probeSat: 0.3,
+    grade: { ...STILL_GRADE },
+    cap: '#6e665b',
+    // the building's shadow kept (Tai 2026-12-10 "where did it go"), but softer than on screen: the blur
+    // `sunBlur` texels (screen: 9) so it fades off instead of ending in a cut edge
+    groundShadow: 0.24,
+    sunBlur: 24,
+    exposure: 0.92,
+    pad: 0.035,
+    dusk: { world: 1, sun: '#fff6ec', ground: null as string | null },
+    base: { layers: [{ blurMm: 110, alpha: 0.4 }, { blurMm: 650, alpha: 0.2 }], wallM: 0.34, wall: 0.22 },
+  };
+
+  private still(): HTMLCanvasElement {
+    const src = this.renderer.domElement;
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const px = src.width / (w || 1);
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const g = out.getContext('2d', { willReadFrequently: true })!;
+    const sum = new Float32Array(src.width * src.height * 4);
+    const halton = (i: number, b: number) => {
+      let f = 1, r = 0;
+      for (let k = i; k > 0; k = Math.floor(k / b)) {
+        f /= b;
+        r += f * (k % b);
+      }
+      return r;
+    };
+    for (let i = 0; i < STILL_FRAMES; i++) {
+      // up to half a device pixel either way, in CSS px
+      const jx = (halton(i + 1, 2) - 0.5) / px, jy = (halton(i + 1, 3) - 0.5) / px;
+      this.camera.setViewOffset(w, h, jx, this.offsetY + jy, w, h);
+      this.camera.updateProjectionMatrix();
+      this.aoLevel = 0;
+      this.drawFull();
+      g.drawImage(src, 0, 0);
+      const d = g.getImageData(0, 0, out.width, out.height).data;
+      for (let k = 0; k < d.length; k++) sum[k] += d[k];
+    }
+    this.camera.setViewOffset(w, h, 0, this.offsetY, w, h);
+    this.camera.updateProjectionMatrix();
+    const img = g.createImageData(out.width, out.height);
+    for (let k = 0; k < sum.length; k++) img.data[k] = Math.round(sum[k] / STILL_FRAMES);
+    g.putImageData(img, 0, 0);
+    return out;
+  }
+
+  /** A part (CSS px) of a picture as large as the canvas, at most `maxPx` wide. */
+  private cutFrom(src: HTMLCanvasElement, r: { x: number; y: number; w: number; h: number }, maxPx: number, type: string): string {
+    const k = src.width / (this.host.clientWidth || 1);
+    const sw = Math.max(1, r.w * k), sh = Math.max(1, r.h * k);
+    const s = Math.min(1, maxPx / sw);
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(sw * s));
+    out.height = Math.max(1, Math.round(sh * s));
+    const g = out.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, r.x * k, r.y * k, sw, sh, 0, 0, out.width, out.height);
+    // finished like a photograph: contrast, colour, a faint vignette (stillGrade.ts)
+    const img = g.getImageData(0, 0, out.width, out.height);
+    gradeStill(img.data, out.width, out.height, this.stillLook.grade);
+    g.putImageData(img, 0, 0);
+    return out.toDataURL(type, 0.92);
+  }
+
   /** The view drawn in full, occlusion and all. */
   private drawFull() {
     this.updateClip();
@@ -1978,55 +2075,194 @@ export class FloorScene {
    * (the quote page covers it), labels, arrows and walls hidden, each close-up at its own product's
    * exposure; then all put back as it was.
    */
-  shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[]): { hero: string | null; floors: Record<string, string> } {
+  async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[]): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string> }> {
+    // the light thrown back round the rooms looked at first: taken before it, the walls came out dark,
+    // each downlight a bright scallop on them
+    if (this.probeStale) await this.bakeProbe();
+    while (this.probeBaking) await new Promise((r) => setTimeout(r, 30));
     const W = this.host.clientWidth, H = this.host.clientHeight;
-    if (!W || !H || !this.corners.length) return { hero: null, floors: {} };
+    if (!W || !H || !this.corners.length || !this.plan) return { hero: null, views: [], floors: {}, rooms: {} };
     const keep = { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY };
     const exposure = this.renderer.toneMappingExposure;
     const range = [this.controls.minDistance, this.controls.maxDistance];
     this.controls.minDistance = 0;
     this.controls.maxDistance = Infinity;
+    this.tween = null;
+
+    // The whole unit and each room as the view shows them at their best (Tai 2026-12-10: the realtime
+    // picture, made as fine as a still can be): walls standing and stepping out of the camera's way, the
+    // rooms under their own downlights, the mirror and the occlusion; no labels, arrows or plan lines, on
+    // a plain ground the colour of the page. Each drawn STILL_FRAMES times a fraction of a pixel apart and
+    // averaged: the edges and the tiles' fine pattern come out clean.
+    const sl = this.stillLook;
+    const capMat = this.wallCap as THREE.MeshStandardMaterial | null;
+    const kept2 = { sh: this.probe.sh.clone(), cap: capMat?.color.clone(), shadow: (this.ground.material as THREE.ShadowMaterial).opacity };
+    for (const c of this.probe.sh.coefficients) {
+      const grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
+      c.set(grey + (c.x - grey) * sl.probeSat, grey + (c.y - grey) * sl.probeSat, grey + (c.z - grey) * sl.probeSat);
+    }
+    capMat?.color.set(sl.cap);
+    (this.ground.material as THREE.ShadowMaterial).opacity = sl.groundShadow;
+    this.renderer.toneMappingExposure = exposure * sl.exposure;
+    const world = { sun: this.sun.intensity, sunColor: this.sun.color.clone(), sky: this.scene.environmentIntensity };
+    this.sun.intensity *= sl.dusk.world;
+    this.sun.color.set(sl.dusk.sun);
+    this.scene.environmentIntensity *= sl.dusk.world;
+    const marks = [...this.overlays(), this.planWalls.group];
+    const marksShown = marks.map((o) => o.visible);
+    for (const o of marks) o.visible = false;
+    const walls = { up: this.wallsUp, shown: this.wallGroup.visible, skirt: this.skirtGroup.visible, ao: this.aoGroup.visible };
+    this.wallsUp = true;
+    this.wallGroup.visible = this.skirtGroup.visible = this.aoGroup.visible = true;
+    const bg = this.scene.background;
+    if (sl.dusk.ground) this.scene.background = new THREE.Color(sl.dusk.ground);
+    const gridShown = this.grid.mesh.visible;
+    this.grid.mesh.visible = false;
+
+    const view = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir = VIEW_DIR.room, everyRoom = false) => {
+      const f = fitView(box, { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir, insets: { top: 0, bottom: 0 }, marginM });
+      this.apply({ p: f.position, t: f.target, o: 0 });
+      // the walls straight to where this view puts them (no easing)
+      for (let i = 0; i < 3; i++) {
+        this.wallClock = -1e9;
+        this.updateWalls(everyRoom);
+      }
+      this.aoLevel = 0;
+    };
+    // a picture 4:3 round what `pts` take on screen (CSS px), as far as the view goes
+    const frame = (pts: { x: number; y: number }[]) => {
+      if (!pts.length) return null;
+      // room round it (Tai 2026-12-10: cut tight, the shadow at the building's foot ended at the picture's edge)
+      const pad = sl.pad * Math.max(Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y)));
+      const r = { x: Math.max(0, Math.min(...pts.map((q) => q.x)) - pad), y: Math.max(0, Math.min(...pts.map((q) => q.y)) - pad), w: 0, h: 0 };
+      r.w = Math.min(W, Math.max(...pts.map((q) => q.x)) + pad) - r.x;
+      r.h = Math.min(H, Math.max(...pts.map((q) => q.y)) + pad) - r.y;
+      const want = 4 / 3;
+      if (r.w / r.h < want) {
+        const w = Math.min(W, r.h * want);
+        r.x = Math.max(0, Math.min(W - w, r.x - (w - r.w) / 2));
+        r.w = w;
+      } else {
+        const h = Math.min(H, r.w / want);
+        r.y = Math.max(0, Math.min(H - h, r.y - (h - r.h) / 2));
+        r.h = h;
+      }
+      return r;
+    };
+    const onScreen = (poly: Pt[], topM = WALL_H) =>
+      poly.flatMap((q) => [this.project(q.x, q.y, 0), this.project(q.x, q.y, topM)]).filter((q) => q.ok);
+    // the building standing on the ground, not floating over it (Tai 2026-12-10): no sun's shadow on the
+    // ground (the walls cast it full height, the near ones cut low on screen, so it came out a hard block
+    // that matched nothing seen, and dusk has no hard shadows), a soft shadow round its foot instead, and
+    // its outside walls darker towards the ground, as the sky's light is kept off both there
+    const base = new THREE.Group();
+    const foot = footShadow(this.outline, sl.base.layers, -PLINTH_M - 0.002);
+    const wallFoot = wallFootShade(this.outline, sl.base.wallM, -PLINTH_M, sl.base.wall);
+    for (const m of [foot, wallFoot]) if (m) base.add(m);
+    // with the floors' own contact shading, which the occlusion pass leaves out: it draws everything solid,
+    // and these sheets drawn solid at the walls' foot turned it into a black band (Tai 2026-12-10)
+    this.aoGroup.add(base);
+    const blur0 = this.sun.shadow.radius;
+    this.sun.shadow.radius = sl.sunBlur;
+    this.layShadows();
+    // a picture of what `pts` puts on screen, at the eye's field of view: the camera's widened or narrowed
+    // until the 4:3 cut round them is EYE_VFOV tall, the view fitted again each time
+    // the whole unit on screen: its floors and wall tops, and the ground strip round its foot
+    const unitOnScreen = () => [
+      ...onScreen(this.corners),
+      ...this.outline.flat().flatMap((q) => [this.project(q.x, q.y, -PLINTH_M), this.project(q.x, q.y, WALL_H)]).filter((q) => q.ok),
+    ];
+    const fov0 = this.camera.fov;
+    const setFov = (f: number) => {
+      this.camera.fov = f;
+      this.camera.updateProjectionMatrix();
+    };
+    const shoot = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir: THREE.Vector3, everyRoom: boolean, pts: () => { x: number; y: number }[]) => {
+      setFov(fov0);
+      let rect: ReturnType<typeof frame> = null;
+      for (let i = 0; i < 4; i++) {
+        view(box, marginM, dir, everyRoom);
+        rect = frame(pts());
+        if (!rect || i === 3) break;
+        const want = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(EYE_VFOV / 2)) * H) / rect.h));
+        if (Math.abs(want - this.camera.fov) < 0.2) break;
+        setFov(THREE.MathUtils.clamp(want, 12, 100));
+      }
+      return rect;
+    };
+
+    // the main picture as the target was made from it (docs/ref-img/quote-hero-target-nb3.jpg, Tai 2026-12-10
+    // "like the first picture"): the app's own lens, from further off, the walls standing tall over flatter
+    // floors; the eye's field of view is for the other pictures
+    // measured on the target: lower than the app's room view (its walls as tall on the picture as its floors
+    // are deep) and from further off (upright edges near parallel)
+    setFov(HERO_FOV);
+    const heroUp = THREE.MathUtils.degToRad(HERO_ELEV_DEG);
+    const heroDir = new THREE.Vector3(VIEW_DIR.room.x, 0, VIEW_DIR.room.z).normalize().multiplyScalar(Math.cos(heroUp)).setY(Math.sin(heroUp));
+    view(bbox(this.corners), 0.6, heroDir, true);
+    const heroRect = frame(unitOnScreen());
+    const hero = heroRect ? this.cutFrom(this.still(), heroRect, 1600, 'image/jpeg') : null;
+    // the unit from the other corners too (Tai 2026-12-10: several views): turned a quarter each way
+    const views: string[] = [];
+    for (const deg of [90, -90]) {
+      const dir = VIEW_DIR.room.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+      const rect = shoot(bbox(this.corners), 0.6, dir, true, () => unitOnScreen());
+      if (rect) views.push(this.cutFrom(this.still(), rect, 1100, 'image/jpeg'));
+    }
+
+    // each room on its own: framed on it, its walls out of the way
+    const rooms: Record<string, string> = {};
+    for (const r of this.plan.rooms) {
+      if (!r.finish || r.noTile) continue;
+      // a small room (a bathroom) seen from a little further: framed tight it was all walls
+      const b = bbox(r.poly);
+      const side = Math.min(b.maxX - b.minX, b.maxY - b.minY) / 1000;
+      // and from higher up, the smaller the room the steeper: the walls standing round it took the picture
+      const flat = new THREE.Vector3(VIEW_DIR.room.x, 0, VIEW_DIR.room.z).normalize();
+      // (Tai 2026-12-10: 62/52 looked down too steeply) and any wall in the way of any room's floor cut low,
+      // as in the whole unit's pictures: a small room's neighbour's wall stood tall over half its picture
+      const up = THREE.MathUtils.degToRad(side < 2.5 ? ROOM_SHOT_ELEV_DEG.small : ROOM_SHOT_ELEV_DEG.room);
+      const rect = shoot(b, side < 2.5 ? 0.7 : 0.5, flat.multiplyScalar(Math.cos(up)).setY(Math.sin(up)), true, () => onScreen(r.poly, ROOM_SHOT_WALL_M));
+      if (rect) rooms[r.id] = this.cutFrom(this.still(), rect, 1100, 'image/jpeg');
+    }
+
+    setFov(fov0);
+    this.aoGroup.remove(base);
+    this.sun.shadow.radius = blur0;
+    this.layShadows();
+    for (const m of base.children as THREE.Mesh[]) {
+      m.geometry.dispose();
+      const mat = m.material as THREE.MeshBasicMaterial;
+      if (mat.map && !mat.map.userData.keep) mat.map.dispose();
+      mat.dispose();
+    }
+    this.scene.background = bg;
+    this.grid.mesh.visible = gridShown;
+    marks.forEach((o, i) => (o.visible = marksShown[i]));
+    this.sun.intensity = world.sun;
+    this.sun.color.copy(world.sunColor);
+    this.scene.environmentIntensity = world.sky;
+    this.probe.sh.copy(kept2.sh);
+    if (kept2.cap) capMat?.color.copy(kept2.cap);
+    (this.ground.material as THREE.ShadowMaterial).opacity = kept2.shadow;
+    this.renderer.toneMappingExposure = exposure;
+    this.wallsUp = walls.up;
+    this.wallGroup.visible = walls.shown;
+    this.skirtGroup.visible = walls.skirt;
+    this.aoGroup.visible = walls.ao;
+
+    // the close-ups: lit by the sun and the sky as they were made (no downlights, nor the room's light
+    // thrown back: a downlight on a polished floor close up shone as a white blot), the walls (hidden here)
+    // casting nothing; the exposure makes up the room's light
     const hide = [...this.overlays(), this.wallGroup, this.skirtGroup, this.planWalls.group];
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;
-    // lit by the sun and the sky as they were made (no downlights, nor the room's light thrown back: a
-    // downlight on a polished floor close up shone as a white blot); the exposure makes up the room's light
     const indoors = interiorUniforms.pisaOn.value;
     interiorUniforms.pisaOn.value = 0;
     const noLamp = 1 / ROOM_EXPOSURE;
     this.renderer.toneMappingExposure = exposure * noLamp;
-    this.tween = null;
-
-    // the whole unit, from the room view's direction, fitted with no bars to leave free, on a plain ground
-    // the colour of the quote's cover band (no workshop grid): the floors sit on the page like a product shot
-    const bg = this.scene.background;
-    this.scene.background = new THREE.Color(QUOTE_GROUND);
-    // under the sun it was made with, the walls (hidden here) casting nothing on the floors it lights
     const sun = { p: this.sun.position.clone(), t: this.sun.target.position.clone(), i: this.sun.intensity };
-    this.sun.position.copy(this.heroSun);
     this.castWalls(false);
-    const gridShown = this.grid.mesh.visible;
-    this.grid.mesh.visible = false;
-    const f = fitView(bbox(this.corners), { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir: VIEW_DIR.room, insets: { top: 0, bottom: 0 }, marginM: 0.3 });
-    this.apply({ p: f.position, t: f.target, o: 0 });
-    this.drawFull();
-    // widened (or deepened) to 4:3 round the rooms, as far as the view goes: a tall unit made a picture
-    // taller than the page on a computer
-    const rr = this.roomsRect();
-    if (rr) {
-      const want = 4 / 3;
-      if (rr.w / rr.h < want) {
-        const w = Math.min(W, rr.h * want);
-        rr.x = Math.max(0, Math.min(W - w, rr.x - (w - rr.w) / 2));
-        rr.w = w;
-      } else {
-        const h = Math.min(H, rr.w / want);
-        rr.y = Math.max(0, Math.min(H - h, rr.y - (h - rr.h) / 2));
-        rr.h = h;
-      }
-    }
-    const hero = rr ? this.cut(rr, 1400, 'image/jpeg') : null;
-    this.scene.background = bg;
 
     // each floor as a detail picture, not a room (Tai 2026-12-09: "ดีเทลกระเบื้อง มุมเดิม pattern เดิม",
     // the relief and the light it gives back showing): a sample of it laid as chosen (tile, pattern, joint,
@@ -2083,8 +2319,10 @@ export class FloorScene {
     [this.controls.minDistance, this.controls.maxDistance] = range;
     this.apply(keep);
     this.aoLevel = 0;
+    this.wallClock = -1e9;
+    this.updateWalls();
     this.dirty = true;
-    return { hero, floors };
+    return { hero, views, floors, rooms };
   }
 
   dispose() {

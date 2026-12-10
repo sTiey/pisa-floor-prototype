@@ -1777,7 +1777,9 @@ export default function App() {
               const layout = layoutRoom(region, { tile: product.tile, jointMm: f.jointMm, pattern: f.pattern, angleDeg: angleFor(f.pattern, f.dir, true), start: 'center', seed: 11 });
               return { key: group.key, region, layout, product, groutHex };
             });
-            setQuoteShot(sceneRef.current?.shots(closeUps) ?? { hero: null, floors: {} });
+            const scene = sceneRef.current;
+            if (!scene) return setQuoteShot({ hero: null, views: [], floors: {}, rooms: {} });
+            void scene.shots(closeUps).then(setQuoteShot);
           }}
         />
       </div>

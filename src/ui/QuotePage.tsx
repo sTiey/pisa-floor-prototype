@@ -1,4 +1,4 @@
-import { PhoneCall, Printer, X } from 'lucide-react';
+import { LoaderCircle, PhoneCall, Printer, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { brandOf } from '../catalog/demo';
 import { bbox } from '../engine/geometry';
@@ -9,6 +9,7 @@ import type { PlanQuote } from '../plan/quote';
 import type { Plan } from '../plan/types';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
+import { hand, quotePdf } from './quotePdf';
 import { accessoryName, groutName, productOf, seenDate } from './SummaryStep';
 
 /** The quote page's width (styles.css .quote-sheet): the page as printed, zoomed down to fit a phone. */
@@ -17,7 +18,11 @@ const SHEET_PX = 860;
 /** The pictures the 3D view takes for the quote: the whole unit, and each floor close up (by its group's key). */
 export interface QuoteShots {
   hero: string | null;
+  /** The whole unit from other corners. */
+  views: string[];
   floors: Record<string, string>;
+  /** Each tiled room on its own (by room id), as the whole unit's picture is made. */
+  rooms: Record<string, string>;
 }
 
 /**
@@ -25,6 +30,52 @@ export interface QuoteShots {
  * an amber fill read as whole rooms of orange, Tai 2026-12-09), room names and areas large enough to read,
  * transition strips.
  */
+/**
+ * The pictures laid out as a catalogue spread (Tai 2026-12-10: "แคตตาล็อกแมกกาซีน", the pictures only; the
+ * information sections keep the layout already passed): the rooms biggest first, numbered, the biggest
+ * large on the left with the next two stacked beside it, the rest and the unit's other views in a row
+ * under them; each room's name, tile and area laid over its picture's foot.
+ */
+function Lookbook(props: { rooms: { id: string; src: string; name: string; tile: string; areaM2: number }[]; views: string[] }) {
+  const rooms = [...props.rooms].sort((a, b) => b.areaM2 - a.areaM2);
+  if (!rooms.length && !props.views.length) return null;
+  const lead = rooms.slice(0, 3);
+  const rest = [...rooms.slice(3).map((r) => ({ room: r, src: r.src })), ...props.views.map((src) => ({ room: null, src }))];
+  const no = (r: { id: string }) => String(rooms.indexOf(r as (typeof rooms)[number]) + 1).padStart(2, '0');
+  const card = (r: (typeof rooms)[number], cls: string) => (
+    <figure key={r.id} className={`quote-look-pic ${cls}`}>
+      <img src={r.src} alt={r.name} />
+      <figcaption>
+        <span className="quote-look-no">{no(r)}</span>
+        <b>{r.name}</b>
+        <small>
+          {r.tile} · {fmt(r.areaM2)} {T.units.m2}
+        </small>
+      </figcaption>
+    </figure>
+  );
+  return (
+    <div className="quote-look">
+      {lead.length > 0 && (
+        <div className={`quote-look-lead quote-look-lead-${lead.length}`}>{lead.map((r, i) => card(r, i === 0 ? 'quote-look-big' : ''))}</div>
+      )}
+      {rest.length > 0 && (
+        <div className="quote-look-rest" style={{ gridTemplateColumns: `repeat(${Math.min(3, rest.length)}, 1fr)` }}>
+          {rest.map((x, i) =>
+            x.room ? (
+              card(x.room, '')
+            ) : (
+              <figure key={`v${i}`} className="quote-look-pic">
+                <img src={x.src} alt={T.viewRoom} />
+              </figure>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlanSvg(props: { plan: Plan; floors: { group: FloorGroup; layout: Layout }[]; areaM2: Record<string, number> }) {
   const pts = props.plan.rooms.flatMap((r) => r.poly);
   const b = bbox(pts);
@@ -102,20 +153,50 @@ function PlanSvg(props: { plan: Plan; floors: { group: FloorGroup; layout: Layou
 export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: FloorGroup; layout: Layout }[]; shots: QuoteShots; onClose: () => void }) {
   const { pq, plan, shots } = props;
   const [contact, setContact] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // a real PDF file (quotePdf.ts); the browser's print only if that fails
+  const save = async () => {
+    if (!sheet.current || saving) return;
+    setSaving(true);
+    try {
+      const blob = await quotePdf(sheet.current, SHEET_PX);
+      await hand(blob, `pisa-quote-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      console.error('quote: the PDF failed, printing instead', e);
+      window.print();
+    } finally {
+      setSaving(false);
+    }
+  };
   // one layout, the computer's (it becomes a PDF, Tai 2026-12-09): a narrower screen sees the page whole,
-  // zoomed down to its width, as a PDF viewer shows it
+  // scaled down to its width, as a PDF viewer shows it. Scaled as a picture (transform), the page laid out
+  // at its full width everywhere; CSS zoom (as it was) lays the page out again at the small size, which
+  // each browser does its own way: on some phones the sections' rules came out broken or doubled and the
+  // page overran its frame (Tai 2026-12-10). The frame round it takes the scaled size, so the page scrolls
+  // as tall as it looks.
   const sheet = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    const el = sheet.current, box = frame.current, page = box?.parentElement;
+    if (!el || !box || !page) return;
     const fit = () => {
-      const el = sheet.current, page = el?.parentElement;
-      if (!el || !page) return;
       const cs = getComputedStyle(page);
       const room = page.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      el.style.zoom = String(Math.min(1, room / SHEET_PX));
+      const k = Math.min(1, room / SHEET_PX);
+      el.style.transform = k < 1 ? `scale(${k})` : '';
+      box.style.width = `${SHEET_PX * k}px`;
+      box.style.height = `${el.offsetHeight * k}px`;
+      // a rule stays at least one screen pixel thick, however small the page is shown
+      el.style.setProperty('--rule', `${Math.max(1, 1 / (k * devicePixelRatio))}px`);
     };
     fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(el);
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener('resize', fit);
+    };
   }, []);
   const today = new Date();
   const until = new Date(today.getTime() + 7 * 86400000);
@@ -137,6 +218,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
   ];
   return (
     <div className="quote-page" role="dialog" aria-label={T.quoteTitle}>
+      <div className="quote-frame" ref={frame}>
       <article className="quote-sheet" ref={sheet}>
         <header className="quote-band">
           <div>
@@ -183,6 +265,12 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
         </section>
 
         {shots.hero && <img src={shots.hero} alt={T.viewRoom} className="quote-hero" />}
+        <Lookbook
+          rooms={pq.rooms
+            .filter((r) => r.finish && shots.rooms[r.roomId])
+            .map((r) => ({ id: r.roomId, src: shots.rooms[r.roomId], name: r.name, tile: productOf(r.finish!.productId).name, areaM2: r.areaM2 }))}
+          views={shots.views}
+        />
 
         <section className="quote-section quote-tiles">
           <h2>{T.chosenTiles}</h2>
@@ -341,6 +429,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
           </p>
         </footer>
       </article>
+      </div>
       {/* a bar kept at the foot of the screen while the page scrolls under it, as a viewer's: close at the
           left, out of the way; save or print, then the one thing asked for, the shop calling back (Tai 2026-12-09) */}
       <div className="quote-actions">
@@ -348,8 +437,8 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
           <X size={20} aria-hidden="true" />
           <span>{T.close}</span>
         </button>
-        <button type="button" className="quote-act" onClick={() => window.print()}>
-          <Printer size={18} aria-hidden="true" />
+        <button type="button" className="quote-act" onClick={save} disabled={saving} aria-busy={saving}>
+          {saving ? <LoaderCircle size={18} aria-hidden="true" className="spin" /> : <Printer size={18} aria-hidden="true" />}
           <span>{T.printSave}</span>
         </button>
         <button type="button" className="quote-act quote-act-main" disabled={!firstBrand} onClick={() => setContact(true)}>

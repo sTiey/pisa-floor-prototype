@@ -133,3 +133,95 @@ export function contactShade(edges: [Pt, Pt][], widthMm: number, y: number, stre
   m.renderOrder = 4;
   return m;
 }
+
+/**
+ * A soft shadow round a building's foot on the ground (the sky's light kept off near it), drawn as the
+ * outline blurred: smooth all round, corners included (strips along each edge overlap at one corner and
+ * part at another). `outline`: plan mm; `layers`: blur (mm, about one standard deviation) and darkness,
+ * a tight dark one and a wide faint one, each moved `dx`, `dy` mm off the outline (away from the light);
+ * laid at height `y` m.
+ */
+export function footShadow(outline: Pt[][], layers: { blurMm: number; alpha: number; dx?: number; dy?: number }[], y: number): THREE.Mesh | null {
+  const pts = outline.flat();
+  if (!pts.length) return null;
+  const reach = Math.max(...layers.map((l) => l.blurMm * 3 + Math.hypot(l.dx ?? 0, l.dy ?? 0)));
+  const minX = Math.min(...pts.map((p) => p.x)) - reach, maxX = Math.max(...pts.map((p) => p.x)) + reach;
+  const minY = Math.min(...pts.map((p) => p.y)) - reach, maxY = Math.max(...pts.map((p) => p.y)) + reach;
+  const mmPerPx = Math.max(20, Math.max(maxX - minX, maxY - minY) / 1024);
+  const W = Math.ceil((maxX - minX) / mmPerPx), H = Math.ceil((maxY - minY) / mmPerPx);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  // the shape is drawn a canvas-width off to the left and only its shadow (shadowBlur: works everywhere,
+  // canvas filters do not) is thrown back onto the canvas; canvas rows run down from the plan's top
+  const off = W + reach / mmPerPx + 10;
+  for (const l of layers) {
+    g.save();
+    g.shadowColor = `rgba(0,0,0,${l.alpha})`;
+    g.shadowBlur = (2 * l.blurMm) / mmPerPx;
+    g.shadowOffsetX = off + (l.dx ?? 0) / mmPerPx;
+    g.shadowOffsetY = -(l.dy ?? 0) / mmPerPx;
+    g.fillStyle = '#000';
+    g.beginPath();
+    for (const ring of outline)
+      ring.forEach((p, i) => {
+        const x = (p.x - minX) / mmPerPx - off, yy = (maxY - p.y) / mmPerPx;
+        if (i) g.lineTo(x, yy);
+        else g.moveTo(x, yy);
+      });
+    g.fill('nonzero');
+    g.restore();
+  }
+  // nothing under the building itself: drawn over the walls' outside faces (the walls fade, so they are
+  // not all in the depth) it turned them black
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath();
+  for (const ring of outline)
+    ring.forEach((p, i) => {
+      const x = (p.x - minX) / mmPerPx, yy = (maxY - p.y) / mmPerPx;
+      if (i) g.lineTo(x, yy);
+      else g.moveTo(x, yy);
+    });
+  g.fill('nonzero');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const w = (maxX - minX) / 1000, d = (maxY - minY) / 1000;
+  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  // plane +y turned to world -z = plan +y: the canvas's top row (texture v = 1) is the plan's top
+  geo.translate((minX + maxX) / 2000, y, -(minY + maxY) / 2000);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+  const m = new THREE.Mesh(geo, mat);
+  m.renderOrder = 1;
+  return m;
+}
+
+/**
+ * The same on the building itself: its outside walls darker towards the ground they stand on, fading out
+ * `heightM` up (from `y0` m). `outline`: plan mm, counter-clockwise; laid a hair outside the walls.
+ */
+export function wallFootShade(outline: Pt[][], heightM: number, y0: number, strength: number): THREE.Mesh | null {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (const ring of outline)
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const ox = (dy / len) * 1.5, oy = (-dx / len) * 1.5; // 1.5 mm out (the right of a ccw edge)
+      const k = pos.length / 3;
+      for (const [p, top] of [[a, 0], [b, 0], [b, 1], [a, 1]] as [Pt, number][]) {
+        pos.push((p.x + ox) / 1000, y0 + top * heightM, -(p.y + oy) / 1000);
+        uv.push(0.5, 1 - top);
+      }
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  if (!pos.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ map: stripFade(), transparent: true, opacity: strength, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const m = new THREE.Mesh(geo, mat);
+  m.renderOrder = 4;
+  return m;
+}

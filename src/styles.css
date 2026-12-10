@@ -255,10 +255,12 @@ button { cursor: pointer; }
    Tai 2026-12-09: the product-sheet quote, made easy to read: each part answers one question in the
    order asked, the answer (the sum) at the top; numbers in one column all the way down; one navy (Pisa's)
    for the band and the sum; the tiles' pictures the only other colour; hairlines, not boxes */
-.quote-page { position: fixed; inset: 0; z-index: 20; background: #e6e9ee; overflow: auto; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); padding: var(--sp-4) 0; }
-.quote-sheet { --qpad: 20px; --muted: #6b7686; --hair: #e3e7ec; width: 860px; flex: none; margin: 0 auto; background: #fff; color: #334155; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 14px 40px rgba(15, 23, 42, 0.1); display: grid; gap: 36px; padding-bottom: 28px; }
+.quote-page { position: fixed; inset: 0; z-index: 20; background: #e6e9ee; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: var(--sp-4); padding: var(--sp-4) 0; }
+/* the page's frame takes its scaled size (QuotePage) and its shadow; the page laid out full width inside */
+.quote-frame { flex: none; margin: 0 auto; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 14px 40px rgba(15, 23, 42, 0.1); }
+.quote-sheet { --rule: 1px; transform-origin: 0 0; --qpad: 20px; --muted: #6b7686; --hair: #e3e7ec; width: 860px; flex: none; margin: 0 auto; background: #fff; color: #334155; font-variant-numeric: tabular-nums; display: grid; gap: 36px; padding-bottom: 28px; }
 .quote-sheet h1, .quote-sheet h2, .quote-sheet h3, .quote-sheet p, .quote-sheet dl, .quote-sheet dd { margin: 0; }
-.quote-sheet > :not(.quote-band):not(.quote-hero):not(.quote-tiles) { margin-left: var(--qpad); margin-right: var(--qpad); }
+.quote-sheet > :not(.quote-band):not(.quote-hero):not(.quote-tiles):not(.quote-look) { margin-left: var(--qpad); margin-right: var(--qpad); }
 .quote-sheet .nb { white-space: nowrap; }
 
 /* head: from whom; what this is, when, until when */
@@ -276,13 +278,32 @@ button { cursor: pointer; }
 .quote-answer-sum p { font-size: 13px; color: var(--muted); }
 .quote-answer-sum b { display: block; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; color: var(--c-ink); }
 .quote-answer-sum small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.quote-answer-parts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--c-ink); border-bottom: 1px solid var(--hair); }
+.quote-answer-parts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--rule) solid var(--c-ink); border-bottom: var(--rule) solid var(--hair); }
 .quote-answer-parts > div { padding: 12px 12px 12px 0; }
-.quote-answer-parts > div + div { padding-left: 12px; border-left: 1px solid var(--hair); }
+.quote-answer-parts > div + div { padding-left: 12px; border-left: var(--rule) solid var(--hair); }
 .quote-answer-parts dt { font-size: 12px; line-height: 1.35; color: var(--muted); }
 .quote-answer-parts dd { margin-top: 4px; font-size: 16px; font-weight: 600; color: var(--c-ink); }
 
 .quote-hero { display: block; width: 100%; background: #eef0f3; }
+/* the pictures as a catalogue spread (QuotePage Lookbook): tight even gutters, square corners, the biggest
+   room large with the next two stacked beside it, each caption laid over its picture's foot */
+.quote-look { display: grid; gap: 8px; margin-top: -36px; }
+.quote-look-lead { display: grid; gap: 8px; }
+.quote-look-lead-2 { grid-template-columns: 1fr 1fr; }
+.quote-look-lead-3 { grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; }
+.quote-look-lead-3 .quote-look-big { grid-row: 1 / 3; }
+.quote-look-rest { display: grid; gap: 8px; }
+.quote-look-pic { position: relative; margin: 0; overflow: hidden; background: #eef0f3; }
+.quote-look-pic img { display: block; width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.quote-look-big img { aspect-ratio: auto; }
+.quote-look-pic figcaption { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; padding: 28px 14px 11px; color: #fff; background: linear-gradient(to top, rgba(15, 23, 42, 0.62), rgba(15, 23, 42, 0)); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.quote-look-no { grid-row: 1 / 3; align-self: end; font-size: 26px; font-weight: 300; line-height: 1; letter-spacing: -0.02em; opacity: 0.9; }
+.quote-look-pic figcaption b { font-size: 14px; font-weight: 700; line-height: 1.25; }
+.quote-look-pic figcaption small { font-size: 11.5px; line-height: 1.3; opacity: 0.88; }
+.quote-look-big figcaption { padding: 48px 20px 16px; column-gap: 14px; }
+.quote-look-big .quote-look-no { font-size: 44px; }
+.quote-look-big figcaption b { font-size: 20px; }
+.quote-look-big figcaption small { font-size: 13px; }
 .quote-section h2 { margin-bottom: 16px; font-size: 18px; font-weight: 700; color: var(--c-ink); }
 
 /* each tile as a product sheet, the picture full to the page's edge, turning sides down the page (Tai:
@@ -295,7 +316,7 @@ button { cursor: pointer; }
 .quote-tile-brand { font-size: 12px; color: var(--muted); }
 .quote-tile h3 { margin: 2px 0 10px; font-size: 20px; font-weight: 700; color: var(--c-ink); letter-spacing: -0.01em; }
 .quote-tile dl { display: grid; }
-.quote-tile dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: 14px; }
+.quote-tile dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-top: var(--rule) solid var(--hair); font-size: 14px; }
 .quote-tile dt { color: var(--muted); }
 .quote-tile dd { color: var(--c-ink); }
 .quote-tile dl > div.quote-tile-price { border-top-color: var(--c-ink); }
@@ -306,8 +327,8 @@ button { cursor: pointer; }
 .quote-planwrap { display: grid; gap: 16px; }
 .quote-planwrap .plan { display: block; width: 100%; max-height: 420px; background: #f1f3f6; border-radius: 6px; }
 .quote-roomlist { margin: 0; padding: 0; list-style: none; }
-.quote-roomlist li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 14px; }
-.quote-roomlist li:first-child { border-top: 1px solid var(--c-ink); }
+.quote-roomlist li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: var(--rule) solid var(--hair); font-size: 14px; }
+.quote-roomlist li:first-child { border-top: var(--rule) solid var(--c-ink); }
 .quote-roomlist i { width: 14px; height: 14px; border-radius: 3px; background: #ece8e1; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15); }
 .quote-roomlist i.hatch { background: repeating-linear-gradient(45deg, #b9bec6 0 2px, #fff 2px 4px); }
 .quote-roomlist b { display: block; font-weight: 600; color: var(--c-ink); }
@@ -316,9 +337,9 @@ button { cursor: pointer; }
 
 /* the price: every line in the same three columns, each group's sum on its head */
 .quote-lines { display: grid; gap: 22px; }
-.quote-lines h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--c-ink); font-size: 16px; font-weight: 700; color: var(--c-ink); }
+.quote-lines h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: var(--rule) solid var(--c-ink); font-size: 16px; font-weight: 700; color: var(--c-ink); }
 .quote-lines h3 b { font-weight: 700; }
-.quote-lines p { display: grid; grid-template-columns: 1fr auto 88px; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.quote-lines p { display: grid; grid-template-columns: 1fr auto 88px; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: var(--rule) solid var(--hair); font-size: 14px; }
 .quote-lines .qty { color: var(--muted); white-space: nowrap; text-align: right; }
 .quote-lines .num { text-align: right; color: var(--c-ink); white-space: nowrap; }
 .quote-lines .tag { margin-left: 6px; font-size: 11px; }
@@ -332,12 +353,12 @@ button { cursor: pointer; }
 .quote-total dl { display: grid; gap: 6px; padding: 18px 20px; }
 .quote-total dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .quote-total dt { opacity: 0.8; }
-.quote-total-all { padding: 16px 20px 20px; border-top: 1px solid rgba(255, 255, 255, 0.22); }
+.quote-total-all { padding: 16px 20px 20px; border-top: var(--rule) solid rgba(255, 255, 255, 0.22); }
 .quote-total-all p { font-size: 14px; font-weight: 600; }
 .quote-total-all b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .quote-total-all small { display: block; margin-top: 4px; font-size: 12px; opacity: 0.75; }
 
-.quote-notes { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 1.6; color: #8a93a2; }
+.quote-notes { display: grid; gap: 6px; padding-top: 16px; border-top: var(--rule) solid var(--hair); font-size: 12px; line-height: 1.6; color: #8a93a2; }
 .quote-actions { position: sticky; bottom: 12px; z-index: 1; display: flex; align-items: center; gap: 8px; width: min(860px, calc(100% - 16px)); margin: 0 auto; padding: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 10px 30px rgba(15, 23, 42, 0.16); }
 .quote-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 1px solid #d5dbe3; border-radius: 999px; background: #fff; color: var(--c-ink); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform 0.08s ease-out, background-color 0.12s, border-color 0.12s; }
 .quote-act:hover { border-color: #b8c1cd; background: #f7f9fb; }
@@ -375,7 +396,7 @@ button { cursor: pointer; }
 .quote-tile:nth-of-type(even) .quote-tile-text { padding: 0 40px 0 var(--qpad); }
 .quote-planwrap { grid-template-columns: 1.5fr 1fr; gap: 28px; align-items: start; }
 .quote-total { grid-template-columns: 1fr 1fr; }
-.quote-total-all { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.22); padding: 18px 24px; text-align: right; display: grid; align-content: center; }
+.quote-total-all { border-top: 0; border-left: var(--rule) solid rgba(255, 255, 255, 0.22); padding: 18px 24px; text-align: right; display: grid; align-content: center; }
 .quote-notes { grid-template-columns: 1fr 1fr; column-gap: 32px; }
 .quote-notes p:last-child { grid-column: 1 / -1; }
 .contact { display: grid; gap: var(--sp-3); background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); }
@@ -388,7 +409,8 @@ button { cursor: pointer; }
   html, body, #root { overflow: visible; height: auto; }
   .app, .quote-actions, .contact { display: none !important; }
   .quote-page { position: static; padding: 0; background: #fff; }
-  .quote-sheet { --qpad: 14mm; width: auto; max-width: none; zoom: 1 !important; box-shadow: none; gap: 9mm; }
+  .quote-frame { width: auto !important; height: auto !important; overflow: visible; box-shadow: none; }
+  .quote-sheet { --qpad: 14mm; --rule: 1px !important; width: auto; max-width: none; transform: none !important; box-shadow: none; gap: 9mm; }
   .quote-answer { grid-template-columns: 1fr auto; align-items: end; column-gap: 8mm; }
   .quote-answer-sum { text-align: right; }
   .quote-tile { grid-template-columns: 1fr 1fr; gap: 0; align-items: center; }
@@ -397,7 +419,7 @@ button { cursor: pointer; }
   .quote-tile:nth-of-type(even) .quote-tile-text { padding: 0 8mm 0 var(--qpad); }
   .quote-planwrap { grid-template-columns: 1.5fr 1fr; gap: 8mm; }
   .quote-total { grid-template-columns: 1fr 1fr; }
-  .quote-total-all { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.22); text-align: right; }
+  .quote-total-all { border-top: 0; border-left: var(--rule) solid rgba(255, 255, 255, 0.22); text-align: right; }
   .quote-tile, .quote-planwrap, .quote-lines-group h3, .quote-lines p, .quote-total, .quote-answer { break-inside: avoid; }
 }
 
@@ -656,3 +678,8 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .dock.docked .plan-bar { border-radius: 0 0 calc(24px + var(--bar-pad)) calc(24px + var(--bar-pad)); box-shadow: 0 14px 24px -14px rgba(15, 23, 42, 0.3); border-top: 1px solid var(--c-line); }
 .dock.docked .plan-bar .primary.next { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .shop-pic, .sheet.shop { transition: none; } }
+
+/* a button's icon turning while it works (the quote's PDF being made) */
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
