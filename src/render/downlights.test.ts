@@ -11,17 +11,23 @@ const box = (x: number, y: number, w: number, d: number): Polygon => [
 ];
 
 describe('downlights', () => {
-  it('a 4 x 3 m room gets 3 x 2 lights, evenly, clear of the walls', () => {
+  // Tai 2026-12-10: fewer, further apart (it was 3 x 2 here)
+  it('a 4 x 3 m room gets 2 lights, evenly, clear of the walls', () => {
     const pts = downlights(box(0, 0, 4000, 3000));
-    expect(pts).toHaveLength(6);
+    expect(pts).toHaveLength(2);
     for (const p of pts) {
-      expect(Math.min(p.x, 4000 - p.x, p.y, 3000 - p.y)).toBeGreaterThan(600);
+      expect(Math.min(p.x, 4000 - p.x, p.y, 3000 - p.y)).toBeGreaterThan(900);
     }
+  });
+
+  it('a 4 x 3.5 m room gets 2 x 2', () => {
+    expect(downlights(box(0, 0, 4000, 3500))).toHaveLength(4);
   });
 
   it('a small room still gets one, a narrow one a row', () => {
     expect(downlights(box(0, 0, 600, 600))).toHaveLength(1);
-    expect(downlights(box(0, 0, 1500, 2000))).toHaveLength(2);
+    expect(downlights(box(0, 0, 1500, 2000))).toHaveLength(1);
+    expect(downlights(box(0, 0, 1500, 4000))).toHaveLength(2);
   });
 
   it('an L-shaped room: every light inside, none in the notch', () => {

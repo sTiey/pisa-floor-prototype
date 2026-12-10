@@ -10,8 +10,8 @@ import type { Polygon, Pt } from '../engine/types';
  * No three.js here: plain numbers, tested in downlights.test.ts.
  */
 
-/** About how far apart the downlights stand (mm), as in a home. */
-export const SPACING_MM = 1300;
+/** About how far apart the downlights stand (mm). Tai 2026-12-10: at 1.3 m they stood too many and too close (a 4 x 3.5 m room had 9); now 4. */
+export const SPACING_MM = 2200;
 /** No light closer than this to a wall or a hole's edge (mm). */
 export const CLEAR_MM = 250;
 /** The most lights a room gets: a bigger room gets them further apart. */
