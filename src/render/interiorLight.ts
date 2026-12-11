@@ -22,6 +22,14 @@ const LIGHTS_ROW = 1024;
 const FACE_R_M = 0.045;
 /** A face lower than this (m), facing up, is a floor: its light comes off the grid (lightGrid); higher (a stair tread), light by light. */
 const FLOOR_TOP_M = 0.06;
+/**
+ * Nearer a downlight than this (m), a face takes no more of its light (Tai 2026-12-11: a stair's top treads,
+ * high and close under the lights, glared white). Floors, ~2.5 m below, never come this near.
+ */
+const NEAR_M = 1.5;
+/** The room's light thrown back on what stands, at the floor against higher up, and the height (m) it is full by. */
+const FOOT = 0.55;
+const FOOT_H_M = 1.6;
 /** The floor's face above the plan, where the grid's floor light is worked out (m): a tile's thickness. */
 const FLOOR_FACE_M = 0.01;
 
@@ -145,6 +153,9 @@ const HEAD = /* glsl */ `
 #define PISA_ROW ${LIGHTS_ROW}
 #define PISA_FACE_R ${FACE_R_M.toFixed(3)}
 #define PISA_FLOOR_TOP ${FLOOR_TOP_M.toFixed(3)}
+#define PISA_NEAR2 ${(NEAR_M * NEAR_M).toFixed(3)}
+#define PISA_FOOT ${FOOT.toFixed(3)}
+#define PISA_FOOT_H ${FOOT_H_M.toFixed(3)}
 #define PISA_SHINE_MAX ${SHINE_MAX}
 #define PISA_SHINE_NEAR ${(SHINE_NEAR_MM / 1000).toFixed(3)}
 #define PISA_SHINE_FAR ${(SHINE_FAR_MM / 1000).toFixed(3)}
@@ -185,7 +196,7 @@ const ONE_LIGHT = (weight: string, diffuse: boolean) => /* glsl */ `
 		directLight.direction = pisaTo * inversesqrt( pisaD2 );
 		float pisaCos = max( dot( - directLight.direction, pisaDown ), 0.0 );
 		float pisaBeam = ( 1.0 - PISA_SPILL ) * pow( pisaCos, PISA_BEAM ) + PISA_SPILL * pisaCos; // downlights.ts beam()
-		directLight.color = pisaColor * ( pisaL.z * pisaGain * pisaBeam / pisaD2 );
+		directLight.color = pisaColor * ( pisaL.z * pisaGain * pisaBeam / max( pisaD2, PISA_NEAR2 ) );
 		float pisaNL = saturate( dot( geometryNormal, directLight.direction ) );
 		vec3 pisaIrr = pisaNL * directLight.color;
 		// The downlight's face is a disc PISA_FACE_R across, not a point: its highlight is three's GGX
@@ -225,7 +236,11 @@ if ( pisaIn > 0.5 ) {
 		float pisaE = texture2D( pisaFloorLight, pisaG ).r;
 		vec3 pisaFv = F_Schlick( material.specularColor, material.specularF90, saturate( dot( geometryNormal, geometryViewDir ) ) );
 		reflectedLight.directDiffuse += pisaColor * ( pisaGain * pisaE * saturate( pisaNw.y ) ) * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - pisaFv );
-		vec3 pisaRw = reflect( - inverseTransformDirection( geometryViewDir, viewMatrix ), pisaNw );
+		// which lights it can mirror, found along the flat floor's reflection (pisaUp, not the relief's): with the
+		// relief, each pixel's ray landed on a different spot of the ceiling, either side of a cell's edge or of
+		// the lights' fading distance, and a highlight's edge broke into dots that crawled as the view turned
+		// (Tai 2026-12-11); the relief still shapes the highlight itself (BRDF_GGX in ONE_LIGHT)
+		vec3 pisaRw = reflect( - inverseTransformDirection( geometryViewDir, viewMatrix ), pisaUp );
 		if ( pisaRw.y > 0.01 ) {
 			vec2 pisaQ = vPisaWorld.xz + pisaRw.xz * ( ( pisaCeil - vPisaWorld.y ) / pisaRw.y );
 			vec2 pisaQg = ( vec2( pisaQ.x, - pisaQ.y ) - pisaGridXform.xy ) * pisaGridXform.zw;
@@ -268,7 +283,16 @@ for (const call of [
 ])
   begin = swap(begin, call, outsideOnly(call));
 begin = swap(begin, '#if defined( RE_IndirectDiffuse )', `${DOWNLIGHTS}\n#if defined( RE_IndirectDiffuse )`);
-begin = swap(begin, 'irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );', 'irradiance += pisaIn * getLightProbeIrradiance( lightProbe, geometryNormal );');
+// the room's light thrown back, less low down on what stands (walls, a stair's sides, cabinets): the light
+// comes from the ceiling and the floor hides the low part of the room from most of it (Tai 2026-12-11: the
+// plaster read flat, the same from floor to ceiling); floors and treads, facing up, as they were
+begin = swap(
+  begin,
+  'irradiance += getLightProbeIrradiance( lightProbe, geometryNormal );',
+  `float pisaUpW = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
+	float pisaLow = mix( mix( PISA_FOOT, 1.0, smoothstep( 0.0, PISA_FOOT_H, vPisaWorld.y ) ), 1.0, pisaUpW );
+	irradiance += pisaIn * pisaLow * getLightProbeIrradiance( lightProbe, geometryNormal );`,
+);
 
 let maps = THREE.ShaderChunk.lights_fragment_maps;
 maps = swap(maps, 'iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += ( 1.0 - pisaIn ) * getIBLIrradiance( geometryNormal );');
@@ -279,7 +303,12 @@ export function lightIndoors(shader: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(shader.uniforms, interiorUniforms);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vPisaWorld;')
-    .replace('#include <project_vertex>', '#include <project_vertex>\n\tvPisaWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    // an instanced part (the rail's): where the instance stands, as project_vertex puts it (without, every
+    // instance read as standing at its part's own origin, by the plan's corner: in a room or out by chance)
+    .replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n#ifdef USE_INSTANCING\n\tvPisaWorld = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz;\n#else\n\tvPisaWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n#endif',
+    );
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${HEAD}`)
     .replace('#include <lights_fragment_begin>', `${WHICH_ROOM}\n${begin}`)

@@ -1,0 +1,97 @@
+{
+ "_about": "ชิ้นส่วนราว 2 ชั้นแต่ละแบบ × ความหนา · ถอดจาก Pisa (stc-web-app) 2026-09-21 · เป็นข้อมูลของระบบเรา ระบบไม่อ่านไฟล์โค้ด Pisa อีก",
+ "parts": {
+  "H4": {
+   "10": {
+    "bal_top": "KNM-4H4M",
+    "bal_bot": "KNM-4H21",
+    "stair_top": "KNM-4H4MB",
+    "stair_bot": "KNM-4H21B",
+    "conn_top": "KNK-4H4MA",
+    "conn_bot": "KNK-4H21A",
+    "kno_mid": "KNO-4H4M6",
+    "nk_bot": "KNO-4H21NK",
+    "joint_top": "KNK+KNO4H4MT",
+    "joint_bot": "KNK+KNO4H21B"
+   },
+   "12": {
+    "bal_top": "KNM-H4",
+    "bal_bot": "KNM-H22",
+    "stair_top": "KNM-H4B",
+    "stair_bot": "KNM-H22B",
+    "conn_top": "KNK-H4A",
+    "conn_bot": "KNK-H22A",
+    "kno_mid": "KNO-H46",
+    "nk_bot": "KNO-H22NK",
+    "joint_top": "KNO+KNKT",
+    "joint_bot": "KNO+KNKB"
+   }
+  },
+  "H6": {
+   "12": {
+    "bal_top": "KNM-H6",
+    "bal_bot": "KNM-H22",
+    "stair_top": "KNM-H6B",
+    "stair_bot": "KNM-H22B",
+    "conn_top": "KNK-H6A",
+    "conn_bot": "KNK-H22A",
+    "kno_mid": "KNO-H66",
+    "nk_bot": "KNO-H22NK",
+    "joint_top": "KNK+KNOH6T",
+    "joint_bot": "KNK+KNOH22"
+   }
+  },
+  "H22": {
+   "10": {
+    "bal_top": "KNM-4H21",
+    "bal_bot": "KNM-4H21",
+    "stair_top": "KNM-4H21B",
+    "stair_bot": "KNM-4H21B",
+    "conn_top": "KNK-4H21A",
+    "conn_bot": "KNK-4H21A",
+    "kno_mid": "KNO-4H216",
+    "nk_bot": "KNO-4H21NK",
+    "joint_top": "KNK+KNO4H21B",
+    "joint_bot": "KNK+KNO4H21B"
+   },
+   "12": {
+    "bal_top": "KNM-H22",
+    "bal_bot": "KNM-H22",
+    "stair_top": "KNM-H22B",
+    "stair_bot": "KNM-H22B",
+    "conn_top": "KNK-H22A",
+    "conn_bot": "KNK-H22A",
+    "kno_mid": "KNO-H226",
+    "nk_bot": "KNO-H22NK",
+    "joint_top": "KNK+KNOH22",
+    "joint_bot": "KNK+KNOH22"
+   }
+  },
+  "BL": {
+   "10": {
+    "bal_top": "KNM-4BL",
+    "bal_bot": "KNM-4H21",
+    "stair_top": "KNM-4BLB",
+    "stair_bot": "KNM-4H21B",
+    "conn_top": "KNK-4BLA",
+    "conn_bot": "KNK-4H21A",
+    "kno_mid": "KNO-BL6",
+    "nk_bot": "KNO-4H21NK",
+    "joint_top": "KNK+KNOBLT",
+    "joint_bot": "KNK+KNO4H21B"
+   },
+   "12": {
+    "bal_top": "KNM-BL",
+    "bal_bot": "KNM-H22",
+    "stair_top": "KNM-BLB",
+    "stair_bot": "KNM-H22B",
+    "conn_top": "KNK-BLA",
+    "conn_bot": "KNK-H22A",
+    "kno_mid": "KNO-BL6",
+    "nk_bot": "KNO-H22NK",
+    "joint_top": "KNK+KNOBLT",
+    "joint_bot": "KNK+KNOH22"
+   }
+  }
+ }
+}

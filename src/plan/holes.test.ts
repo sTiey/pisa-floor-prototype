@@ -174,11 +174,11 @@ describe('doors keep their width', () => {
 
 describe('splitting an edge with a door in the middle', () => {
   test('the split goes to the door edge nearest the middle, the door whole on one half', () => {
-    const p = newPlan(); // front edge 0: 4 m; a door from 1.7 to 2.5 m covers the middle
-    const q0 = { ...p, openings: [{ id: 'd', kind: 'door' as const, roomA: r0(p).id, edgeA: 0, offsetMm: 1700, widthMm: 800 }] };
+    const p = newPlan(); // front edge 0: 4 m; a door to the outside (982 wide) from 1.7 m covers the middle
+    const q0 = { ...p, openings: [{ id: 'd', kind: 'door' as const, roomA: r0(p).id, edgeA: 0, offsetMm: 1700, widthMm: 982 }] };
     const q = splitEdge(q0, r0(q0).id, 0);
     expect(r0(q).poly).toHaveLength(5);
     expect(r0(q).poly[1]).toEqual({ x: 1700, y: 0 });
-    expect(q.openings).toMatchObject([{ id: 'd', widthMm: 800 }]);
+    expect(q.openings).toMatchObject([{ id: 'd', widthMm: 982 }]);
   });
 });

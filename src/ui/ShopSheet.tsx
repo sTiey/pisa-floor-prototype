@@ -1,5 +1,6 @@
-import { Ban, BadgeCheck, Check, ChevronLeft, ChevronRight, Copy, SlidersHorizontal, X } from 'lucide-react';
+import { Ban, BadgeCheck, Check, ChevronLeft, ChevronRight, Copy, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { SheetGrab } from './Sheet';
 import { brandOf, brands, pricePerM2, products } from '../catalog/demo';
 import { effectiveRules } from '../catalog/rules';
 import type { Brand, Look, Product } from '../catalog/types';
@@ -13,7 +14,12 @@ import { useSwatch } from './swatch';
  * the room has a tile. Few words: the tile, its brand on it, its price.
  */
 
-type View = { at: 'tiles' } | { at: 'brands' } | { at: 'brand'; id: string } | { at: 'detail'; id: string; back: View };
+type View = { at: 'tiles' } | { at: 'brand'; id: string } | { at: 'detail'; id: string; back: View };
+
+/** The looks, in the order a swipe up goes through them (Tai 2026-12-11: up and down change the look). */
+const LOOKS: Look[] = ['wood', 'stone', 'plain'];
+/** A brand's mark until brands send their logos: its letter on its colour (the demo brands are "แบรนด์ A"…). */
+const markOf = (b: Brand) => b.name.replace(/^แบรนด์\s*/, '').slice(0, 2);
 
 const NAVY = '#1e3a5f';
 const colorOf = (b: Brand) => b.color ?? NAVY;
@@ -46,8 +52,9 @@ function Pic(props: { p: Product; className: string; badge?: boolean; children?:
  * over its price, nothing else (its brand and the way to lay it in other rooms are in its details). A tap
  * lays it; the one laid has a check by its name, and a second tap opens its details.
  */
-function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: () => void }) {
+function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: () => void; onBrand?: () => void }) {
   const { p } = props;
+  const b = brandOf(p);
   return (
     <div className={`shop-card${props.on ? ' on' : ''}`}>
       <button type="button" className="shop-pick" aria-pressed={props.on} aria-label={`${p.name} ${T.baht(pricePerM2(p))}${T.perM2}${props.on ? ` · ${T.shop.details}` : ''}`} onClick={props.on ? props.onInfo : props.onPick}>
@@ -64,6 +71,12 @@ function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: 
           </span>
         </span>
       </button>
+      {/* its brand as a logo at the top corner (Tai 2026-12-11, in place of the brands tab): a tap, the brand's page */}
+      {props.onBrand && (
+        <button type="button" className="shop-logo" style={{ backgroundColor: colorOf(b) }} aria-label={b.name} title={b.name} onClick={props.onBrand}>
+          {markOf(b)}
+        </button>
+      )}
     </div>
   );
 }
@@ -81,55 +94,15 @@ function Chips<V extends string>(props: { options: { value: V; label: string }[]
 }
 
 /**
- * A step 2 sheet, sitting on the screen's bottom edge with the bar below it. Its handle pulls it up to
- * see more (or tap it), and back down to see more of the room.
+ * A step sheet (the shop, the patterns), sitting on the screen's bottom edge with the bar below it. Its handle
+ * pulls it up to see more, back down to see more of the room, and down again to put it away (SheetGrab).
  */
-export function StepSheet(props: { label: string; children: ReactNode }) {
+export function StepSheet(props: { label: string; onClose: () => void; children: ReactNode }) {
   const [tall, setTall] = useState(false);
-  const from = useRef<number | null>(null);
-  const dragged = useRef(false);
   return (
     <div className={`sheet shop${tall ? ' tall' : ''}`} role="dialog" aria-label={props.label}>
-      <button
-        type="button"
-        className="sheet-grab"
-        aria-label={tall ? T.collapse : T.expand}
-        aria-expanded={tall}
-        onPointerDown={(e) => {
-          from.current = e.clientY;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerUp={(e) => {
-          const dy = from.current === null ? 0 : e.clientY - from.current;
-          from.current = null;
-          dragged.current = Math.abs(dy) > 20;
-          if (dragged.current) setTall(dy < 0);
-        }}
-        onClick={() => {
-          // a tap (or a key) flips it; a drag has already settled it
-          if (!dragged.current) setTall((t) => !t);
-          dragged.current = false;
-        }}
-      />
+      <SheetGrab tall={tall} onTall={setTall} onClose={props.onClose} />
       {props.children}
-    </div>
-  );
-}
-
-/** The head of the step 2 sheets: back (when there is somewhere to go back to), what it is about, close. */
-export function SheetHead(props: { title: string; onBack?: () => void; onClose: () => void; children?: ReactNode }) {
-  return (
-    <div className="shop-head">
-      {props.onBack && (
-        <button type="button" className="shop-icon" aria-label={T.prev} onClick={props.onBack}>
-          <ChevronLeft size={20} aria-hidden="true" />
-        </button>
-      )}
-      <b>{props.title}</b>
-      {props.children}
-      <button type="button" className="shop-icon" aria-label={T.close} onClick={props.onClose}>
-        <X size={20} aria-hidden="true" />
-      </button>
     </div>
   );
 }
@@ -158,20 +131,18 @@ export function ShopSheet(props: {
 }) {
   const { current } = props;
   const [view, setView] = useState<View>({ at: 'tiles' });
-  const [f, setF] = useState<ShopFilter>(NO_FILTER);
+  // always one look (a swipe goes from it to the next): the room's tile's, else wood
+  const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, look: current?.look ?? 'wood' }));
+  // which way the last look change went, for the strip's slide in
+  const [went, setWent] = useState<'up' | 'down' | null>(null);
   const [filters, setFilters] = useState(false);
   const list = useMemo(() => shopList(products, f), [f]);
   const sizes = useMemo(() => sizeOptions(products), []);
   const info = (p: Product) => setView({ at: 'detail', id: p.id, back: view });
   const card = (p: Product) => (
-    <TileCard key={p.id} p={p} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
+    <TileCard key={p.id} p={p} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} onBrand={view.at === 'brand' ? undefined : () => setView({ at: 'brand', id: p.brandId })} />
   );
-  const close = (
-    <button type="button" className="shop-icon" aria-label={T.close} title={T.close} onClick={props.onClose}>
-      <X size={20} aria-hidden="true" />
-    </button>
-  );
-  /** A brand page's or a tile's head: back, what it is, close. */
+  /** A brand page's or a tile's head: back, what it is (no close: the handle puts the sheet away). */
   const subHead = (title: string, back: () => void, sub?: string) => (
     <div className="shop-bar">
       <button type="button" className="shop-icon" aria-label={T.prev} title={T.prev} onClick={back}>
@@ -181,29 +152,54 @@ export function ShopSheet(props: {
         <b>{title}</b>
         {sub && <small>{sub}</small>}
       </span>
-      {close}
     </div>
   );
 
-  // the head is one row (Tai 2026-12-10: the room's name, the tabs and the actions above the tiles were in
-  // the way; that height goes to the 3D view): the looks, the brands, the filter, close
+  const look = (v: Look, dir: 'up' | 'down' | null = null) => {
+    setView({ at: 'tiles' });
+    setFilters(false);
+    setWent(dir);
+    setF({ ...f, look: v });
+  };
+  /** A swipe up on the strip: the next look; down: the one before (Tai 2026-12-11; sideways still slides the tiles). */
+  const swipe = (dy: number) => {
+    const at = Math.max(0, LOOKS.indexOf(f.look as Look));
+    const to = (at + (dy < 0 ? 1 : -1) + LOOKS.length) % LOOKS.length;
+    look(LOOKS[to], dy < 0 ? 'up' : 'down');
+  };
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const swipeable = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      // pulled up, the strip is two columns that scroll up and down: no swiping then
+      from.current = e.currentTarget.closest('.tall') ? null : { x: e.clientX, y: e.clientY };
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const s0 = from.current;
+      from.current = null;
+      if (!s0) return;
+      const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+      if (Math.abs(dy) > 36 && Math.abs(dy) > 1.5 * Math.abs(dx)) swipe(dy);
+    },
+    onPointerCancel: () => {
+      from.current = null;
+    },
+  };
+
+  // the head is one row (Tai 2026-12-10: that height goes to the 3D view): the looks (Tai 2026-12-11: only the
+  // material, the brands are logos on the tiles), then "not tiled" and the filter at its right end
   const n = filterCount(f);
   const mainHead = (
     <div className="shop-bar">
       <div className="shop-chips" role="group" aria-label={T.pickTile}>
-        {/* no "all" chip (it pushed the brands off the row): a look tapped again shows every tile */}
-        {(['wood', 'stone', 'plain'] as Look[]).map((v) => (
-          <button key={v} type="button" className="shop-chip" aria-pressed={view.at === 'tiles' && f.look === v} onClick={() => {
-            setView({ at: 'tiles' });
-            setF({ ...f, look: view.at === 'tiles' && f.look === v ? 'all' : v });
-          }}>
+        {LOOKS.map((v) => (
+          <button key={v} type="button" className="shop-chip" aria-pressed={view.at === 'tiles' && f.look === v} onClick={() => look(v)}>
             {T.shop.looks[v]}
           </button>
         ))}
-        <button type="button" className="shop-chip" aria-pressed={view.at === 'brands'} onClick={() => setView(view.at === 'brands' ? { at: 'tiles' } : { at: 'brands' })}>
-          {T.shop.byBrand}
-        </button>
       </div>
+      <button type="button" className="shop-icon shop-none-btn" aria-pressed={!!props.bare} aria-label={props.noTileLabel ?? T.noTile} title={props.noTileLabel ?? T.noTile} onClick={props.onNoTile}>
+        <Ban size={20} aria-hidden="true" />
+      </button>
       <button type="button" className="shop-icon shop-filter" aria-pressed={filters} aria-label={T.shop.filter} title={T.shop.filter} onClick={() => {
         setView({ at: 'tiles' });
         setFilters(!filters);
@@ -211,16 +207,7 @@ export function ShopSheet(props: {
         <SlidersHorizontal size={18} aria-hidden="true" />
         {n > 0 && <i className="num">{n}</i>}
       </button>
-      {close}
     </div>
-  );
-
-  // "not tiled": the first card on the strip, narrow (it is rarer than any tile); pressed when the room is not tiled
-  const noTile = (
-    <button key="none" type="button" className="shop-none-card" aria-pressed={!!props.bare} onClick={props.onNoTile}>
-      <Ban size={22} aria-hidden="true" />
-      <span>{props.noTileLabel ?? T.noTile}</span>
-    </button>
   );
 
   let head = mainHead;
@@ -272,31 +259,9 @@ export function ShopSheet(props: {
   } else if (view.at === 'brand') {
     const b = brands.find((x) => x.id === view.id)!;
     const mine = shopList(products, { ...NO_FILTER, brands: [b.id] });
-    head = subHead(b.name, () => setView({ at: 'brands' }), `${b.tagline} · ${T.shop.count(mine.length)}`);
+    head = subHead(b.name, () => setView({ at: 'tiles' }), `${b.tagline} · ${T.shop.count(mine.length)}`);
     // the brand's own page: its name is the head, not on every picture
     body = <div className="shop-strip">{mine.map((p) => card(p))}</div>;
-  } else if (view.at === 'brands') {
-    body = (
-      <div className="shop-strip">
-        {brands.map((b) => {
-          const mine = shopList(products, { ...NO_FILTER, brands: [b.id] });
-          return (
-            <button key={b.id} type="button" className="shop-brand-card" onClick={() => setView({ at: 'brand', id: b.id })}>
-              <Pic p={mine.find((p) => p.maps) ?? mine[0]} className="shop-pic" badge={false} />
-              <span className="shop-veil" aria-hidden="true" />
-              <span className="shop-text">
-                <b className="shop-name">
-                  <span>{b.name}</span>
-                </b>
-                <span className="shop-sub">
-                  {b.tagline} · {T.shop.count(mine.length)}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    );
   } else if (filters) {
     body = (
       <div className="shop-filters">
@@ -329,8 +294,7 @@ export function ShopSheet(props: {
     const recent = props.recent.filter((p) => p.id !== current?.id && list.some((q) => q.id === p.id));
     const rest = list.filter((p) => !recent.some((q) => q.id === p.id));
     body = (
-      <div className="shop-strip">
-        {noTile}
+      <div key={f.look} className={`shop-strip${went ? ` went-${went}` : ''}`} {...swipeable}>
         {recent.map((p) => card(p))}
         {rest.length ? rest.map((p) => card(p)) : <p className="shop-none">{T.shop.none}</p>}
       </div>
@@ -338,7 +302,7 @@ export function ShopSheet(props: {
   }
 
   return (
-    <StepSheet label={`${T.pickTile} · ${props.room}`}>
+    <StepSheet label={`${T.pickTile} · ${props.room}`} onClose={props.onClose}>
       {head}
       <div className="sheet-body shop-body">{body}</div>
     </StepSheet>

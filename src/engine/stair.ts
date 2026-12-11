@@ -1,5 +1,6 @@
 import { RAIL_INSET_MM, type RailNode } from './rail';
 import type { Polygon, Pt } from './types';
+import FLIGHT from '../vendor/railSystem/flight.json';
 
 /*
  * Stairs, ported from stair_project (Tai's parametric stair system for Pisa: stair_core/spec.py `solve`
@@ -63,6 +64,21 @@ export interface StairSolution {
   ok: boolean;
 }
 
+/**
+ * The going that puts the Pisa rail's posts where layoutLocal stands them (Tai 2026-12-11: "ใช้ราวบันไดเหล็กให้ถูก
+ * เป็นหลัก ขั้นบันไดยืดตามทีหลัง"): the rail at its own 32.71°, seg 1 of Tai's locked calculator rising from the
+ * first tread to the landing (to the last tread, straight), and the steps stretched to its run (flight.json,
+ * scripts/sync-rail-system.mjs). Posts: the first tread's middle, the landing `RAIL_INSET_MM` past its edge.
+ */
+function railGoing(shape: StairShape, k1: number, R: number): number {
+  const f = FLIGHT[shape === 'STRAIGHT' ? 'I_STAIR' : shape === 'L' ? 'L_STAIR' : 'U_STAIR'];
+  const straight = shape === 'STRAIGHT';
+  const rise = ((straight ? k1 - 1 : k1) * R) / 1000;
+  const o = (rise - f.rise[1]) / f.rise[0];
+  const run = (f.run[0] * o + f.run[1]) * 1000;
+  return straight ? run / Math.max(1, k1 - 1) : (run - RAIL_INSET_MM) / (k1 - 0.5);
+}
+
 /** spec.solve: the riser count, riser and tread that pass the standard (with the rail, the pitch nearest the rail's). */
 export function solveStair(spec: StairSpec): StairSolution {
   const s = STANDARDS[spec.standard];
@@ -97,7 +113,7 @@ export function solveStair(spec: StairSpec): StairSolution {
   const [lo, hi] = gBounds(R);
   const T = n - nLand;
   const ks = Array.from({ length: nFl }, (_, i) => Math.floor(T / nFl) + (i < T % nFl ? 1 : 0));
-  const G = Math.min(Math.max(spec.rail ? R / tan : TREAD, lo), hi);
+  const G = spec.rail ? railGoing(spec.shape, ks[0], R) : Math.min(Math.max(TREAD, lo), hi);
   const landing = Math.max(W, s.landCap === null ? W : Math.min(W, s.landCap));
   const over = ks.some((k) => (k + 1) * R > s.flightMax + TOL);
   const blondel = 2 * R + G;
@@ -130,6 +146,8 @@ export interface StairPlan {
   steps: StairStep[];
   /** The floor it takes, counter-clockwise (one ring). */
   footprint: Polygon;
+  /** A U's well between its flights (x0, x1, y0, y1), the stair's own frame: inside the footprint, its bottom closed. */
+  well: [number, number, number, number][];
   w: number;
   d: number;
   /** The Pisa rail on its inner side: one post per node (none if the rail is off or a U's well is too narrow). */
@@ -262,10 +280,15 @@ export function stairPlan(spec: StairSpec): StairPlan {
     return { x0: r[0] - minX, x1: r[1] - minX, y0: r[2] - minY, y1: r[3] - minY, top: s.level * sol.R, kind: s.kind, front: { x: Math.round(f.x), y: Math.round(f.y) } };
   });
   const footprint = unionOutline(rects.map((r) => [r[0] - minX, r[1] - minX, r[2] - minY, r[3] - minY]));
+  // a U's well: inside the footprint (the floor around it, the light, the shading treat the stair as one
+  // block), its bottom closed by render/scene.ts (Tai 2026-12-11: the bare ground showed between the flights;
+  // tiled as open floor, a 20 cm slot lit as if open glowed and flickered)
+  const well = extra.map(turnRect).map((r): Rect => [r[0] - minX, r[1] - minX, r[2] - minY, r[3] - minY]);
   return {
     sol,
     steps,
     footprint,
+    well,
     w: maxX - minX,
     d: maxY - minY,
     rail: rail.map(([x, y, foot, top, bottom]) => ({ ...at({ x, y }), foot, top, bottom })),

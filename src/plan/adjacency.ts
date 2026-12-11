@@ -3,7 +3,7 @@ import type { Polygon, Pt } from '../engine/types';
 import { tidyNames } from './names';
 import { edgeGeom, type EdgeGeom } from './poly';
 import { T } from '../text';
-import { box, BOX_MM, MIN_WIDTH_MM, newRoom, WET_PRESETS, type Opening, type Plan, type RoomPreset } from './types';
+import { box, BOX_MM, MIN_WIDTH_MM, newRoom, PISA_DOOR_MM, WET_PRESETS, WINDOW_SASH_MM, type Opening, type Plan, type RoomPreset } from './types';
 
 /*
  * Which rooms touch, worked out from the outlines: two edges that run the same line, face each other
@@ -120,6 +120,8 @@ export function cleanOpenings(plan: Plan): Plan {
         return !!ov && mid >= ov[0] - 0.5 && mid <= ov[1] + 0.5;
       }))?.id;
     }
+    // a window is in an outer wall only: one that now faces a room goes
+    if (o.kind === 'window' && roomB !== undefined) continue;
     if (roomB !== undefined) {
       const B = plan.rooms.find((r) => r.id === roomB);
       if (!B) continue;
@@ -133,7 +135,13 @@ export function cleanOpenings(plan: Plan): Plan {
       if (!spans.length) continue;
       [lo, hi] = spans[0];
     }
-    const w = Math.min(o.widthMm, hi - lo);
+    // a door to the outside is Pisa's, one size (PISA_DOOR_MM); with no wall for it, no door
+    // a door out of the house: to the outside, or onto a balcony (Tai 2026-12-11: a balcony counts as a room)
+    const outDoor = o.kind === 'door' && (roomB === undefined || [A, plan.rooms.find((r) => r.id === roomB)].some((r) => r?.preset === 'balcony'));
+    // a door to the outside and a window come one size (their sashes): no wall long enough, none
+    const fixed = outDoor ? PISA_DOOR_MM : o.kind === 'window' ? Math.max(1, o.sashes ?? 1) * WINDOW_SASH_MM : 0;
+    if (fixed && hi - lo < fixed) continue;
+    const w = fixed || Math.min(o.widthMm, hi - lo);
     if (w < 100) continue;
     out.push({ ...o, ...(roomB !== undefined ? { roomB } : {}), widthMm: w, offsetMm: Math.max(lo, Math.min(o.offsetMm, hi - w)) });
   }

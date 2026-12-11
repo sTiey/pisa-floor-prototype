@@ -52,7 +52,7 @@ export interface DoorSpec {
   along: Pt;
   into: Pt;
   widthMm: number;
-  kind: 'door' | 'open';
+  kind: 'door' | 'open' | 'window';
   active?: boolean;
   /** Height of the floor it is drawn on (m). */
   y?: number;
@@ -327,6 +327,11 @@ export class Annotations {
         const N = 14;
         for (let i = 0; i < N; i++) add(arcPt(d, (i / N) * (Math.PI / 2)), arcPt(d, ((i + 1) / N) * (Math.PI / 2)), 1.2);
         outline.push(d.hinge, ...Array.from({ length: 11 }, (_, i) => arcPt(d, (i / 10) * (Math.PI / 2))));
+      } else if (d.kind === 'window') {
+        // a window, as on a plan: its two faces along the wall, the band in front of it to tap
+        add(d.hinge, at(d.hinge, d.along, w), 2.2);
+        add(at(d.hinge, d.into, 90), at(at(d.hinge, d.into, 90), d.along, w), 1.4);
+        outline.push(d.hinge, at(d.hinge, d.along, w), at(at(d.hinge, d.along, w), d.into, 400), at(d.hinge, d.into, 400));
       } else {
         // an open gap: a dashed threshold line across it
         const dash = 120;

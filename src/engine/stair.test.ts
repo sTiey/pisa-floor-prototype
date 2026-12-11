@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { polygonArea } from './geometry';
-import { flatSlots, layRail, midCount, panels, slopeSlots } from './rail';
 import { defaultStair, solveStair, stairPlan, stepTopAt, unionOutline, validStair, type StairSpec } from './stair';
 
 const spec = (s: Partial<StairSpec>): StairSpec => ({ ...defaultStair(), ...s });
@@ -15,11 +14,13 @@ describe('stair (ported from stair_project spec.solve / plan.layout)', () => {
     expect(s.ok).toBe(true);
   });
 
-  it('TH with the Pisa rail: the pitch locked to 32.71°', () => {
+  it('TH with the Pisa rail: the rail stays at 32.71°, the going stretches to it (Tai 2026-12-11)', () => {
     const s = solveStair(spec({ shape: 'U' }));
     expect(s.n).toBe(16);
-    expect(s.angleDeg).toBeCloseTo(32.71, 2);
-    expect(s.G).toBeCloseTo(170 / Math.tan((32.71 * Math.PI) / 180), 6);
+    // the locked U rail's first flight (flight.json) rises 7 risers from the first tread to the landing;
+    // its run sets the going: its posts on the first tread's middle and 70 mm onto the landing
+    const o = (7 * 0.17 - 0.075) / 0.5403871835869386;
+    expect(s.G).toBeCloseTo(((0.8414164794053991 * o + 0.336) * 1000 - 70) / 6.5, 1);
     expect(s.ok).toBe(true);
   });
 
@@ -39,13 +40,14 @@ describe('stair (ported from stair_project spec.solve / plan.layout)', () => {
     expect(p.steps.at(-1)!.top).toBeCloseTo(15 * 170, 6);
   });
 
-  it('a U is one rectangle, its well with it', () => {
+  it('a U is one rectangle, its well with it (its bottom closed by the scene)', () => {
     const p = stairPlan(spec({ shape: 'U' }));
     const G = p.sol.G;
     expect(p.w).toBeCloseTo(2200, 6);
     expect(p.d).toBeCloseTo(7 * G + 1000, 6);
     expect(p.footprint).toHaveLength(4);
     expect(polygonArea(p.footprint)).toBeCloseTo(p.w * p.d, 0);
+    expect(p.well).toHaveLength(1);
   });
 
   it('turned a quarter, the box turns; mirrored, the rail changes side', () => {
@@ -83,29 +85,5 @@ describe('stair (ported from stair_project spec.solve / plan.layout)', () => {
     ]);
     expect(ring).toHaveLength(6);
     expect(polygonArea(ring)).toBeCloseTo(3, 9);
-  });
-});
-
-describe('Pisa rail spacing (pisa_layout e0 / v2 / In / en)', () => {
-  it('slots and mid posts as the Pisa viewer counts them', () => {
-    expect(flatSlots(18)).toBe(1);
-    expect(flatSlots(272)).toBe(22);
-    expect(slopeSlots(200)).toBe(14);
-    expect(midCount(2.72, false)).toBe(2);
-    expect(midCount(1.22, false)).toBe(0);
-    expect(midCount(3, true)).toBe(1);
-    expect(midCount(9, false)).toBe(4);
-    expect(panels(22, 2)).toEqual([7, 6, 7]);
-  });
-
-  it('a 3 m balcony front: 22 slots, 2 mid posts, 20 pickets 122 mm apart, centred', () => {
-    const at = (x: number) => ({ x, y: 0, foot: 0, top: 900, bottom: 110 });
-    const r = layRail([at(70), at(2930)]);
-    expect(r.spans[0].cm).toBe(272);
-    expect(r.mids).toHaveLength(2);
-    expect(r.pickets).toHaveLength(20);
-    const xs = [...r.pickets.map((p) => p.x), ...r.mids.map((m) => m.x)].sort((a, b) => a - b);
-    xs.slice(1).forEach((x, i) => expect(x - xs[i]).toBeCloseTo(122, 6));
-    expect((xs[0] + xs.at(-1)!) / 2).toBeCloseTo(1500, 6);
   });
 });

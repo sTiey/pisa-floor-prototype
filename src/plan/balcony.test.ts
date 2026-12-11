@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layRail } from '../engine/rail';
+import { setsOf } from '../render/pisaRailBuild';
 import { T } from '../text';
 import { adjacency } from './adjacency';
 import { addBalcony, balconyRails, isBalcony } from './balcony';
@@ -23,7 +23,7 @@ describe('balcony', () => {
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 4000]);
     expect(adjacency(withBalcony)).toHaveLength(1);
     const door = withBalcony.openings[0];
-    expect(door).toMatchObject({ kind: 'door', roomA: id, roomB: bal.id, widthMm: 800, offsetMm: 1600 });
+    expect(door).toMatchObject({ kind: 'door', roomA: id, roomB: bal.id, widthMm: 982, offsetMm: 1509 }); // Pisa's door (PISA_DOOR_MM), centred
     // no skirting: a wet floor (as a bathroom), and no wall on its open sides
     expect(roomSkirtingMm(withBalcony, bal.id)).toBe(0);
   });
@@ -44,7 +44,7 @@ describe('balcony', () => {
       [3930, -170],
     ]);
     // the spans the Pisa configurator takes: stair_project pisa_lengths(4.0 x 1.5, U) = 122 / 372 / 122
-    expect(layRail(runs[0].nodes).spans.map((s) => s.cm)).toEqual([122, 372, 122]);
+    expect(setsOf({ kind: 'balcony', ...runs[0] }).map((s) => Math.round(s.segs[0].o * 100))).toEqual([122, 372, 122]);
   });
 
   it('a room is not railed; a balcony with nothing round it is railed all round', () => {

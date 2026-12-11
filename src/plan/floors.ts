@@ -38,9 +38,12 @@ function band(plan: Plan, o: Opening, u0: number, u1: number): Polygon | null {
   return ccw([at(s, u0), at(t, u0), at(t, u1), at(s, u1)]);
 }
 
+/** The openings one walks through (doors, open gaps): a window is none of the floor's business. */
+const ways = (plan: Plan) => plan.openings.filter((o) => o.kind !== 'window');
+
 /** Openings that need a transition strip: one side tiled, the other side another floor, bare, or outside. */
 export function transitions(plan: Plan): { openingId: string; widthMm: number }[] {
-  return plan.openings
+  return ways(plan)
     .filter((o) => {
       const A = roomOf(plan, o.roomA), B = roomOf(plan, o.roomB);
       const aT = !!A?.finish, bT = !!B?.finish;
@@ -55,7 +58,7 @@ export function roomSkirtingMm(plan: Plan, roomId: string): number {
   const r = roomOf(plan, roomId);
   // a wet room (a bathroom) has its walls tiled: no skirting, nor its fitting (Tai 2026-12-09)
   if (!r || r.site.wet) return 0;
-  const doors = plan.openings.filter((o) => o.roomA === roomId || o.roomB === roomId).reduce((s, o) => s + o.widthMm, 0);
+  const doors = ways(plan).filter((o) => o.roomA === roomId || o.roomB === roomId).reduce((s, o) => s + o.widthMm, 0);
   // round a hole the skirting runs along its walls as well
   const round = (r.holes ?? []).reduce((s, h) => s + ringLengthMm(h), 0);
   return Math.max(0, buildRegion(r.poly, r.obstacles, []).skirtingMm + round - doors);
@@ -65,7 +68,7 @@ export function floorGroups(plan: Plan): FloorGroup[] {
   const tiled = plan.rooms.filter((r) => r.finish);
   const parent = new Map(tiled.map((r) => [r.id, r.id]));
   const find = (id: string): string => (parent.get(id) === id ? id : find(parent.get(id)!));
-  for (const o of plan.openings) {
+  for (const o of ways(plan)) {
     const A = roomOf(plan, o.roomA), B = roomOf(plan, o.roomB);
     if (A && B && A.finish && B.finish && sameFinish(A.finish, B.finish)) parent.set(find(A.id), find(B.id));
   }
@@ -77,7 +80,7 @@ export function floorGroups(plan: Plan): FloorGroup[] {
     const ids = new Set(rooms.map((r) => r.id));
     const bands: Polygon[] = [];
     let transitionCount = 0, transitionMm = 0;
-    for (const o of plan.openings) {
+    for (const o of ways(plan)) {
       const inA = ids.has(o.roomA), inB = o.roomB !== undefined && ids.has(o.roomB);
       if (!inA && !inB) continue;
       // through the wall to the other room of this floor; else to the middle of the wall

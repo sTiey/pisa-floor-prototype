@@ -1,0 +1,483 @@
+{
+ "_about": "โครงสร้างราว 3 ชั้น · ถอดจาก Pisa (stc-web-app) 2026-09-21 · เป็นข้อมูลของระบบเรา ระบบไม่อ่านไฟล์โค้ด Pisa อีก",
+ "railStructures": {
+  "3BL|10": {
+   "keyword": "3BL",
+   "spec": "10",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-BL6",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-4BL",
+      "connCode": "KNK-4BLA",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-4BLB",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOBLT",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3BL|12": {
+   "keyword": "3BL",
+   "spec": "12",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-BL6",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-BL",
+      "connCode": "KNK-BLA",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-BLB",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOBLT",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3H22|10": {
+   "keyword": "3H22",
+   "spec": "10",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-4H216",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": [
+    "2"
+   ],
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3H22|12": {
+   "keyword": "3H22",
+   "spec": "12",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-H226",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3H4|10": {
+   "keyword": "3H4",
+   "spec": "10",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-4H4M6",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-4H4M",
+      "connCode": "KNK-4H4MA",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21",
+      "connCode": "KNK-4H21A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-4H4MB",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H4MT",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-4H21B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNO4H21B",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3H4|12": {
+   "keyword": "3H4",
+   "spec": "12",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-H46",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-H4",
+      "connCode": "KNK-H4A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-H4B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNO+KNKT",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.97
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.18
+     }
+    ]
+   }
+  },
+  "3H6|12": {
+   "keyword": "3H6",
+   "spec": "12",
+   "name": "ราวบนคู่",
+   "postCode": null,
+   "midPostCode": null,
+   "midKnoCode": "KNO-H66",
+   "decorEnabled": true,
+   "decorCode": null,
+   "capCode": null,
+   "postHeight": "TALL",
+   "midPostHeight": "TALL",
+   "pillarSizes": null,
+   "members": {
+    "balcony": [
+     {
+      "role": "top",
+      "railCode": "KNM-H6",
+      "connCode": "KNK-H6A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.98
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.88
+     },
+     {
+      "role": "bottom",
+      "railCode": "KNM-H22",
+      "connCode": "KNK-H22A",
+      "knoCode": null,
+      "jointCode": null,
+      "zM": 0.1
+     }
+    ],
+    "stair": [
+     {
+      "role": "top",
+      "railCode": "KNM-H6B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH6T",
+      "zM": 1.07
+     },
+     {
+      "role": "top2",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.97
+     },
+     {
+      "role": "mid2",
+      "railCode": "KNM-H22B",
+      "connCode": null,
+      "knoCode": null,
+      "jointCode": "KNK+KNOH22",
+      "zM": 0.18
+     }
+    ]
+   }
+  }
+ }
+}

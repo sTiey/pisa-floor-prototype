@@ -31,10 +31,15 @@ export interface PlanRoom {
   level?: number;
 }
 
-/** A door or open gap in edge `edgeA` of room A, `offsetMm` from that edge's start. roomB empty = to the outside. */
+/**
+ * A door, an open gap or a window in edge `edgeA` of room A, `offsetMm` from that edge's start. roomB empty = to
+ * the outside (a window always: Pisa's, `sashes` of WINDOW_SASH_MM side by side, in an outer wall).
+ */
 export interface Opening {
   id: string;
-  kind: 'door' | 'open';
+  kind: 'door' | 'open' | 'window';
+  /** A window's sashes (1 or more). */
+  sashes?: number;
   roomA: string;
   edgeA: number;
   offsetMm: number;
@@ -59,6 +64,20 @@ export const SNAP_MM = 10;
 export const MIN_WIDTH_MM = 300;
 /** No room may run further than this either way (Tai 2026-12-08: held at the screen's edge, a room ran to 1.4 km and laying its tiles froze the page). */
 export const MAX_SPAN_MM = 100_000;
+/**
+ * A door to the outside is Pisa's single door (Tai 2026-12-11: a grille door, outside only; a gap-filled
+ * grille is no door between rooms): its leaf and frame are made one size, 982 mm wide (and 2061 high).
+ */
+export const PISA_DOOR_MM = 982;
+/**
+ * Pisa's window (Tai 2026-12-11): a grille fixed on the outer face of the wall, sashes 800 mm apart (each frame
+ * 798). The hole in the wall is smaller than the grille ("the hole need not be this big"): in from its sides by
+ * WINDOW_INSET_MM, from its lower to its upper inner bar (935 high), its sill 900 mm up the wall.
+ */
+export const WINDOW_SASH_MM = 800;
+export const WINDOW_INSET_MM = 80;
+export const WINDOW_H_MM = 935;
+export const WINDOW_SILL_MM = 900;
 export const BOX_MM = { w: 4000, d: 3000 } as const;
 export const WET_PRESETS: RoomPreset[] = ['bath', 'balcony'];
 

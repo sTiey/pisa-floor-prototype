@@ -1,0 +1,37 @@
+{
+ "_about": "ชุดสีสำเร็จรูป 4 ชุด · ถอดจาก Pisa (stc-web-app) 2026-09-21 · เป็นข้อมูลของระบบเรา ระบบไม่อ่านไฟล์โค้ด Pisa อีก",
+ "themes": [
+  {
+   "name": "ดำล้วน",
+   "top_rail": "BLACK",
+   "bot_rail": "BLACK",
+   "picket": "S_BLACK",
+   "post": "S_BLACK",
+   "sort_order": 10
+  },
+  {
+   "name": "ดำ+ซาฮาร่า",
+   "top_rail": "SAHARA",
+   "bot_rail": "BLACK",
+   "picket": "P_B_SAHARA",
+   "post": "S_BLACK",
+   "sort_order": 20
+  },
+  {
+   "name": "ขาว+พิงค์โกล",
+   "top_rail": "PINKGOLD",
+   "bot_rail": "WHITE",
+   "picket": "P_W_PINK",
+   "post": "S_WHITE",
+   "sort_order": 30
+  },
+  {
+   "name": "ซาฮาร่า",
+   "top_rail": "SAHARA",
+   "bot_rail": "SAHARA",
+   "picket": "S_SAHARA",
+   "post": "S_SAHARA",
+   "sort_order": 99
+  }
+ ]
+}

@@ -97,6 +97,11 @@ export const T = {
   area: (m2: string) => `พื้นที่ ${m2} ตร.ม.`,
   cmUnit: 'ซม.',
   door: 'ประตู',
+  // Pisa's window (2026-12-11; words not yet through Gemini's round)
+  window: 'หน้าต่าง',
+  sashes: (n: number, m: string) => `${n} บาน · กว้าง ${m} ม.`,
+  sashLess: 'ลดบาน',
+  sashMore: 'เพิ่มบาน',
   remove: 'ลบ',
   floorNow: 'สภาพพื้นเดิม',
   floors: { flat: 'เรียบ', uneven: 'ไม่เรียบ / ไม่แน่ใจ', overlay: 'ปูทับของเดิม', remove: 'รื้อของเดิมออก' },
@@ -125,7 +130,7 @@ export const T = {
   // the extras step (Tai 2026-12-10): pick a thing, then tap where it goes
   extrasPick: 'เลือกของเสริม',
   extrasThen: 'แล้วแตะที่จะวาง',
-  placeOn: { door: 'แตะผนังที่จะใส่', stair: 'แตะห้องที่จะวาง', balcony: 'แตะผนังด้านนอก' },
+  placeOn: { door: 'แตะผนังที่จะใส่', window: 'แตะผนังด้านนอก', stair: 'แตะห้องที่จะวาง', balcony: 'แตะผนังด้านนอก' },
   placeMiss: 'แตะตรงที่เป็นสีส้ม',
   noBalconySpace: 'ห้องนี้ไม่มีด้านว่างพอต่อระเบียง',
   // a stair's treads and landings tiled, in the quote and its shop (2026-12-09; not yet picked by Gemini)
@@ -187,7 +192,6 @@ export const T = {
   shop: {
     byTile: 'ลาย',
     looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ' } satisfies Record<Look, string>,
-    byBrand: 'แบรนด์',
     all: 'ทั้งหมด',
     filter: 'ตัวกรอง',
     brands: 'แบรนด์',

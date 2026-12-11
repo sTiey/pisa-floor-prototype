@@ -1,5 +1,6 @@
 import { loadProject } from '../project/storage';
 import { fromV1 } from './migrate';
+import { cleanOpenings } from './adjacency';
 import { tidyNames } from './names';
 import { isSimpleOrthogonal, validRoomShape } from './poly';
 import type { Plan } from './types';
@@ -22,7 +23,7 @@ function validPlan(p: Plan): boolean {
   );
   const ids = new Set(p.rooms.map((r) => r.id));
   const openingsOk = p.openings.every(
-    (o) => str(o?.id) && (o.kind === 'door' || o.kind === 'open') && ids.has(o.roomA) && num(o.edgeA) && num(o.offsetMm) && num(o.widthMm) && (o.roomB === undefined || ids.has(o.roomB)) && (o.hingeEnd === undefined || typeof o.hingeEnd === 'boolean'),
+    (o) => str(o?.id) && (o.kind === 'door' || o.kind === 'open' || (o.kind === 'window' && Number.isInteger(o.sashes) && (o.sashes ?? 0) >= 1)) && ids.has(o.roomA) && num(o.edgeA) && num(o.offsetMm) && num(o.widthMm) && (o.roomB === undefined || ids.has(o.roomB)) && (o.hingeEnd === undefined || typeof o.hingeEnd === 'boolean'),
   );
   return roomsOk && openingsOk;
 }
@@ -37,7 +38,8 @@ export function loadPlan(s: Pick<Storage, 'getItem'>): Plan | null {
     }
     const p = JSON.parse(raw) as Plan;
     // a plan saved before rooms of a kind were numbered (two plain ห้องนอน) is numbered now
-    return validPlan(p) ? tidyNames(p) : null;
+    // (openings brought up to today's rules: a door out of the house is Pisa's one size, 2026-12-11)
+    return validPlan(p) ? tidyNames(cleanOpenings(p)) : null;
   } catch {
     return null;
   }

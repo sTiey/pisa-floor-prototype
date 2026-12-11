@@ -3,8 +3,8 @@ import { edgeGeom } from '../plan/poly';
 import type { Opening, Plan } from '../plan/types';
 
 /**
- * How a door or open gap is drawn: hinged at the start of its gap (or, turned round, at the far end)
- * and swinging into room A.
+ * How a door, open gap or window is drawn: hinged at the start of its gap (or, turned round, at the far end)
+ * and swinging into room A (a window: its sill along the wall).
  */
 export function doorSpecOf(plan: Plan, o: Opening, y: number, active: boolean): DoorSpec | null {
   const A = plan.rooms.find((r) => r.id === o.roomA);

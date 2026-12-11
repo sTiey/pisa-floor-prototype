@@ -71,10 +71,11 @@ describe('rooms side by side', () => {
 
   test('an edge made shorter stops at the far end of a door in it; the door stays put (Tai 2026-12-07)', () => {
     const p = newPlan();
-    p.openings = [{ id: 'd', kind: 'door', roomA: ids(p)[0], edgeA: 0, offsetMm: 2500, widthMm: 800 }];
+    // a door to the outside: Pisa's, 982 wide (PISA_DOOR_MM)
+    p.openings = [{ id: 'd', kind: 'door', roomA: ids(p)[0], edgeA: 0, offsetMm: 2500, widthMm: 982 }];
     const q = pushEdge(p, ids(p)[0], 1, -1000);
-    expect(Math.max(...q.rooms[0].poly.map((v) => v.x))).toBe(3300);
-    expect(q.openings[0]).toMatchObject({ offsetMm: 2500, widthMm: 800 });
+    expect(Math.max(...q.rooms[0].poly.map((v) => v.x))).toBe(3490); // the door's far end, 3482, to the next cm
+    expect(q.openings[0]).toMatchObject({ offsetMm: 2500, widthMm: 982 });
   });
 
   test('pulling a room away from a door between two rooms stops at the door (Tai 2026-12-07: doors never shrink or vanish)', () => {

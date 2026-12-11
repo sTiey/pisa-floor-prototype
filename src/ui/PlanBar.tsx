@@ -7,15 +7,13 @@ import type { CardTool } from './FloatCard';
  * On the plan step it tells only the room picked: its name (with ⌄: tap, pick a name from the list) over
  * its area. No room count, no unit total, no price: while one room is being worked on the eye went to
  * those first (Tai 2026-12-09), and with no tile chosen yet a price means nothing (Tai 2026-12-08).
- * From the tile step on: the rooms, the whole area and the price (tap: the price sheet); on the tile step
- * while rooms are left, how many (Tai 2026-12-09: every room before the price), its button the next room.
+ * The tile and pattern steps: the room being chosen for, its area and how many rooms are left (a note,
+ * Tai 2026-12-11); the price step: the rooms, the whole area and the price (tap: the price sheet).
  */
 export function PlanBar(props: {
   rooms: number;
   areaM2: number;
   totalThb: number;
-  /** the tile step: the rooms not chosen yet (tiled or not tiled), shown in place of the rooms and area */
-  left?: number;
   /** the plan step: the room picked and its area, in place of the totals and the price */
   picked?: { name: string; areaM2: number; renamable?: boolean };
   /** the extras step: what is in hand and where to tap, in place of the room and the totals */
@@ -28,6 +26,8 @@ export function PlanBar(props: {
   first: boolean;
   last: boolean;
   canQuote: boolean;
+  /** The price step: the bar shows the total and opens the price sheet; before it, no price at all (Tai 2026-12-11). */
+  priced: boolean;
   onPrice(): void;
   /** the plan step: rename the room picked */
   onName(): void;
@@ -53,13 +53,17 @@ export function PlanBar(props: {
           </b>
           <small className="num">{area(picked.areaM2)}</small>
         </button>
-      ) : (
+      ) : props.priced ? (
         <button type="button" className="plan-bar-sum" onClick={props.onPrice} aria-label={`${T.roomsCount(props.rooms)} ${T.area(fmt(props.areaM2))} ${T.baht(props.totalThb)}`}>
-          <b>
-            {props.left ? T.left(props.left) : `${T.roomsCount(props.rooms)} · ${area(props.areaM2)}`}
-          </b>
+          <b>{`${T.roomsCount(props.rooms)} · ${area(props.areaM2)}`}</b>
           <small className="num">{T.baht(props.totalThb)}</small>
         </button>
+      ) : (
+        // before the price step the price is not shown nor opened: that step is where it comes (Tai 2026-12-11)
+        <div className="plan-bar-sum plan-bar-note">
+          <b>{T.roomsCount(props.rooms)}</b>
+          <small className="num">{area(props.areaM2)}</small>
+        </div>
       )}
       {props.tools?.length ? (
         <div className="plan-bar-tools">

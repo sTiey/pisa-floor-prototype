@@ -1,7 +1,8 @@
-import { Delete, X } from 'lucide-react';
+import { Delete } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { T } from '../text';
 import { press, start, valueOf } from './keypadInput';
+import { SheetGrab } from './Sheet';
 
 export interface KeypadSpec {
   id: string;
@@ -58,6 +59,7 @@ export function Keypad(props: KeypadSpec & { onOk: (v: number) => string | null;
   const line = err ?? (inRange ? props.note?.(v) ?? '' : T.range(fmtBound(props.min), fmtBound(props.max), props.unit));
   return (
     <div className="sheet keypad" role="dialog" aria-label={props.title}>
+      <SheetGrab onClose={props.onClose} />
       <div className="sheet-head">
         <b>{props.title}</b>
         {props.extra && (
@@ -65,9 +67,6 @@ export function Keypad(props: KeypadSpec & { onOk: (v: number) => string | null;
             {props.extra.label}
           </button>
         )}
-        <button type="button" className="round-btn" aria-label={T.close} onClick={props.onClose}>
-          <X size={20} aria-hidden="true" />
-        </button>
       </div>
       <div className="kp-value">
         <output className={s.fresh ? 'num fresh' : 'num'} aria-live="polite">

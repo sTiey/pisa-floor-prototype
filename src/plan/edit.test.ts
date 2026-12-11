@@ -91,7 +91,7 @@ describe('editing one room', () => {
 
   test('a door on the dragged edge moves with it', () => {
     const p: Plan = { ...newPlan() };
-    p.openings = [{ id: 'd', kind: 'door', roomA: id0(p), edgeA: 0, offsetMm: 1000, widthMm: 800 }];
+    p.openings = [{ id: 'd', kind: 'door', roomA: id0(p), edgeA: 0, offsetMm: 1000, widthMm: 982 }]; // to the outside: PISA_DOOR_MM
     const q = pushEdge(p, id0(p), 0, 500);
     const o = q.openings[0];
     const e = edgeInfo(room0(q), o.edgeA);

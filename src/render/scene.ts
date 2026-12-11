@@ -7,6 +7,7 @@ import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerat
 import { insideRoom } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product } from '../catalog/types';
+import { SHEET_LINES_PX } from '../ui/steps';
 import { bbox, nestHoles, pointInPolygon, polygonArea, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
@@ -17,7 +18,7 @@ import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, 
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
-import type { Plan } from '../plan/types';
+import { WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
@@ -31,11 +32,13 @@ import { exposureFor, linearOf } from './exposure';
 import { gradeStill, STILL_GRADE } from './stillGrade';
 import { contactShade, footShadow, gridFloor, shadowGround, studioBackdrop, wallFootShade, PLINTH_M } from './workshop';
 import { floorOf, hides, lookedAt, type Floor } from './wallCut';
-import { layRail } from '../engine/rail';
 import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
 import { balconyRails, isBalcony } from '../plan/balcony';
 import { mergedLayout, stairStatus, type StairFloor } from '../plan/stairs';
-import { railMesh } from './rail';
+import { pisaProductModel, pisaRail, type RailRun } from './pisaRail';
+
+/** Draw again once a rail's parts have loaded (set by the scene). */
+let railLoaded = () => {};
 
 /*
  * Plan (mm, y into the room) -> world (m): X = x, Z = -y, Y up.
@@ -45,6 +48,19 @@ import { railMesh } from './rail';
 
 const WALL_H = 2.6;
 const DOOR_H = 2.0;
+/**
+ * Pisa's single door, frame and all (PISA_DOOR_MM wide, PISA_DOOR_H high), set in its doorway (Tai 2026-12-11, a
+ * photo: not standing out from the wall as the window's grille does): the doorway its frame's size, the frame's
+ * face (PISA_DOOR_FRONT_M ahead of its origin) flush with the wall's outer face, its handle outside.
+ */
+const PISA_DOOR_H = 2.061;
+const PISA_DOOR_FRONT_M = 0.024;
+/**
+ * Pisa's window as built (spe-product-blender's window, its own frame): the top of its lower inner bar, which the
+ * hole's sill meets, and how far its wall plates stand behind the grille (they sit on the wall's outer face).
+ */
+const WIN_SILL_AT_M = 0.631;
+const WIN_PLATE_M = 0.093;
 /** Height a wall drops to when it stands between the camera and the room, and when walls are switched off. */
 const WALL_CUT_H = 0.3;
 const WALL_DOWN_H = 0.06;
@@ -158,9 +174,15 @@ function stairMesh(o: Obstacle, st: StairPlan, selected: boolean, state: 'tiled'
     geo.translate(0, h, 0);
     g.add(new THREE.Mesh(geo, board));
   });
+  // a U's well, its bottom closed at the floor in the stair's own plaster (engine/stair.ts well)
+  for (const [x0, x1, y0, y1] of st.well) {
+    const bottom = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) / 1000, (y1 - y0) / 1000).rotateX(-Math.PI / 2), mat);
+    bottom.position.set((o.x + (x0 + x1) / 2) / 1000, 0.003, -(o.y + (y0 + y1) / 2) / 1000);
+    g.add(bottom);
+  }
   if (st.rail.length > 1) {
     const nodes = st.rail.map((n) => ({ ...n, x: o.x + n.x, y: o.y + n.y }));
-    g.add(railMesh(layRail(nodes, false, (x, y) => stepTopAt(st, x - o.x, y - o.y))));
+    g.add(pisaRail({ kind: 'stair', nodes, mirror: o.stair?.turn === 'LEFT' }, railLoaded));
   }
   return g;
 }
@@ -202,11 +224,15 @@ function roundedCylinder(radius: number, h: number, r: number): THREE.BufferGeom
   return new THREE.LatheGeometry(pts, 40);
 }
 
-/** An opening in a wall: from a to b m along it, up to `top` m (a door) or right through (an open gap: Infinity). */
+/**
+ * An opening in a wall: from a to b m along it, up to `top` m (a door) or right through (an open gap: Infinity);
+ * with a `bottom` (a window), a hole from there up to `top`, the wall whole below and above it.
+ */
 interface WallCut {
   a: number;
   b: number;
   top: number;
+  bottom?: number;
 }
 
 /**
@@ -242,14 +268,14 @@ function wallSolid(L: number, H: number, T: number, cuts: WallCut[]): THREE.Buff
   const segs: [number, number][] = [];
   let at = 0;
   for (const c of sorted)
-    if (c.top >= H - eps) {
+    if (c.top >= H - eps && !c.bottom) {
       if (c.a > at + eps) segs.push([at, c.a]);
       at = Math.max(at, c.b);
     }
   if (L > at + eps) segs.push([at, L]);
   const z0 = -T / 2, z1 = T / 2;
   for (const [x0, x1] of segs) {
-    const notches = sorted.filter((c) => c.top < H - eps && c.b > x0 + eps && c.a < x1 - eps).map((c) => ({ a: Math.max(c.a, x0), b: Math.min(c.b, x1), top: c.top }));
+    const notches = sorted.filter((c) => !c.bottom && c.top < H - eps && c.b > x0 + eps && c.a < x1 - eps).map((c) => ({ a: Math.max(c.a, x0), b: Math.min(c.b, x1), top: c.top }));
     const highest = Math.max(0, ...notches.map((c) => c.top));
     const r = Math.min(EDGE_R, (H - highest) / 2, H / 3) > 5e-4 ? Math.min(EDGE_R, (H - highest) / 2, H / 3) : 0;
     const yTop = H - r;
@@ -268,8 +294,21 @@ function wallSolid(L: number, H: number, T: number, cuts: WallCut[]): THREE.Buff
     for (const sp of spans) prof.push([sp.a, sp.y], [sp.b, sp.y]);
     prof.push([x1, yTop], [x0, yTop]);
     const clean = prof.filter((q, k) => k === 0 || Math.abs(q[0] - prof[k - 1][0]) > eps || Math.abs(q[1] - prof[k - 1][1]) > eps);
-    const tris = THREE.ShapeUtils.triangulateShape(clean.map(([u, v]) => new THREE.Vector2(u, v)), []);
-    for (const [z, nz] of [[z0, -1], [z1, 1]] as const) emit(side, sideN, clean.map(([u, v]): V => [X(u), v, z]), tris, [0, 0, nz]);
+    // windows: holes in both faces, whole under the wall's top (a wall lowered below one's head: no window)
+    const wins = sorted
+      .filter((c) => c.bottom && c.top < yTop - 0.01 && c.a > x0 + eps && c.b < x1 - eps)
+      .map((c): [number, number][] => [[c.a, c.bottom!], [c.b, c.bottom!], [c.b, c.top], [c.a, c.top]]);
+    const tris = THREE.ShapeUtils.triangulateShape(clean.map(([u, v]) => new THREE.Vector2(u, v)), wins.map((w) => w.map(([u, v]) => new THREE.Vector2(u, v))));
+    const ring = [...clean, ...wins.flat()];
+    for (const [z, nz] of [[z0, -1], [z1, 1]] as const) emit(side, sideN, ring.map(([u, v]): V => [X(u), v, z]), tris, [0, 0, nz]);
+    // a window's reveals: the sill (up), the head (down), the two jambs (facing in)
+    for (const w of wins) {
+      const [xa, yb] = w[0], [xb2, yt] = w[2];
+      quad(side, sideN, [[X(xa), yb, z0], [X(xb2), yb, z0], [X(xb2), yb, z1], [X(xa), yb, z1]], [0, 1, 0]);
+      quad(side, sideN, [[X(xa), yt, z0], [X(xb2), yt, z0], [X(xb2), yt, z1], [X(xa), yt, z1]], [0, -1, 0]);
+      quad(side, sideN, [[X(xa), yb, z0], [X(xa), yb, z1], [X(xa), yt, z1], [X(xa), yt, z0]], [1, 0, 0]);
+      quad(side, sideN, [[X(xb2), yb, z0], [X(xb2), yb, z1], [X(xb2), yt, z1], [X(xb2), yt, z0]], [-1, 0, 0]);
+    }
     // jambs where the bottom steps, and the soffit over each door
     for (let k = 0; k + 1 < spans.length; k++) {
       const l = spans[k], rr = spans[k + 1], xb = X(l.b);
@@ -337,6 +376,27 @@ const HANDLE_PX = 58; // arrow length on screen, whatever the zoom
 /** How far past the walls the arrows, and the overall sizes beyond them, reach on screen. */
 /** Room in focus: the margin round its floor, enough for its walls and a little floor beyond (metres). */
 const FOCUS_MARGIN_M = 0.35;
+/**
+ * A square of floor `side` mm across round a room's middle (Tai 2026-12-11: choosing a pattern in a big room,
+ * the whole room fitted left the pattern too small to read), kept within the room's box; its middle moved to
+ * the nearest point on the floor when the box's middle is not (an L's).
+ */
+function floorPatch(poly: Pt[], side: number) {
+  const b = bbox(poly);
+  const hw = Math.min(side, b.maxX - b.minX) / 2, hh = Math.min(side, b.maxY - b.minY) / 2;
+  let c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  if (!pointInPolygon(c, poly)) {
+    let best = Infinity;
+    for (let i = 1; i < 16; i++)
+      for (let j = 1; j < 16; j++) {
+        const q = { x: b.minX + ((b.maxX - b.minX) * i) / 16, y: b.minY + ((b.maxY - b.minY) * j) / 16 };
+        const d = Math.hypot(q.x - c.x, q.y - c.y);
+        if (d < best && pointInPolygon(q, poly)) [best, c] = [d, q];
+      }
+  }
+  const x = Math.min(Math.max(c.x, b.minX + hw), b.maxX - hw), y = Math.min(Math.max(c.y, b.minY + hh), b.maxY - hh);
+  return { minX: x - hw, maxX: x + hw, minY: y - hh, maxY: y + hh };
+}
 /** Round a room the view is brought to from an arrow: its walls (an outer wall is 20 cm), in metres. */
 const FOCUS_WALL_M = 0.25;
 const OVERLAY_PX = { arrows: 72, marks: 16 };
@@ -436,35 +496,34 @@ const PROBE_WAIT_MS = 120;
 const PROBE_EYE_M = 1.2;
 /** How many times the probe looks round, each with the last look's light on: light bouncing that many times. */
 const PROBE_BOUNCES = 3;
+/** How much of the colour the room throws back is kept (0 grey, 1 as it bounced). */
+const PROBE_TINT = 0.25;
 
 
 /** The sun's shadow box, in plan spans: half its width round the plan's middle, and its depth along the light. */
 const SHADOW_HALF_W = 1.5;
 const SHADOW_DEPTH = 5;
 /**
- * Shadows sharp where they meet what casts them, softer further off (Tai 2026-12-09, more real; one even
- * blur all along read as a stain on white stone): three's VSM edge is narrowed by how far the shadowed
- * point lies behind its caster along the light. That distance (depth units x span x SHADOW_DEPTH) and the
- * blur (shadow.radius texels of a map 2 x SHADOW_HALF_W spans wide) both grow with the plan, so their
- * ratio is the same in a 3 m room and a 100 m plan and the shader needs nothing more than it is given.
- * PENUMBRA_TAN: how fast an edge widens with distance (soft daylight); CONTACT_MIN: the sharpest it gets,
- * as a share of the full blur. Costs no extra look-up in the shadow map.
+ * The sun's shadow: percentage-closer (PCF), not variance (VSM). VSM let light through where two things cast
+ * at different depths and at the foot of thin ones in a slanting sun: lit patches and saw-tooth stripes in
+ * the walls' shadows outside (Tai 2026-12-11 "แสงลอดออกมาหรือเปล่า", "กำแพงไม่ต้องย่อมันก็มีบัค"); PCF only
+ * says lit or not at each look-up, so nothing leaks. three's 5 look-ups are grainy at our blur; SHADOW_TAPS
+ * spread over shadow.radius texels, the disk turned per pixel. The edge is evenly soft: no sun falls indoors
+ * (interiorLight.ts), so sharp-at-the-foot (2026-12-09, for the stone floor in the sun) is not needed.
  */
-const PENUMBRA_TAN = 0.08;
-const CONTACT_MIN = 0.12;
+const SHADOW_TAPS = 16;
 {
-  const vsm = 'p_max = clamp( ( p_max - 0.3 ) / 0.65, 0.0, 1.0 );';
-  const k = ((SHADOW_DEPTH * PENUMBRA_TAN) / (4 * SHADOW_HALF_W)).toFixed(5);
+  const five = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/;
   // once only: a hot reload runs this module again on the chunk already changed
-  if (THREE.ShaderChunk.shadowmap_pars_fragment.includes('float contact')) void 0;
-  else if (THREE.ShaderChunk.shadowmap_pars_fragment.includes(vsm))
+  if (THREE.ShaderChunk.shadowmap_pars_fragment.includes('SHADOW_TAPS')) void 0;
+  else if (five.test(THREE.ShaderChunk.shadowmap_pars_fragment))
     THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
-      vsm,
-      `${vsm}
-						float contact = clamp( abs( d ) * ${k} * shadowMapSize.x / max( shadowRadius, 1.0 ), ${CONTACT_MIN.toFixed(3)}, 1.0 );
-						p_max = smoothstep( 0.5 - 0.5 * contact, 0.5 + 0.5 * contact, p_max );`,
+      five,
+      `shadow = 0.0; // SHADOW_TAPS
+				for ( int i = 0; i < ${SHADOW_TAPS}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${SHADOW_TAPS}, phi ) * radius, shadowCoord.z ) );
+				shadow /= ${SHADOW_TAPS}.0;`,
     );
-  else console.warn('scene: three changed its VSM shadow code; shadows stay evenly soft');
+  else console.warn('scene: three changed its PCF shadow code; shadows stay grainy');
 }
 /**
  * A phone's screen is 3x: drawn at 2x and stretched, veins, grout lines and the labels came out soft;
@@ -516,7 +575,7 @@ export class FloorScene {
   private handles: { h: Handle; obj: THREE.Group }[] = [];
   private skirtGroup = new THREE.Group();
   /** Each wall piece: its foot a..b on the room's edge (mid p, n pointing away from the room that built it), and whether only the ground lies beyond it (outside). */
-  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; a: Pt; b: Pt; p: Pt; n: Pt; outside: boolean; L: number; T: number; cuts: WallCut[] }[] = [];
+  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; a: Pt; b: Pt; p: Pt; n: Pt; outside: boolean; L: number; T: number; cuts: WallCut[]; fixtures: THREE.Object3D[] }[] = [];
   /** Each room's floor as points, for what a wall hides of it (wallCut.ts). */
   private roomFloors: { poly: Polygon; holes?: Polygon[]; floor: Floor }[] = [];
   private wallSide: THREE.Material | null = null;
@@ -536,13 +595,17 @@ export class FloorScene {
   private raycaster = new THREE.Raycaster();
 
   constructor(private host: HTMLElement) {
+    railLoaded = () => {
+      this.dirty = true;
+      this.probeChanged();
+    };
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    // variance shadows, blurred: soft edges like light in a room, not a stamped shape
-    this.renderer.shadowMap.type = THREE.VSMShadowMap;
+    // soft edges like light in a room, not a stamped shape (SHADOW_TAPS)
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // the shadows are laid again only when something casting one has moved (casterMoved), not every
     // frame: turning the camera leaves them as they are, and they cost most of a frame on a phone
     this.renderer.shadowMap.autoUpdate = false;
@@ -564,7 +627,6 @@ export class FloorScene {
     this.sun.shadow.normalBias = 0.01;
     this.sun.shadow.intensity = 0.85;
     this.sun.shadow.radius = 9;
-    this.sun.shadow.blurSamples = 16;
     this.scene.add(this.sun, this.sun.target, this.probe, this.ceilingGroup, this.fullWalls, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -667,6 +729,12 @@ export class FloorScene {
         if (this.probeStale) return;
       }
       this.probe.sh.copy(seen.sh);
+      // its colour, part way to grey: three bounces off a teak floor and warm walls dyed the whole room
+      // orange (Tai 2026-12-11 "ห้องอมส้มเกินไป"); the eye (a camera's white balance) takes most of it out
+      for (const c of this.probe.sh.coefficients) {
+        const lum = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
+        c.set(lum + (c.x - lum) * PROBE_TINT, lum + (c.y - lum) * PROBE_TINT, lum + (c.z - lum) * PROBE_TINT);
+      }
       this.probe.intensity = PROBE_I;
       this.dirty = true;
     } catch {
@@ -851,7 +919,8 @@ export class FloorScene {
 
   private clear(g: THREE.Group) {
     g.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
+      // a Pisa product's meshes share their geometry and colours with every copy (pisaProduct): kept
+      if (o instanceof THREE.Mesh && !o.userData.shared) {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
@@ -925,7 +994,10 @@ export class FloorScene {
         const turnIn = prev.t.x * e.t.y - prev.t.y * e.t.x;
         const prevBuilt = thick(i - 1, prev.len - 1) === outer || mine(prev.len - 1, i - 1);
         if (turnIn > 0.5 && !prevBuilt) stretches[0][0] -= phys(i - 1, prev.len - 1);
-        const holes = gaps.filter((g) => g.edge === i).map((g) => ({ a: g.offsetMm, b: g.offsetMm + g.widthMm, door: g.opening.kind === 'door' }));
+        // a door to the outside is Pisa's single door, standing in its opening (Tai 2026-12-11)
+        // (and in a door onto a balcony, on the balcony's side: the wall's far side when the balcony builds it)
+        const outward = (o: Opening) => (!o.roomB ? 1 : [o.roomA, o.roomB].some((id) => plan.rooms.some((r) => r.id === id && isBalcony(r))) ? (bal ? -1 : 1) : 0);
+        const holes = gaps.filter((g) => g.edge === i).map((g) => ({ a: g.offsetMm, b: g.offsetMm + g.widthMm, door: g.opening.kind === 'door', pisa: g.opening.kind === 'door' ? outward(g.opening) : 0, sashes: g.opening.kind === 'window' ? (g.opening.sashes ?? 1) : 0 }));
         // one solid per run of the same thickness (Tai 2026-12-09: no seams between pieces of one wall), its
         // doors notched out with the wall running on over them, open gaps going right through
         const runs: [number, number, number][] = [];
@@ -936,14 +1008,14 @@ export class FloorScene {
         }
         for (const [s0, s1, t] of runs) {
           if (s1 - s0 < 0.5 || t === 0) continue;
-          const cuts = holes.filter((h) => h.b > s0 && h.a < s1).map((h) => ({ a: Math.max(h.a, s0) - s0, b: Math.min(h.b, s1) - s0, door: h.door }));
+          const cuts = holes.filter((h) => h.b > s0 && h.a < s1).map((h) => ({ a: Math.max(h.a, s0) - s0, b: Math.min(h.b, s1) - s0, door: h.door, pisa: h.pisa, sashes: h.sashes }));
           this.addWall(e, s0, s1, t, cuts);
         }
         // skirting along the room side of the solid stretches
         if (bal) continue;
         let at = 0;
         const at2 = (d: number) => ({ x: e.a.x + e.t.x * d, y: e.a.y + e.t.y * d });
-        for (const h of [...holes].sort((p, q) => p.a - q.a)) {
+        for (const h of holes.filter((x) => !x.sashes).sort((p, q) => p.a - q.a)) {
           if (h.a > at) this.skirtGroup.add(this.skirting(at2(at), at2(h.a), skirtMat));
           at = Math.max(at, h.b);
         }
@@ -979,20 +1051,25 @@ export class FloorScene {
   }
 
   /** One run of wall along edge e from s0 to s1 mm, t mm thick on the outer side, with its openings (mm from s0). */
-  private addWall(e: ReturnType<typeof edgeGeom>, s0: number, s1: number, t: number, openings: { a: number; b: number; door: boolean }[]) {
+  /** (`pisa`: Pisa's door in that opening, on the wall's outer side (1) or its room side (-1); 0 none.) */
+  private addWall(e: ReturnType<typeof edgeGeom>, s0: number, s1: number, t: number, openings: { a: number; b: number; door: boolean; pisa?: number; sashes?: number }[]) {
     const L = (s1 - s0) / 1000;
     if (L <= 0) return;
     // its footprint, the openings left out, for the walls drawn as a 2D plan
     const p = (s: number, k: number) => ({ x: e.a.x + e.t.x * s + e.normal.x * k, y: e.a.y + e.t.y * s + e.normal.y * k });
     let at = s0;
-    for (const o of [...openings].sort((u, v) => u.a - v.a)) {
+    for (const o of openings.filter((x) => !x.sashes).sort((u, v) => u.a - v.a)) {
       if (s0 + o.a > at) this.footprint.push([p(at, 0), p(s0 + o.a, 0), p(s0 + o.a, t), p(at, t)]);
       at = Math.max(at, s0 + o.b);
     }
     if (s1 > at) this.footprint.push([p(at, 0), p(s1, 0), p(s1, t), p(at, t)]);
     // walls stand on the workshop ground, not on the floor slab's top
     const y0 = -PLINTH_M;
-    const cuts: WallCut[] = openings.map((o) => ({ a: o.a / 1000, b: o.b / 1000, top: o.door ? DOOR_H - y0 : Infinity }));
+    const cuts: WallCut[] = openings.map((o) =>
+      o.sashes
+        ? { a: (o.a + WINDOW_INSET_MM) / 1000, b: (o.b - WINDOW_INSET_MM) / 1000, bottom: WINDOW_SILL_MM / 1000 - y0, top: (WINDOW_SILL_MM + WINDOW_H_MM) / 1000 - y0 }
+        : { a: o.a / 1000, b: o.b / 1000, top: o.pisa ? PISA_DOOR_H + 0.004 - y0 : o.door ? DOOR_H - y0 : Infinity },
+    );
     const mid = (s0 + s1) / 2;
     const cx = e.a.x + e.t.x * mid + (e.normal.x * t) / 2, cy = e.a.y + e.t.y * mid + (e.normal.y * t) / 2;
     const T = t / 1000;
@@ -1001,6 +1078,28 @@ export class FloorScene {
     mesh.rotation.y = Math.atan2(e.t.y, e.t.x);
     mesh.receiveShadow = true;
     this.wallGroup.add(mesh);
+    // Pisa's door in each door out of the house, on the floor, flush with the wall's outer face; it goes with the wall
+    // (hidden with it, and while the wall is lowered below it)
+    const fixtures: THREE.Object3D[] = [];
+    for (const o of openings)
+      if (o.pisa) {
+        const d = pisaProductModel('door', () => (this.dirty = true));
+        d.position.set((o.a + o.b) / 2000 - L / 2, -y0, o.pisa * (T / 2 - PISA_DOOR_FRONT_M));
+        if (o.pisa < 0) d.rotation.y = Math.PI;
+        d.userData.need = PISA_DOOR_H - y0;
+        mesh.add(d);
+        fixtures.push(d);
+      } else if (o.sashes) {
+        // Pisa's window: its sashes side by side, a grille on the outside of the wall (Tai 2026-12-11: "it holds on
+        // to the outer wall"), its plates on the wall's outer face, its lower inner bar at the hole's sill
+        for (let k = 0; k < o.sashes; k++) {
+          const w = pisaProductModel('win1', () => (this.dirty = true));
+          w.position.set(o.a / 1000 + (k + 0.5) * (WINDOW_SASH_MM / 1000) - L / 2, WINDOW_SILL_MM / 1000 - WIN_SILL_AT_M - y0, T / 2 + WIN_PLATE_M);
+          w.userData.need = (WINDOW_SILL_MM + WINDOW_H_MM) / 1000 - y0;
+          mesh.add(w);
+          fixtures.push(w);
+        }
+      }
     // the same wall standing whole, for the mirror, the probe and the sun's shadows, however the view shows this one
     const whole = new THREE.Mesh(mesh.geometry.clone(), mesh.material);
     whole.position.copy(mesh.position);
@@ -1009,7 +1108,7 @@ export class FloorScene {
     whole.layers.set(UNSEEN);
     this.fullWalls.add(whole);
     const foot = (s: number) => ({ x: e.a.x + e.t.x * s, y: e.a.y + e.t.y * s });
-    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, a: foot(s0), b: foot(s1), p: foot(mid), n: e.normal, outside: false, L, T, cuts });
+    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, a: foot(s0), b: foot(s1), p: foot(mid), n: e.normal, outside: false, L, T, cuts, fixtures });
   }
 
   /**
@@ -1045,6 +1144,7 @@ export class FloorScene {
         w.mesh.geometry = wallSolid(w.L, shown, w.T, w.cuts);
         w.mesh.userData.shown = shown;
       }
+      for (const f of w.fixtures) f.visible = shown >= f.userData.need - 0.01;
     }
     return moving;
   }
@@ -1061,7 +1161,15 @@ export class FloorScene {
     this.buildWalls(plan);
     for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster(), stairStatus(room, o)));
     // a balcony's Pisa rail round its open sides (balcony.ts); it stands whether the walls do or not
-    for (const room of plan.rooms.filter(isBalcony)) for (const run of balconyRails(plan, room.id)) this.roomGroup.add(railMesh(layRail(run.nodes, run.closed)));
+    for (const room of plan.rooms.filter(isBalcony))
+      for (const run of balconyRails(plan, room.id)) {
+        // the rail's frame has the balcony on the right of the run: turn the run round if it is on the left
+        const [a, b] = run.nodes, d = Math.hypot(b.x - a.x, b.y - a.y);
+        const right = { x: (a.x + b.x) / 2 + ((b.y - a.y) / d) * 200, y: (a.y + b.y) / 2 - ((b.x - a.x) / d) * 200 };
+        const nodes = pointInPolygon(right, room.poly) ? run.nodes : [...run.nodes].reverse();
+        const rail: RailRun = { kind: 'balcony', nodes, closed: run.closed };
+        this.roomGroup.add(pisaRail(rail, railLoaded));
+      }
     // the floors' base: a slab with a light edge, like an architect's model on the workshop table;
     // a room left bare shows just the slab
     // the base is under the floors only; walls drawn as a plan lie flat on the ground beside it
@@ -1131,7 +1239,7 @@ export class FloorScene {
     sc.left = sc.bottom = -span * SHADOW_HALF_W;
     sc.right = sc.top = span * SHADOW_HALF_W;
     sc.near = 0.1;
-    sc.far = span * SHADOW_DEPTH; // both also in the shadows' contact hardening
+    sc.far = span * SHADOW_DEPTH;
     sc.updateProjectionMatrix();
     // inside: each room's downlights and the map of the rooms (a room reaching over its walls' thickness)
     // (the downlights' faces are not drawn into the floor's mirror: a few very bright pixels sampled over a
@@ -1361,7 +1469,7 @@ export class FloorScene {
     for (const room of this.plan?.rooms ?? []) {
       const y = (top.get(room.id) ?? 0) + 0.0008;
       const n = room.poly.length;
-      const doors: Door[] = this.gapsOf(room.id).map((g) => ({ id: g.opening.id, edge: g.edge, offsetMm: g.offsetMm, widthMm: g.widthMm, otherFloor: false }));
+      const doors: Door[] = this.gapsOf(room.id).filter((g) => g.opening.kind !== 'window').map((g) => ({ id: g.opening.id, edge: g.edge, offsetMm: g.offsetMm, widthMm: g.widthMm, otherFloor: false }));
       // a balcony's open sides have no wall to shade the floor (its rail's own shadow does)
       const wallEdges = (isBalcony(room) ? [] : wallSpans(room.poly, doors)).flatMap((spans) =>
         spans.map((sp): [Pt, Pt] => {
@@ -1525,9 +1633,9 @@ export class FloorScene {
    * the price sheet, the room sat small and high in the band a 446 px sheet had left, the sheet long gone).
    */
   setInsets(insets: Insets) {
-    const changed = insets.top !== this.insets.top || insets.bottom !== this.insets.bottom;
+    const d = Math.max(Math.abs(insets.top - this.insets.top), Math.abs(insets.bottom - this.insets.bottom));
     this.insets = insets;
-    if (changed && this.held) this.setView(this.held.mode);
+    if (d && this.held && !(this.focusSpan && d < SHEET_LINES_PX)) this.setView(this.held.mode);
   }
   /** The view the app last fitted, while the person has not moved it since (mode undefined: the direction it had). */
   private held: { mode?: ViewMode } | null = null;
@@ -1539,11 +1647,14 @@ export class FloorScene {
    * should be big, not the whole unit). Another room (the next one, a room tapped) is fitted at once, from the
    * direction the view has; null (leaving the step): the whole plan again.
    */
-  setFocus(id: string | null) {
-    if (id === this.focus) return;
+  setFocus(id: string | null, spanM = 0) {
+    if (id === this.focus && spanM === this.focusSpan) return;
     this.focus = id;
+    this.focusSpan = spanM;
     if (this.fitted) this.setView(this.held?.mode);
   }
+  /** With a room in focus, how many metres of its floor fill the view (0: the whole room): the pattern step. */
+  private focusSpan = 0;
 
   /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
   /** Turns the camera to look straight down, round the spot it looks at, at the same distance (no zoom). */
@@ -1598,7 +1709,9 @@ export class FloorScene {
     });
     // one room in focus: that room fills the band, its walls just inside the edges
     const room = this.focus ? this.plan?.rooms.find((r) => r.id === this.focus) : undefined;
-    const f = room ? fitView(bbox(room.poly), { ...opts, marginM: FOCUS_MARGIN_M }) : whole;
+    const f = !room ? whole
+      : this.focusSpan ? fitView(floorPatch(room.poly, this.focusSpan * 1000), { ...opts, marginM: 0.1 })
+      : fitView(bbox(room.poly), { ...opts, marginM: FOCUS_MARGIN_M });
     const to = { p: f.position, t: f.target, o: f.offsetY };
     // zoom out at most to 3x the whole-plan view: further, the plan is a dot
     this.controls.maxDistance = whole.position.distanceTo(whole.target) * 3;
