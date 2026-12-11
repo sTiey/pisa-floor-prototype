@@ -107,7 +107,7 @@ function expected(id, step) {
   if ((m = /^obstacle:(.+)$/.exec(id))) return (s) => s.sel?.kind === 'obstacle' && s.sel.id === m[1];
   if (/^stair:/.test(id)) return (s) => s.sheet === 'stairTile';
   if ((m = /^room:(.+)$/.exec(id)))
-    return step === 0 ? (s) => s.roomId === m[1] && s.roomCard : step === 1 ? (s) => s.roomId === m[1] && (s.roomCard || s.sheet === 'tile') : (s) => s.sheet === 'price';
+    return step === 0 ? (s) => s.roomId === m[1] && s.roomCard : step === 2 ? (s) => s.roomId === m[1] && (s.roomCard || s.sheet === 'tile') : (s) => s.sheet === 'price';
   return null;
 }
 

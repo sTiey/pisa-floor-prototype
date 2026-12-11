@@ -343,7 +343,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
         </section>
 
         <section className="quote-section">
-          <h2>{T.steps[2]}</h2>
+          <h2>{T.steps[T.steps.length - 1]}</h2>
           <div className="quote-lines">
             <div className="quote-lines-group">
               <h3>

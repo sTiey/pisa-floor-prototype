@@ -115,6 +115,10 @@ button { cursor: pointer; }
 .chip.danger { color: var(--c-sliver); }
 
 .primary.next { min-height: 48px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 22px; border-radius: 999px; box-shadow: var(--shadow); }
+/* a narrow phone: the button's sides tighter, so what is left ("เหลือ 4 ห้อง") still reads beside it */
+@media (max-width: 380px) { .primary.next { padding: 0 12px; gap: 6px; } .plan-bar .plan-bar-sum { padding-left: 12px; } }
+/* nothing to go on to until a choice is made (the pattern of the room in the sheet): grey, not a faded navy */
+.primary.next:disabled { opacity: 1; background: var(--c-line); color: var(--c-muted); box-shadow: none; }
 
 /* ---------- sheets: slide up over the lower part of the 3D view ---------- */
 .sheet { display: flex; flex-direction: column; max-height: min(48dvh, 460px); overflow: hidden; background: var(--c-surface); border-radius: 20px; box-shadow: 0 -4px 30px rgba(15, 23, 42, 0.18); }
@@ -183,7 +187,6 @@ button { cursor: pointer; }
 .pattern[aria-pressed='true'] svg { outline: 3px solid var(--c-navy); outline-offset: -3px; }
 .pattern[aria-pressed='true'] { color: var(--c-ink); font-weight: 600; }
 /* laid on the floor, not chosen yet: dashed, so it reads as tappable (a tap makes it solid) */
-.pattern[data-laid] svg { outline: 2px dashed var(--c-navy); outline-offset: -2px; }
 
 .grouts { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
 .grout { border: 0; background: none; padding: 0; display: grid; justify-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--c-muted); }
@@ -454,6 +457,7 @@ button.float-card-head:active { background: var(--c-bg); }
 .float-card-name { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; padding: 0 8px 4px 6px; line-height: 1.3; }
 /* ⌄ after a room's name, on its card and in the bar: tap, pick a name from the list */
 .float-card-name b svg, .plan-bar-sum b svg { vertical-align: -3px; margin-left: 2px; color: var(--c-muted); }
+.plan-bar-sum b svg { margin-left: 6px; vertical-align: -2px; }
 /* the room's card turned to its names (in place of its tools), Tai 2026-12-09 "ดูระยะ ความสมดุล สมมาตร":
    three equal columns, 6px all round and between (the card's own padding), soft fills like the tools'
    circles rather than boxes inside the card, radius 12 = the card's 18 less its 6 padding, the name it has navy */
@@ -565,6 +569,13 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .plan-bar-sum b { font-size: var(--fs-sm); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-bar-sum small { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* back to the step before, beside next */
+/* the plan step's room tools in the bar: the card's round icons, at the bar's height; a hairline sets them off the name */
+.plan-bar-tools { flex: none; display: flex; gap: 4px; padding-left: 6px; border-left: 1px solid var(--c-line); }
+.bar-tool { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: #eef2f8; color: var(--c-navy); transition: transform 0.08s ease-out; }
+.bar-tool:active { transform: scale(0.92); }
+.bar-tool:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
+.bar-tool.danger { background: #fdecea; color: #b42318; }
+.bar-tool:disabled { opacity: 0.35; cursor: default; }
 .plan-back { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); display: grid; place-items: center; }
 
 /* the first-run guide */
@@ -598,77 +609,19 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .shop-icon:active { background: var(--c-bg); }
 .shop-next { flex: none; display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: var(--c-navy); color: var(--c-on-navy); font-size: var(--fs-sm); font-weight: 600; }
 .shop-next:disabled { background: #eef1f5; color: #a3adbb; }
-.shop-tablist { flex: none; display: flex; margin: 0 var(--pad) var(--pad); padding: 4px; border-radius: 999px; background: #eef1f5; }
-.shop-tablist button { flex: 1; min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: none; font-size: var(--fs-sm); color: var(--c-muted); font-weight: 600; }
-.shop-tablist button[aria-selected='true'] { background: var(--c-surface); color: var(--c-ink); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
 .shop-body { padding: 0 var(--pad) var(--pad); }
 .shop-body > .step { padding: 0; }
-.shop-row { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--pad); }
 .shop-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.shop-row .shop-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .shop-chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #f1f4f8; color: var(--c-text); font-size: var(--fs-xs); white-space: nowrap; }
 .shop-chip[aria-pressed='true'] { background: var(--c-ink); color: #fff; }
-.shop-acts { flex: none; display: flex; gap: var(--sp-2); margin: calc(-1 * var(--sp-1)) var(--pad) var(--sp-3); overflow-x: auto; scrollbar-width: none; }
-.shop-acts .shop-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.shop-filter { margin-left: auto; flex: none; display: flex; align-items: center; gap: 5px; padding: 0 12px; background: var(--c-surface); border: 1px solid var(--c-line); }
-.shop-filter[aria-pressed='true'] { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-ink); }
-.shop-filter i { font-style: normal; min-width: 18px; height: 18px; border-radius: 9px; background: var(--c-navy); color: #fff; font-size: 11px; display: grid; place-items: center; }
 .shop-filters { display: grid; gap: var(--sp-2); padding: 16px; margin: calc(var(--pad) * -0.5) 0 var(--pad); border-radius: 20px; background: var(--c-bg); }
 .shop-filters small { font-size: var(--fs-xs); color: var(--c-muted); margin-top: 4px; }
 /* tiles the room had just before: a short row above the list, one tap back */
-.shop-recent { margin: 0 0 var(--pad); }
-.shop-recent small { display: block; font-size: var(--fs-xs); color: var(--c-muted); margin: 0 0 6px; }
-.shop-recent-row { display: flex; gap: 12px; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; scrollbar-width: none; }
-.shop-recent-row > * { flex: 0 0 22%; }
 /* small: a square picture and the name, enough to know it again; the list below has the rest */
-.shop-recent-row .shop-pic { aspect-ratio: 1; border-radius: 10px; margin-bottom: 4px; }
-.shop-recent-row .shop-price, .shop-recent-row .shop-badge { display: none; }
 .shop-filter-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-2); }
 .shop-filter-foot .primary { border-radius: 999px; min-height: 40px; padding: 0 20px; }
-.shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--pad) 12px; }
-@media (min-width: 900px) { .shop-grid { grid-template-columns: repeat(3, 1fr); } }
-.shop-none { color: var(--c-muted); font-size: var(--fs-sm); text-align: center; padding: var(--sp-5) 0; }
-.shop-tile { position: relative; }
-.shop-pick { width: 100%; display: grid; gap: 2px; padding: 0; border: 0; background: none; text-align: left; color: var(--c-ink); }
-.shop-pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 14px; background-size: cover; background-position: center; margin-bottom: 6px; transition: box-shadow var(--dur); }
-.shop-tile.on .shop-pic { box-shadow: 0 0 0 2px var(--c-surface), 0 0 0 4.5px var(--c-navy); }
-.shop-badge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 8px; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-.shop-name { font-size: var(--fs-xs); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shop-price { font-size: var(--fs-sm); font-weight: 700; }
-.shop-price small, .shop-price-big small { font-weight: 400; font-size: 11px; color: var(--c-muted); }
-.shop-info { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.94); color: var(--c-navy); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
-.shop-info::before { content: ''; position: absolute; inset: -6px; }
-.shop-brands { display: grid; gap: 12px; }
-.shop-brand-card, .shop-cover { position: relative; display: block; width: 100%; height: 112px; padding: 0; border: 0; border-radius: 20px; overflow: hidden; text-align: left; color: #fff; }
-.shop-cover-pic { position: absolute; inset: 0; background-size: cover; background-position: center; }
-.shop-brand-card::after, .shop-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 14, 22, 0.72), rgba(10, 14, 22, 0.08) 75%); }
-.shop-cover-text { position: absolute; z-index: 1; left: var(--pad); right: var(--pad); bottom: 16px; display: grid; gap: 2px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
-.shop-cover-text b { font-size: var(--fs-lg); letter-spacing: 0.01em; }
-.shop-cover-text span { font-size: var(--fs-xs); opacity: 0.92; }
-.shop-cover { height: 164px; }
-.shop-cover .shop-cover-text { bottom: 60px; }
-.shop-cover .shop-cover-text b { font-size: var(--fs-xl); line-height: 1.1; }
 /* the brand's tiles ride up over the bottom of its picture, from one inset edge to the other */
-.shop-carousel { display: flex; gap: 12px; margin: -44px calc(-1 * var(--pad)) 0; padding: 0 var(--pad) 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); scrollbar-width: none; position: relative; }
-.shop-carousel::after { content: ''; flex: 0 0 calc(var(--pad) - 12px); }
-.shop-tile.big { flex: none; width: 60%; max-width: 230px; scroll-snap-align: start; padding: 10px 10px 14px; border-radius: 20px; background: var(--c-surface); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
-.shop-tile.big .shop-pick { gap: 2px; padding: 0; }
-.shop-tile.big .shop-pic { aspect-ratio: 4 / 3; border-radius: 10px; margin: 0 0 10px; }
-.shop-tile.big .shop-pick > :not(.shop-pic) { padding: 0 4px; }
-.shop-price-big { font-size: var(--fs-lg); font-weight: 800; color: var(--c-ink); }
-.shop-meta { font-size: 12px; color: var(--c-muted); }
-.shop-tile.big .shop-name { font-size: var(--fs-sm); font-weight: 600; white-space: normal; }
-.shop-tile.big .shop-info { right: 18px; top: 18px; }
-.shop-detail { display: grid; gap: 4px; }
-.shop-hero { position: relative; display: block; height: 164px; border-radius: 20px; background-size: cover; background-position: center; margin-bottom: 12px; }
-.shop-detail-name { font-size: var(--fs-md); color: var(--c-ink); }
-.shop-detail .shop-price-big { font-size: 26px; line-height: 1.15; }
-.shop-room { font-size: var(--fs-sm); color: var(--c-navy); font-weight: 600; }
-.shop-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-.shop-facts span { font-size: 12px; color: var(--c-text); background: #f1f4f8; border-radius: 8px; padding: 4px 10px; }
 .shop-link { justify-self: start; display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--c-navy); font-size: var(--fs-sm); font-weight: 600; }
-.shop-use, .shop-inuse { margin-top: 12px; min-height: 52px; border-radius: 999px; }
-.shop-inuse { display: flex; align-items: center; justify-content: center; gap: 6px; background: #eef6f0; color: #1f6b3a; font-weight: 600; font-size: var(--fs-sm); }
 
 /* a sheet up: it and the bar below are one surface, the capsule grown upward: as wide as the capsule
    and where it was (Tai 2026-12-09: it went full width, wider than the capsule it came out of), the bar
@@ -683,3 +636,93 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+
+/* the room's name, picked on wheels over the bar (Tai 2026-12-10: iOS-style, not on the card in the 3D view) */
+.name-picker { padding: 0 0 var(--sp-2); overflow: hidden; }
+.name-picker-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 48px; padding: 0 var(--sp-2); border-bottom: 1px solid var(--c-line); }
+.name-picker-bar b { font-size: var(--fs-sm); color: var(--c-muted); font-weight: 500; }
+.name-picker-btn { justify-self: start; min-height: 44px; padding: 0 var(--sp-3); border: 0; background: none; font-size: var(--fs-md, 16px); color: var(--c-navy); }
+.name-picker-btn.strong { justify-self: end; font-weight: 700; }
+.name-picker-wheels { position: relative; display: flex; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-3); }
+.wheel-band { position: absolute; left: var(--sp-3); right: var(--sp-3); top: 80px; height: 40px; border-radius: 10px; background: var(--c-bg); pointer-events: none; }
+.wheel { position: relative; flex: 1 1 0; max-width: 220px; height: 200px; padding: 80px 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
+.wheel::-webkit-scrollbar { display: none; }
+.wheel:focus-visible { outline: 2px solid var(--c-navy); outline-offset: -2px; border-radius: 10px; }
+.wheel-row { display: block; width: 100%; height: 40px; scroll-snap-align: center; border: 0; background: none; font-size: 18px; color: var(--c-muted); white-space: nowrap; }
+.wheel-row[aria-selected='true'] { color: var(--c-ink); font-weight: 600; }
+.wheel + .wheel { flex: 0 0 64px; }
+
+/* the extras step's tray (Tai 2026-12-10): one card over the bar, a button per thing, icon over its name */
+.extras-tray { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 6px; background: var(--c-surface); border-radius: 22px; box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.28); }
+.extras-tray button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; border: 0; border-radius: 16px; background: transparent; color: var(--c-navy); font: inherit; font-size: 13px; font-weight: 600; }
+.extras-tray button[aria-pressed='true'] { background: #fff4e0; color: #b45309; box-shadow: inset 0 0 0 2px #f59e0b; }
+.plan-bar-note { cursor: default; }
+.plan-bar-note small { color: var(--c-muted); }
+
+/* ---- the shop, sideways (Tai 2026-12-10): one row of chips over a strip of cards that slide; each card
+   the tile's close-up (the quote's detail shot), its brand on it, its name and price. The sheet stays low:
+   the room in the 3D view keeps the height. Pulled up (tall), the strip wraps into two columns. */
+.sheet.shop { --pad: 16px; --card: min(40vw, 160px); }
+.shop-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 6px var(--sp-2) var(--pad); min-height: 44px; }
+.shop-bar .shop-chips { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-right: 18px; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.shop-bar .shop-chips::-webkit-scrollbar { display: none; }
+.shop-bar-title { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.shop-bar-title b { font-size: var(--fs-md); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-bar-title small { font-size: 12px; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-chip { min-height: 34px; padding: 0 12px; }
+.shop-filter { position: relative; color: var(--c-text); }
+.shop-filter[aria-pressed='true'] { background: var(--c-bg); color: var(--c-ink); }
+.shop-filter i { position: absolute; top: 3px; right: 2px; font-style: normal; min-width: 16px; height: 16px; border-radius: 8px; background: var(--c-navy); color: #fff; font-size: 10px; display: grid; place-items: center; }
+.shop-body { padding: 0 0 var(--pad); }
+.shop-filters { margin: 0 var(--pad); }
+
+.shop-strip { display: flex; gap: 12px; padding: 2px var(--pad) 4px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); scrollbar-width: none; }
+.shop-strip::-webkit-scrollbar { display: none; }
+.shop-strip::after { content: ''; flex: 0 0 4px; }
+.shop-card, .shop-brand-card { position: relative; flex: 0 0 var(--card); scroll-snap-align: start; }
+.shop-pick, .shop-brand-card { position: relative; width: 100%; display: block; aspect-ratio: 4 / 5; padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: #e9edf2; text-align: left; color: #fff; }
+.shop-pic { position: absolute; inset: 0; display: block; background-size: cover; background-position: center; }
+.shop-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the words' ground: the picture's foot blurred and darkened, fading up into it (no hard edge, no box) */
+.shop-veil { position: absolute; inset: auto 0 0 0; height: 36%; background: linear-gradient(to top, rgba(14, 17, 22, 0.5), rgba(14, 17, 22, 0.16) 60%, rgba(14, 17, 22, 0)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); -webkit-mask-image: linear-gradient(to top, #000 35%, transparent); mask-image: linear-gradient(to top, #000 35%, transparent); }
+.shop-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: grid; gap: 1px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.shop-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.shop-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shop-name svg { flex: none; }
+.shop-sub { font-size: 12px; line-height: 1.3; color: rgba(255, 255, 255, 0.86); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-sub small, .shop-price-big small { font-weight: 400; font-size: 11px; }
+.shop-price-big small { color: var(--c-muted); }
+.shop-card.on .shop-pick { box-shadow: 0 0 0 2.5px var(--c-navy); }
+.shop-none-card { flex: 0 0 76px; align-self: start; height: calc(var(--card) * 1.25); scroll-snap-align: start; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 8px; border: 1.5px dashed #cbd3de; border-radius: 16px; background: none; color: var(--c-muted); font-size: 12px; line-height: 1.3; text-align: center; }
+.shop-none-card[aria-pressed='true'] { border-style: solid; border-color: var(--c-navy); color: var(--c-navy); background: #eef2f8; }
+.shop-none { flex: 1; color: var(--c-muted); font-size: var(--fs-sm); text-align: center; padding: var(--sp-5) 0; }
+
+.sheet.shop.tall .shop-strip { flex-wrap: wrap; overflow-x: visible; scroll-snap-type: none; row-gap: 16px; }
+.sheet.shop.tall .shop-card, .sheet.shop.tall .shop-brand-card { flex-basis: calc(50% - 6px); }
+.sheet.shop.tall .shop-none-card { flex-basis: 100%; height: 48px; aspect-ratio: auto; grid-auto-flow: column; }
+
+.shop-detail { display: grid; grid-template-columns: 46% 1fr; gap: 6px 14px; padding: 2px var(--pad) 0; }
+.shop-hero { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background-size: cover; background-position: center; }
+.shop-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shop-detail-text { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.shop-price-big { font-size: 22px; font-weight: 800; line-height: 1.15; color: var(--c-ink); }
+.shop-room { font-size: 12px; color: var(--c-navy); font-weight: 600; }
+.shop-facts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+.shop-facts span { font-size: 11px; color: var(--c-text); background: #f1f4f8; border-radius: 8px; padding: 3px 8px; }
+.shop-detail .shop-link { min-height: 32px; font-size: 12px; }
+.shop-use, .shop-inuse { grid-column: 1 / -1; margin-top: 8px; min-height: 48px; border-radius: 999px; }
+.shop-inuse { display: flex; align-items: center; justify-content: center; gap: 6px; background: #eef6f0; color: #1f6b3a; font-weight: 600; font-size: var(--fs-sm); }
+
+/* cleaner (Tai 2026-12-10): the head's chips as plain words (the one on: ink, underlined), "not tiled" a
+   quiet card with no dashed edge, the cards' corners a step smaller */
+.shop-bar .shop-chip { min-height: 36px; padding: 0 10px; background: none; color: var(--c-muted); font-size: 14px; font-weight: 600; border-radius: 0; }
+.shop-bar .shop-chip[aria-pressed='true'] { background: none; color: var(--c-ink); box-shadow: inset 0 -2px 0 var(--c-ink); }
+.shop-bar .shop-chips { gap: 2px; }
+.shop-bar .shop-icon { color: var(--c-muted); }
+.shop-strip { gap: 10px; }
+.shop-pick, .shop-brand-card { border-radius: 14px; }
+.shop-card.on .shop-pick { box-shadow: 0 0 0 2px var(--c-ink); }
+.shop-none-card { border: 0; border-radius: 14px; background: #f3f5f8; color: var(--c-muted); }
+.shop-none-card[aria-pressed='true'] { border: 0; background: var(--c-ink); color: #fff; }
+.shop-apply-btn { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: #eef2f8; color: var(--c-navy); font-weight: 600; font-size: var(--fs-sm); }

@@ -117,9 +117,9 @@ for (const [plan, pick, id] of [['condo', null, 'opening:o1'], ['things', 'obsta
   await p.close();
 }
 // an edge's joystick (Tai 2026-12-10): a finger down on the arrow brings it up at once and drives it; pushed to a
-// side and let go, the tool there is done (the door); back to the middle first, nothing is; it lies on the
+// side and let go, the tool there is done (split the edge: doors went to the extras step, Tai 2026-12-10); back to the middle first, nothing is; it lies on the
 // floor (a patch in perspective, its arrow along or across the patch)
-for (const how of ['to the door', 'there and back', 'slanted 50°']) {
+for (const how of ['to the side', 'there and back', 'slanted 50°']) {
   const p = await ctx.newPage();
   await p.goto(URL);
   await p.waitForFunction(() => !!window.__tap);
@@ -139,7 +139,7 @@ for (const how of ['to the door', 'there and back', 'slanted 50°']) {
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     };
     const k = document.querySelector('.edge-grip');
-    const door = [...document.querySelectorAll('.edge-tool')].find((b) => b.title === 'ประตู');
+    const door = [...document.querySelectorAll('.edge-tool')].find((b) => b.title === 'แบ่งขอบ');
     return k && door ? { knob: c(k), door: c(door.querySelector('.edge-tool-icon')), turn: k.style.transform.match(/rotate\(([-\d.]+)deg\)/)?.[1], plane: getComputedStyle(document.querySelector('.edge-grip-plane')).transform } : null;
   });
   if (!lay) {
@@ -163,12 +163,14 @@ for (const how of ['to the door', 'there and back', 'slanted 50°']) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await p.waitForTimeout(400);
   const s1 = await plan0();
-  const doors = s1.openings.length - s0.openings.length;
-  const kept = JSON.stringify(s0.rooms[0].poly) === JSON.stringify(s1.rooms[0].poly);
+  // the side tool splits the edge (more corners, the same floor); a drag changes the floor
+  const area = (P) => Math.abs(P.reduce((t, q, i) => t + q.x * P[(i + 1) % P.length].y - P[(i + 1) % P.length].x * q.y, 0)) / 2;
+  const doors = s1.rooms[0].poly.length - s0.rooms[0].poly.length > 0 ? 1 : 0;
+  const kept = Math.abs(area(s0.rooms[0].poly) - area(s1.rooms[0].poly)) < 1;
   const flat = (lay.turn === '0' || lay.turn === '90') && lay.plane.startsWith('matrix3d');
-  if (how === 'to the door') check(doors === 1 && kept && flat, `joystick to the side: a door added ${doors === 1}, room kept ${kept}, on the floor ${flat}`);
+  if (how === 'to the side') check(doors === 1 && kept && flat, `joystick to the side: the edge split ${doors === 1}, room kept ${kept}, on the floor ${flat}`);
   else if (how === 'there and back') check(doors === 0 && kept, `joystick to the side and back: nothing done ${doors === 0 && kept}`);
-  else check(doors === 0 && !kept, `joystick slanted 50° off the way out: the edge moved ${!kept}, no door ${doors === 0}`);
+  else check(doors === 0 && !kept, `joystick slanted 50° off the way out: the edge moved ${!kept}, not split ${doors === 0}`);
   await p.close();
 }
 // the joystick's capsules only from above (Tai 2026-12-10): tilted 45 degrees they are gone and take no finger;
@@ -262,8 +264,8 @@ for (const how of ['twist', 'twist and pinch', 'pinch']) {
   } else check(Math.abs(deg) < 1, `two fingers pinching (wobbling ±3°): view turned ${deg.toFixed(1)}°`);
   await p.close();
 }
-// one finger turning the view turns it round the floor point it came down on: that point holds still on the
-// screen (Tai 2026-12-10: "an invisible point it turns round, not where the finger is")
+// one finger turning the view turns it round the controls' own point, not the floor under the finger: that point
+// holds still in the world (Tai 2026-12-10 on the iPhone: turning round the finger was hard to use)
 {
   const p = await ctx.newPage();
   await p.goto(URL);
@@ -283,7 +285,7 @@ for (const how of ['twist', 'twist and pinch', 'pinch']) {
   const where = () => p.evaluate((w) => {
     const s = window.floorScene, r = s.renderer.domElement.getBoundingClientRect();
     const v = new s.camera.position.constructor(...w).project(s.camera);
-    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, yaw: Math.atan2(s.camera.position.x - s.controls.target.x, s.camera.position.z - s.controls.target.z) };
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, yaw: Math.atan2(s.camera.position.x - s.controls.target.x, s.camera.position.z - s.controls.target.z), target: s.controls.target.toArray() };
   }, hit);
   const w0 = await where();
   const cdp = await ctx.newCDPSession(p);
@@ -295,8 +297,9 @@ for (const how of ['twist', 'twist and pinch', 'pinch']) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await p.waitForTimeout(300);
   const w1 = await where();
-  const off = Math.hypot(w1.x - w0.x, w1.y - w0.y), turned = Math.abs(((w1.yaw - w0.yaw) * 180) / Math.PI);
-  check(turned > 20 && off < 3, `one finger turning the view: turned ${turned.toFixed(0)}°, the floor point it came down on moved ${off.toFixed(1)} px`);
+  const turned = Math.abs(((w1.yaw - w0.yaw) * 180) / Math.PI);
+  const moved = Math.hypot(...w1.target.map((v, i) => v - w0.target[i]));
+  check(turned > 20 && moved < 0.001, `one finger turning the view: turned ${turned.toFixed(0)}°, the point it turns round moved ${(moved * 1000).toFixed(1)} mm`);
   await p.close();
 }
 // from straight above, one finger pushing the view up and down does not flip it half round over the top

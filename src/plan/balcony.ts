@@ -24,17 +24,17 @@ export const BALCONY_RAIL_MM = { top: 900, bottom: 110 } as const;
 
 /**
  * A balcony off a room: on its longest outside wall with space beyond (of two as long, the one facing
- * `toward`, the side the view looks from), with a door from the room in the middle. The same plan back
- * when no side has room for it.
+ * `toward`, the side the view looks from), with a door from the room in the middle; or on `edge` alone (the
+ * wall tapped on the extras step). The same plan back when no side has room for it.
  */
-export function addBalcony(plan: Plan, roomId: string, toward?: Pt): Plan {
+export function addBalcony(plan: Plan, roomId: string, toward?: Pt, edge?: number): Plan {
   const room = plan.rooms.find((r) => r.id === roomId);
   if (!room || isBalcony(room)) return plan;
   const facing = (i: number) => {
     const n = edgeGeom(room.poly, i).normal;
     return toward ? n.x * toward.x + n.y * toward.y : 0;
   };
-  const order = room.poly.map((_, i) => i).sort((p, q) => Math.round(edgeGeom(room.poly, q).len / 100) - Math.round(edgeGeom(room.poly, p).len / 100) || facing(q) - facing(p));
+  const order = edge !== undefined ? [edge] : room.poly.map((_, i) => i).sort((p, q) => Math.round(edgeGeom(room.poly, q).len / 100) - Math.round(edgeGeom(room.poly, p).len / 100) || facing(q) - facing(p));
   for (const edge of order) {
     const next = addRoom(plan, roomId, edge, { preset: 'balcony', depth: BALCONY_DEPTH_MM });
     if (next === plan) continue;
@@ -114,4 +114,15 @@ export function balconyRails(plan: Plan, roomId: string): { nodes: RailNode[]; c
     runLen = 0;
   }
   return runs;
+}
+
+/** Every outside wall a balcony could go on: each room's edge where `addBalcony` finds space beyond. */
+export function balconyWalls(plan: Plan): { roomId: string; edge: number; a: Pt; b: Pt }[] {
+  return plan.rooms.flatMap((r) =>
+    isBalcony(r) ? [] : r.poly.flatMap((_, edge) => {
+      if (addBalcony(plan, r.id, undefined, edge) === plan) return [];
+      const g = edgeGeom(r.poly, edge);
+      return [{ roomId: r.id, edge, a: g.a, b: g.b }];
+    }),
+  );
 }

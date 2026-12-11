@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "tap-audit": "node scripts/tap-audit.mjs",
-    "tap-gestures": "node scripts/tap-audit/gestures.mjs"
+    "tap-gestures": "node scripts/tap-audit/gestures.mjs",
+    "shop-shots": "node scripts/shop-shots.mjs"
   },
   "dependencies": {
     "clipper2-ts": "^3.0.0",

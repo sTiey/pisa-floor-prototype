@@ -171,6 +171,13 @@ const arcPt = (d: DoorSpec, t: number): Pt => ({
   y: d.hinge.y + (d.into.y * Math.cos(t) + d.along.y * Math.sin(t)) * d.widthMm,
 });
 
+/** Where a tap would put the extra in hand (the extras step): walls as amber lines, floors as an amber wash. */
+export interface Spots {
+  lines: { a: Pt; b: Pt }[];
+  areas: Pt[][];
+  y: number;
+}
+
 /** The room being shaped: its outline and holes, and the line an edge has snapped onto. */
 export interface Outline {
   poly: Pt[];
@@ -207,9 +214,27 @@ export class Annotations {
   private joinFill: THREE.MeshBasicMaterial | null = null;
   private doorLine = mat(INK, 0.6);
   private doorActive = mat(AMBER, 1);
+  private spotWash = mat(AMBER, 0.2);
 
-  set(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null) {
+  set(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null, spots: Spots | null = null) {
     this.clear();
+    if (spots) {
+      const v2 = (p: Pt) => new THREE.Vector2(p.x / 1000, p.y / 1000);
+      for (const P of spots.areas) {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(P.map(v2))).rotateX(Math.PI / 2);
+        g.scale(1, 1, -1);
+        const m = new THREE.Mesh(g, this.spotWash);
+        m.userData.temp = true;
+        m.position.y = spots.y + 0.004;
+        m.renderOrder = 6;
+        this.group.add(m);
+      }
+      for (const l of spots.lines) {
+        const line = new Line(this.doorActive, 4, spots.y + 0.006);
+        this.outline.push({ line, a: l.a, b: l.b });
+        this.group.add(line.mesh);
+      }
+    }
     if (outline && outline.poly.length >= 3) {
       // the room as the finger is shaping it: a light wash and a firm navy edge
       const v2 = (p: Pt) => new THREE.Vector2(p.x / 1000, p.y / 1000);

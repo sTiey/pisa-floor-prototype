@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { addRoom } from './adjacency';
 import { keepLook } from './look';
-import { canPrice, leftRooms, nextLeftRoom, openRooms, patternKept, roomStatus, unsetRooms } from './progress';
+import { canPrice, leftRooms, nextLeftRoom, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms } from './progress';
 import { loadPlan } from './storage';
 import { box, defaultFinish, newPlan, type Plan, type PlanRoom } from './types';
 
@@ -96,5 +96,20 @@ describe('every room before the price', () => {
     const before = plan(room('a', 0, unset));
     const now = { ...before, rooms: before.rooms.map((r) => ({ ...r, finish: { ...r.finish!, patternSet: true } })) };
     expect(roomStatus(keepLook(before, now).rooms[0])).toBe('tiled');
+  });
+});
+
+describe('tile step, then pattern step (Tai 2026-12-10)', () => {
+  test('tiles done: every room tiled or bare, one with a tile; its pattern does not matter yet', () => {
+    expect(tilesDone(plan(room('a', 0, unset), room('b', 3100, bare)))).toBe(true);
+    expect(tilesDone(plan(room('a', 0, unset), room('b', 3100)))).toBe(false);
+    expect(tilesDone(plan(room('a', 0, bare), room('b', 3100, bare)))).toBe(false);
+  });
+  test('the next room for each step looks only at what that step chooses', () => {
+    const p = plan(room('a', 0, unset), room('b', 3100), room('c', 6200, unset), room('d', 9300, tiled));
+    expect(nextOpenRoom(p, 'a')).toBe('b');
+    expect(nextUnsetRoom(p, 'b')).toBe('a');
+    expect(nextUnsetRoom(p, 'a')).toBe('c');
+    expect(nextOpenRoom(plan(room('a', 0, unset)), 'a')).toBeNull();
   });
 });

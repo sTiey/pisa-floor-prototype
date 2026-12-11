@@ -13,7 +13,7 @@ import { adjacency, roomOpenings } from '../plan/adjacency';
 import { difference, FillRule, union } from 'clipper2-ts';
 import { fromClip, obstaclePath, toClip } from '../engine/region';
 import { placeArrows } from './arrowPlace';
-import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline } from './annotations';
+import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, type Outline, type Spots } from './annotations';
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
@@ -26,7 +26,6 @@ import type { FacePixels } from './textures';
 import { wallSpans } from './wallSpans';
 import { FloorReflection } from './reflection';
 import { Twist } from './twist';
-import { orbitAbout } from './grabOrbit';
 import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { gradeStill, STILL_GRADE } from './stillGrade';
@@ -336,6 +335,10 @@ export interface Handle {
 
 const HANDLE_PX = 58; // arrow length on screen, whatever the zoom
 /** How far past the walls the arrows, and the overall sizes beyond them, reach on screen. */
+/** Room in focus: the margin round its floor, enough for its walls and a little floor beyond (metres). */
+const FOCUS_MARGIN_M = 0.35;
+/** Round a room the view is brought to from an arrow: its walls (an outer wall is 20 cm), in metres. */
+const FOCUS_WALL_M = 0.25;
 const OVERLAY_PX = { arrows: 72, marks: 16 };
 /** How long a camera move takes: slow enough to follow, short enough not to wait for. */
 const CAMERA_MS = 700;
@@ -591,41 +594,9 @@ export class FloorScene {
       // not while something is dragged (App.tsx turns rotation off then; a second finger gives the drag up first)
       if (d && m && this.controls.enabled && this.controls.enableRotate) this.turnAbout(m.x, m.y, d);
     });
-    // one finger, or the mouse's left button, turns the view round the floor point it came down on (grabOrbit.ts),
-    // not round the controls' target; the controls keep the pinch, the wheel and the pan
-    this.controls.touches.ONE = -1 as unknown as THREE.TOUCH;
-    this.controls.mouseButtons.LEFT = -1 as unknown as THREE.MOUSE;
-    const downs = new Set<number>();
-    let grab: { id: number; x: number; y: number; pivot: THREE.Vector3 } | null = null;
-    el.addEventListener('pointerdown', (e) => {
-      downs.add(e.pointerId);
-      if (downs.size !== 1 || (e.pointerType === 'mouse' && e.button !== 0)) return void (grab = null);
-      const r = this.ray(e.clientX, e.clientY).ray;
-      const pivot = r.direction.y < -1e-6 ? r.at(-r.origin.y / r.direction.y, new THREE.Vector3()) : this.controls.target.clone();
-      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, pivot };
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!grab || e.pointerId !== grab.id || downs.size !== 1) return;
-      const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
-      grab.x = e.clientX;
-      grab.y = e.clientY;
-      // not while something is dragged (App.tsx turns rotation off then)
-      if (!this.controls.enabled || !this.controls.enableRotate || (!dx && !dy)) return;
-      // as OrbitControls turns: a whole screen height across is a full turn
-      const h = el.clientHeight || 1;
-      this.held = null;
-      orbitAbout(this.camera.position, this.controls.target, grab.pivot, (-2 * Math.PI * dx) / h, (-2 * Math.PI * dy) / h, {
-        maxPolar: this.controls.maxPolarAngle,
-        minPolar: Math.max(this.controls.minPolarAngle, 0.001),
-      });
-      this.controls.update();
-      this.dirty = true;
-    });
-    const lift = (e: PointerEvent) => {
-      twist.up(e.pointerId);
-      downs.delete(e.pointerId);
-      if (grab?.id === e.pointerId || downs.size) grab = null;
-    };
+    // one finger, or the mouse's left button, turns the view round the controls' own point in the middle (OrbitControls),
+    // not round the floor point under the finger: Tai tried that on the iPhone (2026-12-10) and found it hard to use
+    const lift = (e: PointerEvent) => twist.up(e.pointerId);
     window.addEventListener('pointerup', lift);
     window.addEventListener('pointercancel', lift);
     // the view takes taps itself: with a click handler (doing nothing; taps are read from pointer events in
@@ -1337,9 +1308,10 @@ export class FloorScene {
   }
 
   /** Expose for the product on the floor (once its picture is known). */
-  private meter(p: Product) {
+  private meter(p: Product, done?: () => void) {
     const set = (albedo: number) => {
       this.metered.set(p.id, albedo);
+      done?.();
       if (this.product === p.id) {
         this.renderer.toneMappingExposure = exposureFor(albedo) * ROOM_EXPOSURE;
         this.dirty = true;
@@ -1559,13 +1531,46 @@ export class FloorScene {
   }
   /** The view the app last fitted, while the person has not moved it since (mode undefined: the direction it had). */
   private held: { mode?: ViewMode } | null = null;
+  /** The room the view is fitted to in place of the whole plan (the tile step: the room being chosen for), or none. */
+  private focus: string | null = null;
+
+  /**
+   * Fit the view to one room, not the whole plan (Tai 2026-12-10: on the tile step the room being worked on
+   * should be big, not the whole unit). Another room (the next one, a room tapped) is fitted at once, from the
+   * direction the view has; null (leaving the step): the whole plan again.
+   */
+  setFocus(id: string | null) {
+    if (id === this.focus) return;
+    this.focus = id;
+    if (this.fitted) this.setView(this.held?.mode);
+  }
 
   /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
   /** Turns the camera to look straight down, round the spot it looks at, at the same distance (no zoom). */
-  tiltToTop() {
+  /**
+   * With a room's corners and one of its arrows (tapped, or let go after a drag): the view comes as close as fits
+   * that room with its arrows round it, and the arrow goes to the middle of the band between the bars (Tai
+   * 2026-12-10: an arrow tapped at the top went off the screen behind the top bar; "an arrow means one room, it
+   * need not show the whole plan"; "the arrow in the middle, not the room": the room may run off the screen).
+   */
+  tiltToTop(room?: Pt[], arrow?: Pick<Handle, 'at' | 'dir' | 'out'>) {
     this.held = null;
-    const dist = this.camera.position.distanceTo(this.controls.target);
-    const to = { p: this.controls.target.clone().addScaledVector(VIEW_DIR.top, dist), t: this.controls.target.clone(), o: this.offsetY };
+    let dist = this.camera.position.distanceTo(this.controls.target);
+    let t = this.controls.target.clone();
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (room?.length && w && h) {
+      const px = OVERLAY_PX.arrows;
+      const f = fitView(bbox(room), { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir: VIEW_DIR.top, insets: this.insets, marginM: FOCUS_WALL_M, padPx: { left: px, right: px, top: px, bottom: px } });
+      dist = f.position.distanceTo(f.target);
+      t = f.target.clone();
+    }
+    if (arrow && h) {
+      // where the arrow stands from straight above: past the wall by mm and screen px, a px being 2·d·tan/H metres
+      const mPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / h;
+      const k = (arrow.out?.mm ?? 0) / 1000 + (arrow.out?.px ?? 0) * mPerPx;
+      t = new THREE.Vector3(arrow.at.x / 1000 + arrow.dir.x * k, 0, -(arrow.at.y / 1000 + arrow.dir.y * k));
+    }
+    const to = { p: t.clone().addScaledVector(VIEW_DIR.top, dist), t, o: this.offsetY };
     if (to.p.distanceTo(this.camera.position) < 1e-3) return;
     if (reduceMotion()) {
       this.tween = null;
@@ -1586,14 +1591,17 @@ export class FloorScene {
     // tried on stays big (Tai 2026-12-08)
     const arrows = this.handles.length > 0, marks = arrows || this.ann.hasMarks();
     const px = arrows ? OVERLAY_PX.arrows : marks ? OVERLAY_PX.marks : 0;
-    const f = fitView(bbox(this.corners), {
+    const whole = fitView(bbox(this.corners), {
       ...opts,
       marginM: marks ? 0.25 : 0.6,
       padPx: px ? { left: px, bottom: px, right: px, top: px } : undefined,
     });
+    // one room in focus: that room fills the band, its walls just inside the edges
+    const room = this.focus ? this.plan?.rooms.find((r) => r.id === this.focus) : undefined;
+    const f = room ? fitView(bbox(room.poly), { ...opts, marginM: FOCUS_MARGIN_M }) : whole;
     const to = { p: f.position, t: f.target, o: f.offsetY };
-    // zoom out at most to 3x the whole-room view: further, the room is a dot
-    this.controls.maxDistance = f.position.distanceTo(f.target) * 3;
+    // zoom out at most to 3x the whole-plan view: further, the plan is a dot
+    this.controls.maxDistance = whole.position.distanceTo(whole.target) * 3;
     this.controls.minDistance = 0.8;
     if (!this.fitted || reduceMotion()) {
       this.fitted = true;
@@ -1792,8 +1800,8 @@ export class FloorScene {
   }
 
   /** The drawing marks on the floor: dimensions and length labels, door swings. */
-  setAnnotations(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null) {
-    this.ann.set(dims, doors, outline);
+  setAnnotations(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null, spots: Spots | null = null) {
+    this.ann.set(dims, doors, outline, spots);
     this.dirty = true;
   }
 
@@ -2251,6 +2259,21 @@ export class FloorScene {
     this.skirtGroup.visible = walls.skirt;
     this.aoGroup.visible = walls.ao;
 
+    const floors = this.closeUpPass(samples, exposure, W, H);
+    this.grid.mesh.visible = gridShown;
+    this.renderer.toneMappingExposure = exposure;
+    [this.controls.minDistance, this.controls.maxDistance] = range;
+    this.apply(keep);
+    this.aoLevel = 0;
+    this.wallClock = -1e9;
+    this.updateWalls();
+    this.dirty = true;
+    return { hero, views, floors, rooms };
+  }
+
+
+  /** The floor close-ups (the quote's detail pictures, the shop's tiles): each sample laid and shot the same way. */
+  private closeUpPass(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], exposure: number, W: number, H: number, maxPx = 900, aspect = 4 / 3): Record<string, string> {
     // the close-ups: lit by the sun and the sky as they were made (no downlights, nor the room's light
     // thrown back: a downlight on a polished floor close up shone as a white blot), the walls (hidden here)
     // casting nothing; the exposure makes up the room's light
@@ -2268,7 +2291,7 @@ export class FloorScene {
     // the relief and the light it gives back showing): a sample of it laid as chosen (tile, pattern, joint,
     // grout), the room's floors set aside for the moment, seen the same way every time, close, with a low
     // light across it from the far side: the relief casts and the sheen comes back to the eye
-    const cw = Math.min(W, (H * 4) / 3), ch = cw * 0.75;
+    const cw = Math.min(W, H * aspect), ch = cw / aspect;
     const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (cw / H));
     const pitch = THREE.MathUtils.degToRad(40);
     const dist = 0.55 / Math.tan(hfov / 2); // 1.1 m of floor across the picture
@@ -2298,7 +2321,7 @@ export class FloorScene {
       const albedo = this.metered.get(s.product.id);
       this.renderer.toneMappingExposure = (albedo !== undefined ? exposureFor(albedo) * ROOM_EXPOSURE : exposure) * noLamp;
       this.drawFull();
-      floors[s.key] = this.cut({ x: (W - cw) / 2, y: (H - ch) / 2, w: cw, h: ch }, 900, 'image/jpeg');
+      floors[s.key] = this.cut({ x: (W - cw) / 2, y: (H - ch) / 2, w: cw, h: ch }, maxPx, 'image/jpeg');
       this.clear(this.floorGroup);
       this.clear(this.cutGroup);
     }
@@ -2314,15 +2337,37 @@ export class FloorScene {
 
     hide.forEach((o, i) => (o.visible = shown[i]));
     interiorUniforms.pisaOn.value = indoors;
+    return floors;
+  }
+
+  /**
+   * Close-ups alone, as the quote takes them (Tai 2026-12-10: the shop shows each tile this way): every
+   * product metered first, the view put back after. Drawn on the view's own canvas, so for a page that is
+   * not being looked at (scripts/shop-shots.mjs), not in front of a customer.
+   */
+  async closeUps(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], maxPx = 900, aspect = 4 / 3): Promise<Record<string, string>> {
+    await Promise.all(samples.map((s) => new Promise<void>((done) => {
+      if (this.metered.has(s.product.id)) return done();
+      this.meter(s.product, done);
+      setTimeout(done, 5000);
+    })));
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    if (!W || !H) return {};
+    const keep = { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY };
+    const exposure = this.renderer.toneMappingExposure;
+    const range = [this.controls.minDistance, this.controls.maxDistance];
+    this.controls.minDistance = 0;
+    this.controls.maxDistance = Infinity;
+    this.tween = null;
+    const gridShown = this.grid.mesh.visible;
+    const floors = this.closeUpPass(samples, exposure, W, H, maxPx, aspect);
     this.grid.mesh.visible = gridShown;
     this.renderer.toneMappingExposure = exposure;
     [this.controls.minDistance, this.controls.maxDistance] = range;
     this.apply(keep);
     this.aoLevel = 0;
-    this.wallClock = -1e9;
-    this.updateWalls();
     this.dirty = true;
-    return { hero, views, floors, rooms };
+    return floors;
   }
 
   dispose() {

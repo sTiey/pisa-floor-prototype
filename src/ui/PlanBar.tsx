@@ -1,5 +1,6 @@
-import { ArrowRight, ChevronDown, ChevronLeft } from 'lucide-react';
+import { ArrowRight, ChevronLeft, PencilLine } from 'lucide-react';
 import { fmt, T } from '../text';
+import type { CardTool } from './FloatCard';
 
 /**
  * The thin bar at the bottom, and the way between steps: back (from the second step on) beside next.
@@ -16,8 +17,14 @@ export function PlanBar(props: {
   /** the tile step: the rooms not chosen yet (tiled or not tiled), shown in place of the rooms and area */
   left?: number;
   /** the plan step: the room picked and its area, in place of the totals and the price */
-  picked?: { name: string; areaM2: number };
+  picked?: { name: string; areaM2: number; renamable?: boolean };
+  /** the extras step: what is in hand and where to tap, in place of the room and the totals */
+  note?: { title: string; sub: string };
+  /** the plan step: what can be done to the room picked (a hole, take it away), beside its name (Tai 2026-12-10) */
+  tools?: CardTool[];
   nextLabel: string;
+  /** Next cannot go on yet (the tile step: the room's patterns are up and none is chosen): grey until it can. */
+  nextBlocked?: boolean;
   first: boolean;
   last: boolean;
   canQuote: boolean;
@@ -32,11 +39,17 @@ export function PlanBar(props: {
   const { picked } = props;
   return (
     <nav className="plan-bar">
-      {picked ? (
-        <button type="button" className="plan-bar-sum" aria-label={`${T.roomName} ${picked.name}`} onClick={props.onName}>
+      {props.note ? (
+        <div className="plan-bar-sum plan-bar-note" aria-live="polite">
+          <b>{props.note.title}</b>
+          <small>{props.note.sub}</small>
+        </div>
+      ) : picked ? (
+        <button type="button" className="plan-bar-sum" aria-label={`${T.roomName} ${picked.name}`} disabled={picked.renamable === false} onClick={props.onName}>
           <b>
             {picked.name}
-            <ChevronDown size={16} aria-hidden="true" />
+            {/* a pen: this is where the room's name is changed (Tai 2026-12-10) */}
+            {picked.renamable !== false && <PencilLine size={15} aria-hidden="true" />}
           </b>
           <small className="num">{area(picked.areaM2)}</small>
         </button>
@@ -48,6 +61,15 @@ export function PlanBar(props: {
           <small className="num">{T.baht(props.totalThb)}</small>
         </button>
       )}
+      {props.tools?.length ? (
+        <div className="plan-bar-tools">
+          {props.tools.map((t) => (
+            <button key={t.key} type="button" className={t.danger ? 'bar-tool danger' : 'bar-tool'} aria-label={t.label} title={t.label} disabled={t.disabled} onClick={t.onClick}>
+              <t.icon size={20} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      ) : null}
       {!props.first && (
         <button type="button" className="plan-back" aria-label={T.prev} title={T.prev} onClick={props.onBack}>
           <ChevronLeft size={20} aria-hidden="true" />
@@ -58,7 +80,7 @@ export function PlanBar(props: {
           {T.requestQuote}
         </button>
       ) : (
-        <button type="button" className="primary next" onClick={props.onNext}>
+        <button type="button" className="primary next" disabled={props.nextBlocked} onClick={props.onNext}>
           {props.nextLabel}
           <ArrowRight size={20} aria-hidden="true" />
         </button>

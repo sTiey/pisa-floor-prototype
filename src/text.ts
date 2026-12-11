@@ -7,7 +7,8 @@ import type { PatternId, StartMode } from './engine/types';
 
 export const T = {
   viewRoom: 'ภาพ 3D',
-  steps: ['แปลน', 'กระเบื้อง', 'สรุปราคา'],
+  // Tai 2026-12-10: five steps (his words)
+  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้อง', 'แพทเทิร์น', 'สรุปราคา'],
   // ---- plan editor (round 4 words, picked by Antigravity: docs/thai-words-review.md)
   roomN: (n: number) => `ห้อง ${n}`,
   /** rooms not yet named, as a kind: the caption over their number circles */
@@ -52,7 +53,7 @@ export const T = {
   noTile: 'ไม่ปูห้องนี้',
   tileThisRoom: 'ปูห้องนี้',
   applyOther: 'ใช้กับห้องอื่นด้วย',
-  applyOtherTitle: 'ใช้กระเบื้องและลายปูนี้กับ',
+  applyOtherTitle: 'ใช้กระเบื้องและแพทเทิร์นนี้กับ',
   unitFloor: 'สภาพพื้นเดิมทั้งแปลน',
   asUnit: 'ตามทั้งแปลน',
   byRoom: 'ปรับแยกรายห้อง',
@@ -69,9 +70,10 @@ export const T = {
   notChosen: (rooms: string) => `ยังไม่ได้เลือกลาย: ${rooms}`,
   // a room's tile alone is not enough: its laying pattern is set too (Tai 2026-12-09; words picked by Gemini in
   // two rounds and a blind test: "ลายปู" all through, as the sheet and the quote; "วิธีปู" read as glue or mortar)
-  patternNotSet: (rooms: string) => `ยังไม่ได้เลือกลายปู: ${rooms}`,
-  patternUnset: 'รอเลือกลายปู',
-  nextPattern: 'เลือกลายปูต่อ',
+  // Tai 2026-12-10: not "ลายปู", "แพทเทิร์นกระเบื้อง" everywhere
+  patternNotSet: (rooms: string) => `ยังไม่ได้เลือกแพทเทิร์นกระเบื้อง: ${rooms}`,
+  patternUnset: 'รอเลือกแพทเทิร์นกระเบื้อง',
+  nextPattern: 'เลือกแพทเทิร์นต่อ', // the bar's button: the full word ran to two lines at 360 px and pushed the rooms left off the bar
   patternPick: 'แตะเลือก (แบบที่ปูอยู่ก็ได้)',
   andMore: (n: number) => `และอีก ${n} ห้อง`,
   needOneTile: 'เลือกปูอย่างน้อย 1 ห้องก่อนสรุปราคา',
@@ -120,6 +122,11 @@ export const T = {
     title: (steps: number, h: string) => `${steps} ขั้น · สูง ${h} ม.`,
   },
   balcony: 'ระเบียง',
+  // the extras step (Tai 2026-12-10): pick a thing, then tap where it goes
+  extrasPick: 'เลือกของเสริม',
+  extrasThen: 'แล้วแตะที่จะวาง',
+  placeOn: { door: 'แตะผนังที่จะใส่', stair: 'แตะห้องที่จะวาง', balcony: 'แตะผนังด้านนอก' },
+  placeMiss: 'แตะตรงที่เป็นสีส้ม',
   noBalconySpace: 'ห้องนี้ไม่มีด้านว่างพอต่อระเบียง',
   // a stair's treads and landings tiled, in the quote and its shop (2026-12-09; not yet picked by Gemini)
   stairIn: (room: string) => `บันได (${room})`,
@@ -141,7 +148,7 @@ export const T = {
     rooms: 'พื้นที่รวม',
     size: 'ขนาด',
     surface: 'ผิวหน้า',
-    pattern: 'ลายปู',
+    pattern: 'แพทเทิร์นกระเบื้อง',
     grout: 'ยาแนว',
     groutValue: (color: string, mm: string) => `สี${color} ${mm} มม.`,
     where: 'บริเวณปู',
@@ -192,7 +199,7 @@ export const T = {
     showN: (n: number) => `ดู ${n} ลาย`,
     none: 'ไม่มีลายที่ตรงตัวกรอง',
     count: (n: number) => `${n} ลาย`,
-    toPattern: 'ลายปู',
+    toPattern: 'แพทเทิร์นกระเบื้อง',
     recent: 'ลองล่าสุด',
     details: 'รายละเอียด',
     use: 'ใช้ลายนี้',
@@ -203,7 +210,7 @@ export const T = {
   },
 
   // pattern
-  pattern: 'ลายปู',
+  pattern: 'แพทเทิร์นกระเบื้อง',
   fineTune: 'ปรับละเอียด',
   patterns: {
     straight: 'ปูตรง',

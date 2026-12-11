@@ -28,6 +28,12 @@ export const isLeft = (r: PlanRoom): boolean => roomStatus(r) === 'open' || room
 /** Rooms with something still to choose. */
 export const leftRooms = (plan: Plan): PlanRoom[] => plan.rooms.filter(isLeft);
 
+/**
+ * The tile step is done (Tai 2026-12-10: the pattern is a step of its own after it): every room has its tile
+ * or is not tiled, and one room has a tile at least.
+ */
+export const tilesDone = (plan: Plan): boolean => openRooms(plan).length === 0 && plan.rooms.some((r) => !!r.finish);
+
 /** The price may be shown: no room left to choose for, and one room tiled at least (all bare: nothing to price). */
 export const canPrice = (plan: Plan): boolean => leftRooms(plan).length === 0 && plan.rooms.some((r) => roomStatus(r) === 'tiled');
 
@@ -44,9 +50,9 @@ const centre = (r: PlanRoom) => {
   return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
 };
 
-/** The room left to choose for nearest this one (its box's centre), this one aside; this one if it is the only one left; none: null. */
-export function nextLeftRoom(plan: Plan, fromId: string): string | null {
-  const open = leftRooms(plan);
+/** The room `left` holds nearest this one (its box's centre), this one aside; this one if it is the only one; none: null. */
+export function nextRoomBy(plan: Plan, fromId: string, left: (r: PlanRoom) => boolean): string | null {
+  const open = plan.rooms.filter(left);
   const from = plan.rooms.find((r) => r.id === fromId);
   const others = open.filter((r) => r.id !== fromId);
   if (!others.length) return open.length ? open[0].id : null;
@@ -55,3 +61,10 @@ export function nextLeftRoom(plan: Plan, fromId: string): string | null {
   const d = (r: PlanRoom) => Math.hypot(centre(r).x - c.x, centre(r).y - c.y);
   return others.reduce((a, b) => (d(b) < d(a) ? b : a)).id;
 }
+
+/** The room left to choose for nearest this one (its box's centre), this one aside; this one if it is the only one left; none: null. */
+export const nextLeftRoom = (plan: Plan, fromId: string) => nextRoomBy(plan, fromId, isLeft);
+/** The tile step: the room with no tile yet nearest this one. */
+export const nextOpenRoom = (plan: Plan, fromId: string) => nextRoomBy(plan, fromId, (r) => roomStatus(r) === 'open');
+/** The pattern step: the room whose pattern is not set yet nearest this one. */
+export const nextUnsetRoom = (plan: Plan, fromId: string) => nextRoomBy(plan, fromId, (r) => roomStatus(r) === 'unset');

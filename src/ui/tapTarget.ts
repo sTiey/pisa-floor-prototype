@@ -2,6 +2,7 @@ import { stairOf } from '../engine/stair';
 import type { Pt } from '../engine/types';
 import { edgeCount, insideRing, roomEdge } from '../plan/poly';
 import type { Plan, PlanRoom } from '../plan/types';
+import { STEP } from './steps';
 
 /** On the 3D view, these take a touch themselves: it is not a tap on the view. */
 export const NOT_THE_VIEW = 'button, .float-card, .more-menu, .coach-tip';
@@ -58,27 +59,31 @@ export function nearestEdge(room: PlanRoom, q: Pt): { edge: number; dist: number
  * What a tap at (x, y) on the 3D view lands on: the one place this is decided, for the app's taps and for
  * the tap audit alike. In order, the first that answers: on the plan step a grab arrow (taken as the finger
  * goes down, so even with the number pad up), a length label or door, a column, cabinet or stair, the picked
- * room's edge near its wall, a hole, a room; on the tile step a stair, then a room; on the price step a room.
+ * room's edge near its wall, a hole, a room; on the extras step a door or what stands in a room, then a room;
+ * on the tile step a stair, then a room; on the later steps a room.
  */
 export function tapTarget(p: Pickers, s: TapState, x: number, y: number): TapTarget {
-  if (s.step === 0) {
+  if (s.step === STEP.plan) {
     if (s.coach) return { kind: 'coach' };
     const hk = p.pickHandle(x, y);
     if (hk) return { kind: 'handle', key: hk };
   }
   if (s.pad) return { kind: 'none' };
-  if (s.step === 0) {
+  if (s.step === STEP.plan || s.step === STEP.extras) {
+    // a door, a stair or a column: the extras step picks what was put on the plan, not edges or holes
     const mark = p.pickAnnotation(x, y);
     if (mark) return mark;
     const oid = p.pickObstacle(x, y);
     if (oid) return { kind: 'obstacle', key: oid };
+  }
+  if (s.step === STEP.plan) {
     const q = p.floorPoint(x, y);
     const near = q ? nearestEdge(s.room, q) : null;
     const inHole = q ? (s.room.holes ?? []).findIndex((h) => insideRing(q, h)) : -1;
     if (near && near.dist < EDGE_TAP_MM) return { kind: 'edge', index: near.edge, hole: inHole >= 0 ? inHole : null };
     if (inHole >= 0) return { kind: 'hole', index: inHole };
   }
-  if (s.step === 1) {
+  if (s.step === STEP.tile) {
     const oid = p.pickObstacle(x, y);
     if (oid && s.plan.rooms.some((r) => r.obstacles.some((o) => o.id === oid && stairOf(o)))) return { kind: 'stair', key: oid };
   }
@@ -88,10 +93,11 @@ export function tapTarget(p: Pickers, s: TapState, x: number, y: number): TapTar
 
 /** The kinds `tapTarget` can give in a state (the tap audit lists only things that can answer a tap). */
 export function tapKinds(s: Pick<TapState, 'step' | 'pad' | 'coach'>): TapTarget['kind'][] {
-  if (s.step === 0 && s.coach) return ['coach'];
-  if (s.pad) return s.step === 0 ? ['handle', 'none'] : ['none'];
-  if (s.step === 0) return ['handle', 'dim', 'opening', 'obstacle', 'edge', 'hole', 'room', 'none'];
-  return s.step === 1 ? ['stair', 'room', 'none'] : ['room', 'none'];
+  if (s.step === STEP.plan && s.coach) return ['coach'];
+  if (s.pad) return s.step === STEP.plan ? ['handle', 'none'] : ['none'];
+  if (s.step === STEP.plan) return ['handle', 'dim', 'opening', 'obstacle', 'edge', 'hole', 'room', 'none'];
+  if (s.step === STEP.extras) return ['dim', 'opening', 'obstacle', 'room', 'none'];
+  return s.step === STEP.tile ? ['stair', 'room', 'none'] : ['room', 'none'];
 }
 
 /** A short name for a target: 'handle:e2', 'room:r1', 'edge:3', 'none'. */
