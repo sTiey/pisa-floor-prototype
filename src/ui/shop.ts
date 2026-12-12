@@ -1,4 +1,4 @@
-import { pricePerM2 } from '../catalog/demo';
+import { pricePerBox } from '../catalog/demo';
 import type { Look, Product } from '../catalog/types';
 
 /** What narrows the tile shop: a look (the row of chips), and brands and sizes (behind the filter button). */
@@ -27,7 +27,7 @@ export function shopList(list: Product[], f: ShopFilter): Product[] {
   const dir = f.sort === 'price-asc' ? 1 : -1;
   return list
     .filter((p) => (f.look === 'all' || p.look === f.look) && (!f.brands.length || f.brands.includes(p.brandId)) && (!f.sizes.length || f.sizes.includes(sizeKey(p))))
-    .sort((a, b) => dir * (pricePerM2(a) - pricePerM2(b)));
+    .sort((a, b) => dir * (pricePerBox(a) - pricePerBox(b)));
 }
 
 /** How many things the filter button narrows by (the look has its own chips; the order narrows nothing). */
@@ -35,3 +35,15 @@ export const filterCount = (f: ShopFilter) => f.brands.length + f.sizes.length;
 
 /** Whole boxes for a floor of `areaM2` with `sparePercent` over: a first figure, before the layout counts cuts. */
 export const boxesFor = (p: Product, areaM2: number, sparePercent: number) => (areaM2 > 0 ? Math.ceil((areaM2 * (1 + sparePercent / 100)) / p.m2PerBox - 1e-9) : 0);
+
+/** The catalog's lookbook rhythm (Tai 2026-12-11): one big, then two side by side, and again; a pair left with one
+ *  becomes a big one. */
+export function lookRows<P>(items: P[]): P[][] {
+  const rows: P[][] = [];
+  for (let i = 0; i < items.length; ) {
+    const big = rows.length % 2 === 0 || i === items.length - 1;
+    rows.push(items.slice(i, i + (big ? 1 : 2)));
+    i += big ? 1 : 2;
+  }
+  return rows;
+}

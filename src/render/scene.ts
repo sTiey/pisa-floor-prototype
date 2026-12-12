@@ -630,7 +630,9 @@ export class FloorScene {
     this.scene.add(this.sun, this.sun.target, this.probe, this.ceilingGroup, this.fullWalls, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    // no glide after the finger lifts: the view stops where it was let go (meeting 2026-12-11, like พี่สา's
+    // app: "turn it and it stops", not a second finger to stop it)
+    this.controls.enableDamping = false;
     // a pinch zooms toward the fingers, not the middle of the screen: what is under them stays under them
     // (Tai 2026-12-10, twisting and pinching together: "it does not stick to the fingers")
     this.controls.zoomToCursor = true;
@@ -1635,7 +1637,12 @@ export class FloorScene {
   setInsets(insets: Insets) {
     const d = Math.max(Math.abs(insets.top - this.insets.top), Math.abs(insets.bottom - this.insets.bottom));
     this.insets = insets;
-    if (d && this.held && !(this.focusSpan && d < SHEET_LINES_PX)) this.setView(this.held.mode);
+    if (d && this.held && !(this.steady && d < SHEET_LINES_PX)) this.setView(this.held.mode);
+  }
+  /** While set, a sheet a line or two taller or shorter leaves the view where it is (the pattern step: a pattern tapped brings or takes a warning). */
+  private steady = false;
+  setSteady(on: boolean) {
+    this.steady = on;
   }
   /** The view the app last fitted, while the person has not moved it since (mode undefined: the direction it had). */
   private held: { mode?: ViewMode } | null = null;

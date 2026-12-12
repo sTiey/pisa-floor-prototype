@@ -186,6 +186,7 @@ export const T = {
   looks: { wood: 'ลายไม้', stone: 'ลายหิน', plain: 'อื่นๆ' } satisfies Record<Look, string>,
   sizeCm: (l: number, w: number) => `${w / 10} × ${l / 10} ซม.`,
   perM2: '/ตร.ม.',
+  perBox: '/กล่อง',
   finish: { polished: 'ขัดเงา', gloss: 'ผิวมัน', matte: 'ผิวด้าน', structured: 'ผิวหยาบ' },
 
   // the tile shop (Tai 2026-12-08): look at the tiles; a brand is one filter, and has its own page
@@ -194,6 +195,7 @@ export const T = {
     looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ' } satisfies Record<Look, string>,
     all: 'ทั้งหมด',
     filter: 'ตัวกรอง',
+    seeAll: 'ดูทั้งหมด',
     brands: 'แบรนด์',
     sizes: 'ขนาด (ซม.)',
     order: 'เรียง',
@@ -211,6 +213,8 @@ export const T = {
     forRoom: (boxes: number, thb: string) => `ห้องนี้ ${boxes} กล่อง · ~${thb}`,
     moreOf: (brand: string) => `ลายอื่นของ ${brand}`,
     thick: (mm: number) => `หนา ${mm} มม.`,
+    boxHolds: (pcs: number, m2: number) => `กล่องละ ${pcs} แผ่น · ${m2} ตร.ม.`,
+    swipeLooks: (look: string) => `${look} · ปัดขึ้นลงเปลี่ยนหมวด`,
   },
 
   // pattern

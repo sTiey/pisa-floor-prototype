@@ -62,6 +62,7 @@ button { cursor: pointer; }
 /* ---------- frame: the 3D view fills the screen, everything else floats over it ---------- */
 .app { position: relative; height: 100%; overflow: hidden; background: #eef1f5; }
 .stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+
 .canvas-host { position: absolute; inset: 0; }
 .canvas-host canvas { display: block; }
 
@@ -552,19 +553,19 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 /* the thin bar at the bottom */
 /* the bottom bar: an even 8 px round the 48 px buttons, corners concentric with theirs (24 + 8), and the
    words as far in from the left edge as the arrow is from the right (8 + 22): balanced (Tai 2026-12-08) */
-.plan-bar { --bar-pad: 8px; display: flex; align-items: center; gap: var(--sp-2); padding: var(--bar-pad); background: var(--c-surface); border-radius: calc(24px + var(--bar-pad)); box-shadow: var(--shadow); }
-.plan-bar-sum { flex: 1; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0 0 0 22px; line-height: 1.3; }
+.plan-bar { --bar-pad: 6px; display: flex; align-items: center; gap: 10px; padding: var(--bar-pad); background: var(--c-surface); border-radius: calc(24px + var(--bar-pad)); box-shadow: var(--shadow); }
+.plan-bar-sum { flex: 1; min-width: 0; min-height: 36px; display: grid; align-content: center; text-align: left; border: 0; background: none; padding: 0 0 0 18px; line-height: 1.3; }
 .plan-bar-sum b { font-size: var(--fs-sm); color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-bar-sum small { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* back to the step before, beside next */
 /* the plan step's room tools in the bar: the card's round icons, at the bar's height; a hairline sets them off the name */
 .plan-bar-tools { flex: none; display: flex; gap: 4px; padding-left: 6px; border-left: 1px solid var(--c-line); }
-.bar-tool { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: #eef2f8; color: var(--c-navy); transition: transform 0.08s ease-out; }
+.bar-tool { position: relative; width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: #eef2f8; color: var(--c-navy); transition: transform 0.08s ease-out; }
 .bar-tool:active { transform: scale(0.92); }
 .bar-tool:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
 .bar-tool.danger { background: #fdecea; color: #b42318; }
 .bar-tool:disabled { opacity: 0.35; cursor: default; }
-.plan-back { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); display: grid; place-items: center; }
+.plan-back { position: relative; width: 36px; height: 36px; flex: none; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); display: grid; place-items: center; }
 
 /* the first-run guide */
 .coach { position: absolute; inset: 0; z-index: 8; background: rgba(15, 23, 42, 0.55); }
@@ -763,3 +764,130 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 @keyframes shop-in-up { from { opacity: 0; transform: translateY(28px); } }
 @keyframes shop-in-down { from { opacity: 0; transform: translateY(-28px); } }
 @media (prefers-reduced-motion: reduce) { .shop-strip.went-up > *, .shop-strip.went-down > * { animation: none; } }
+
+/* ---- the shop's first face (meeting 2026-12-11, Tai: as little of the screen as can be, no frame of any kind,
+   nothing but the tiles): small portrait cards straight over the 3D view, each with its own soft shadow, the
+   strip running out to the screen's edges. The filter is out of sight: pulling the strip past its start shows
+   its icon coming at the left edge (.shop-pull), and letting go opens it. */
+/* spacing, two values only (Tai 2026-12-11): 12 between groups and to the screen's edges (as the bar, the step
+   pill and ⋯ have it), 8 between cards. The strip runs edge to edge with 10 px of room above and below for the
+   cards' shadows; the float's margins take that room back so the cards sit 6 over the bar, one piece with it (Tai
+   2026-12-11; the dock's gap is 8). */
+.shop-float { position: relative; min-width: 0; margin: -10px calc(-1 * var(--sp-3)) -12px; pointer-events: auto; }
+.shop-float > .shop-strip { min-width: 0; }
+/* the left gutter: edge 12 · dots 4 · 12 · first card (the dots on the bar's left edge); top and bottom alike, so
+   the dots' middle is the cards' middle. The dots stay put and the cards never pass under them (Tai 2026-12-11): the
+   strip itself starts 8 short of the first card, and the cards fade out over those 8 as they scroll by */
+.shop-strip.mini { --card: 64px; --fade: 8px; gap: 8px; margin-left: calc(2 * var(--sp-3) + 4px - var(--fade)); padding: 10px var(--sp-3) 10px var(--fade); scroll-padding-inline: var(--fade) var(--sp-3); -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade)); mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
+.shop-strip.mini .shop-pick { border-radius: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3); }
+/* the one laid: a white ring inside its edge (outside, it ate into the gaps and broke their evenness) */
+.shop-strip.mini .shop-card.on .shop-pick { box-shadow: 0 2px 10px rgba(15, 23, 42, 0.4); }
+.shop-strip.mini .shop-card.on .shop-pick::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #fff; pointer-events: none; }
+.shop-strip.mini .shop-veil { height: 52%; }
+.shop-strip.mini .shop-text { left: 6px; right: 4px; bottom: 5px; gap: 0; }
+.shop-strip.mini .shop-name { font-size: 11px; line-height: 1.25; gap: 2px; }
+.shop-strip.mini .shop-name svg { width: 12px; height: 12px; }
+.shop-strip.mini .shop-sub { font-size: 11px; line-height: 1.25; }
+.shop-strip.mini .shop-sub small { display: none; }
+.shop-strip.mini .shop-none { flex: none; align-self: center; margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--c-muted); }
+.shop-pull { position: absolute; left: var(--sp-3); top: 50%; margin-top: -20px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--c-ink); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2); pointer-events: none; transition: background-color 0.15s, color 0.15s; }
+.shop-pull.armed { background: var(--c-navy); color: #fff; animation: shop-pull-armed 0.22s ease-out; }
+@keyframes shop-pull-armed { 40% { scale: 1.12; } }
+.shop-pull.let-go { transition: opacity 0.2s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* the strip goes back where it was the way a pulled list does: following the finger with no lag while held,
+   easing home when let go. The phone's own bounce at the strip's start is off, or it would move twice */
+.shop-strip.mini { overscroll-behavior-x: none; transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.shop-strip.mini.pulling { transition: none; }
+.shop-dots { transition: opacity 0.15s; }
+.shop-bare-chip { display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin: 4px 0 8px; }
+/* the looks, quietly (Tai 2026-12-11): three dots at the left edge, in the strip's gutter, the look shown long and
+   dark; and for two seconds when the strip opens or the look changes, a few words over the first card */
+.shop-dots { position: absolute; left: var(--sp-3); top: 50%; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translateY(-50%); pointer-events: none; }
+.shop-dots i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--c-navy); opacity: 0.3; transition: height 0.2s, opacity 0.2s; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+.shop-dots i.on { height: 14px; opacity: 1; }
+.shop-hint { position: absolute; left: var(--sp-3); bottom: calc(100% - 10px + var(--sp-3)); height: 24px; display: flex; align-items: center; padding: 0 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.9); color: var(--c-ink); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); pointer-events: none; animation: shop-hint 2.4s ease both; }
+@keyframes shop-hint { 0% { opacity: 0; transform: translateY(4px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shop-hint { animation: shop-hint-still 2.4s step-end both; } @keyframes shop-hint-still { 100% { opacity: 0; } } }
+
+/* the bar, thinner (Tai 2026-12-11): 48 high, its buttons 36 inside 6 of padding (their round ends, 18, run
+   parallel to the bar's, 24: what "too tight" was at 40 in 4), 10 between buttons, the words 18 in from the left as
+   the button's half-height is at the right. A finger still has the bar's whole height on each button (the tap
+   audit's 44 px floor): an unseen area runs out to the bar's top and bottom edges */
+.plan-bar .primary.next { position: relative; min-height: 36px; padding: 0 18px; }
+.plan-bar .primary.next::before, .plan-back::before, .bar-tool::before { content: ''; position: absolute; inset: -6px 0; }
+
+/* ---- the catalog (Tai 2026-12-11): every tile at once, a white panel in the middle of the screen with room at its
+   sides ("not full like this") and tight spacing ("the padding and margins not too wide"): 16 from the screen's
+   sides, from under the step pill to 8 over the bar, 12 inside, 8 between tiles; the 3D view dimmed round it. A
+   tile's details and a brand's page come up in the same panel. The bar stays on top. */
+.dock .plan-bar { position: relative; z-index: 2; }
+.cat { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; padding: calc(env(safe-area-inset-top) + 72px) 16px calc(env(safe-area-inset-bottom) + 12px + 48px + 8px); background: rgba(15, 23, 42, 0.32); pointer-events: auto; animation: cat-in 0.2s ease-out both; }
+@keyframes cat-in { from { opacity: 0; } }
+/* as tall as what is in it (a tile's details), never past the room between the step pill and the bar (the whole
+   catalog fills it), in the middle of that room */
+.cat-panel { position: relative; width: 100%; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; background: var(--c-surface); box-shadow: 0 12px 40px rgba(15, 23, 42, 0.28); animation: cat-pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes cat-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.cat-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px 12px; }
+.cat-title { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.cat-title b { font-size: 15px; font-weight: 700; color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-title small { font-size: 12px; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-btn { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #eef1f5; color: var(--c-ink); }
+.cat-btn::before { content: ''; position: absolute; inset: -6px; }
+.cat-btn:active { background: #e1e6ed; }
+.cat-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 12px; animation: cat-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes cat-up { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .cat, .cat-panel, .cat-body { animation: none; } }
+/* the whole catalog has no head: the first look's name 12 from the panel's top, as its sides */
+.cat-panel.bare .cat-body { padding-top: 12px; }
+/* swiped down: follows the finger with no lag, goes back up or away easing */
+.cat-panel { transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
+.cat-panel.dragging { transition: none; }
+.cat-panel.leaving { transform: translateY(70%); opacity: 0; transition: transform 0.22s ease-in, opacity 0.22s ease-in; }
+.cat { transition: background-color 0.22s; }
+/* ---- the catalog as a lookbook (Tai 2026-12-11, picked from three: docs/design/catalog-directions.html): a
+   home-decor magazine's rhythm, one tile the panel's width then two upright side by side; every picture whole with
+   nothing on it, the words under it; the app's own font (Tai: no new font), light and large for the looks. */
+.cat-body { padding-left: 16px; padding-right: 16px; padding-top: 6px; }
+.cat-panel.bare .cat-body { padding-top: 16px; padding-bottom: 20px; }
+/* one set of spaces (Tai 2026-12-11): picture to words 8, row to row 24, a pair 12 apart, look to look 32 */
+.cat-sec + .cat-sec { margin-top: 32px; }
+/* a look's head as a magazine's section head: a thin dark rule over it, the name medium-bold, its count small at the
+   right; it stays at the panel's top while its look scrolls by */
+.lb-head { position: sticky; top: -16px; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 10px 0 8px; border-top: 1px solid var(--c-ink); background: var(--c-surface); transition: box-shadow 0.15s; }
+/* the first look: the panel's edge is its rule */
+.cat-sec:first-child .lb-head { border-top: 0; padding-top: 0; }
+.lb-head.stuck { border-top-color: transparent; box-shadow: 0 1px 0 var(--c-line); }
+.lb-head h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--c-ink); }
+.lb-head span { font-size: 12px; color: var(--c-muted); }
+.lb-row { margin-bottom: 24px; }
+.lb-row.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cat-sec .lb-row:last-child { margin-bottom: 0; }
+.lb-item { display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--c-ink); }
+.lb-pic { position: relative; display: block; overflow: hidden; border-radius: 6px; background-size: cover; background-position: center; aspect-ratio: 4 / 5; }
+.lb-item.big .lb-pic { aspect-ratio: 16 / 10; }
+.lb-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the one laid: a navy line 2 px inside the picture's edge, true to its corners, and a solid navy check by its name */
+.lb-item.on .lb-pic::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--c-navy); pointer-events: none; }
+.lb-item:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 4px; border-radius: 6px; }
+/* under every picture, big or half: the name the whole width, then its price at the left and its size and finish at
+   the right (in half width, the size and finish go under the price when both will not fit on one line) */
+.lb-cap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1px 8px; margin-top: 8px; }
+.lb-cap .lb-name { flex: 1 0 100%; }
+.lb-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.lb-name span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb-name svg { flex: none; color: #fff; fill: var(--c-navy); }
+.lb-price { font-size: 13px; font-weight: 500; line-height: 1.35; white-space: nowrap; }
+.lb-price small { margin-left: 2px; font-size: 10.5px; font-weight: 400; color: var(--c-muted); }
+.lb-meta { font-size: 11px; line-height: 1.35; color: var(--c-muted); white-space: nowrap; }
+/* a tile's details: its picture the panel's width, the words under it */
+.cat .shop-detail { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 2px 0 0; }
+.cat .shop-hero { aspect-ratio: 4 / 3; border-radius: 12px; }
+.cat .shop-detail-text { gap: 3px; }
+.cat .shop-use, .cat .shop-inuse { margin-top: 2px; }
+/* "not tiled" on the bar, pressed: dark */
+.bar-tool.on { background: var(--c-ink); color: #fff; }
+/* one tool (the tile step's "not tiled"): no rule before it, it sits as a peer of ‹ (and the room's name keeps 7 px) */
+.plan-bar-tools:has(> :only-child) { border-left: 0; padding-left: 0; }
+/* no scrollbar in the catalog (Tai 2026-12-11): the tiles alone */
+.cat-body { scrollbar-width: none; }
+.cat-body::-webkit-scrollbar { display: none; }

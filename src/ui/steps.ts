@@ -9,6 +9,17 @@ export type Step = (typeof STEP)[keyof typeof STEP];
 export const editsPlan = (s: number) => s === STEP.plan || s === STEP.extras;
 
 /**
+ * The extras step (stairs, balcony, doors) is off for the first release (meeting 2026-12-11: floor first, walls
+ * and extras in a later phase; rails and stairs come next). Its code stays: true brings the step back.
+ */
+export const SHOW_EXTRAS = false;
+/** The steps on screen, in order. */
+export const STEPS_SHOWN: readonly Step[] = SHOW_EXTRAS ? [STEP.plan, STEP.extras, STEP.tile, STEP.pattern, STEP.price] : [STEP.plan, STEP.tile, STEP.pattern, STEP.price];
+/** The step after (or before) this one on screen; the last (first) stays. */
+export const stepAfter = (s: number): Step => STEPS_SHOWN[Math.min(STEPS_SHOWN.length - 1, STEPS_SHOWN.indexOf(s as Step) + 1)];
+export const stepBefore = (s: number): Step => STEPS_SHOWN[Math.max(0, STEPS_SHOWN.indexOf(s as Step) - 1)];
+
+/**
  * The pattern close-up stays put when the sheet under it grows or shrinks by a few lines (a hint going, a
  * warning coming with a pattern): tried patterns one after another, the view zoomed in and out (Tai 2026-12-11).
  */

@@ -234,3 +234,5 @@ export const products: Product[] = [
 export const brandOf = (p: Product) => brands.find((b) => b.id === p.brandId)!;
 
 export const pricePerM2 = (p: Product) => (p.priceUnit === 'box' ? p.priceThb / p.m2PerBox : p.priceThb);
+/** What one box costs: what the shopper buys (meeting 2026-12-11: tiles are priced by the box, not the m²; laying stays by the m²). */
+export const pricePerBox = (p: Product) => (p.priceUnit === 'box' ? p.priceThb : p.priceThb * p.m2PerBox);

@@ -68,7 +68,7 @@ export function PlanBar(props: {
       {props.tools?.length ? (
         <div className="plan-bar-tools">
           {props.tools.map((t) => (
-            <button key={t.key} type="button" className={t.danger ? 'bar-tool danger' : 'bar-tool'} aria-label={t.label} title={t.label} disabled={t.disabled} onClick={t.onClick}>
+            <button key={t.key} type="button" className={`bar-tool${t.danger ? ' danger' : ''}${t.pressed ? ' on' : ''}`} aria-label={t.label} title={t.label} aria-pressed={t.pressed} disabled={t.disabled} onClick={t.onClick}>
               <t.icon size={20} aria-hidden="true" />
             </button>
           ))}

@@ -1,11 +1,11 @@
-import { Ban, BadgeCheck, Check, ChevronLeft, ChevronRight, Copy, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { BadgeCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, LayoutGrid } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SheetGrab } from './Sheet';
-import { brandOf, brands, pricePerM2, products } from '../catalog/demo';
+import { brandOf, brands, pricePerBox, products } from '../catalog/demo';
 import { effectiveRules } from '../catalog/rules';
 import type { Brand, Look, Product } from '../catalog/types';
 import { T } from '../text';
-import { boxesFor, filterCount, NO_FILTER, shopList, sizeOptions, type ShopFilter } from './shop';
+import { boxesFor, lookRows, NO_FILTER, shopList, type ShopFilter } from './shop';
 import { useSwatch } from './swatch';
 
 /*
@@ -14,7 +14,8 @@ import { useSwatch } from './swatch';
  * the room has a tile. Few words: the tile, its brand on it, its price.
  */
 
-type View = { at: 'tiles' } | { at: 'brand'; id: string } | { at: 'detail'; id: string; back: View };
+/** What the catalog shows; `back: null`, a tile's details opened from the strip: back closes the catalog. */
+type View = { at: 'tiles' } | { at: 'brand'; id: string } | { at: 'detail'; id: string; back: View | null };
 
 /** The looks, in the order a swipe up goes through them (Tai 2026-12-11: up and down change the look). */
 const LOOKS: Look[] = ['wood', 'stone', 'plain'];
@@ -57,7 +58,7 @@ function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: 
   const b = brandOf(p);
   return (
     <div className={`shop-card${props.on ? ' on' : ''}`}>
-      <button type="button" className="shop-pick" aria-pressed={props.on} aria-label={`${p.name} ${T.baht(pricePerM2(p))}${T.perM2}${props.on ? ` · ${T.shop.details}` : ''}`} onClick={props.on ? props.onInfo : props.onPick}>
+      <button type="button" className="shop-pick" aria-pressed={props.on} aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`} onClick={props.on ? props.onInfo : props.onPick}>
         <Pic p={p} className="shop-pic" badge={false} />
         <span className="shop-veil" aria-hidden="true" />
         <span className="shop-text">
@@ -66,8 +67,8 @@ function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: 
             {props.on && <BadgeCheck size={16} aria-hidden="true" />}
           </b>
           <span className="shop-sub num">
-            {T.baht(pricePerM2(p))}
-            <small>{T.perM2}</small>
+            {T.baht(pricePerBox(p))}
+            <small>{T.perBox}</small>
           </span>
         </span>
       </button>
@@ -81,15 +82,37 @@ function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: 
   );
 }
 
-function Chips<V extends string>(props: { options: { value: V; label: string }[]; on: (v: V) => boolean; onTap: (v: V) => void; label: string }) {
+/**
+ * One tile in the catalog (Tai 2026-12-11, "lookbook": a home-decor magazine's rhythm): its picture whole, nothing
+ * over it, and under it its name (the serif of the catalog's titles), its size and finish, its price a box. Big: the
+ * picture the panel's width; else half of it, upright. A tap lays it; the one laid has a navy ring and a check, and a
+ * second tap opens its details.
+ */
+function LookItem(props: { p: Product; big: boolean; on: boolean; onPick: () => void; onInfo: () => void }) {
+  const { p } = props;
   return (
-    <div className="shop-chips" role="group" aria-label={props.label}>
-      {props.options.map((o) => (
-        <button key={o.value} type="button" className="shop-chip" aria-pressed={props.on(o.value)} onClick={() => props.onTap(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      className={`lb-item${props.big ? ' big' : ''}${props.on ? ' on' : ''}`}
+      aria-pressed={props.on}
+      aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`}
+      onClick={props.on ? props.onInfo : props.onPick}
+    >
+      <Pic p={p} className="lb-pic" badge={false} />
+      <span className="lb-cap">
+        <b className="lb-name">
+          <span>{p.name}</span>
+          {props.on && <CircleCheck size={16} aria-hidden="true" />}
+        </b>
+        <span className="lb-price num">
+          {T.baht(pricePerBox(p))}
+          <small>{T.perBox}</small>
+        </span>
+        <span className="lb-meta">
+          {T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}&ensp;{T.finish[p.finish]}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -107,7 +130,11 @@ export function StepSheet(props: { label: string; onClose: () => void; children:
   );
 }
 
-const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+/** How far the strip follows a finger pulling past its start: half its speed up to where letting go opens the
+ *  filter (36 px there: the 40 px icon then sits 12 from the screen's edge and 12 from the first card), a tenth of
+ *  it beyond, never past 52. */
+export const pullShift = (px: number, open: number) =>
+  px <= open ? px / 2 : Math.min(open / 2 + 16, open / 2 + (px - open) / 10);
 
 export function ShopSheet(props: {
   room: string;
@@ -122,11 +149,6 @@ export function ShopSheet(props: {
   patternDue?: boolean;
   /** Use this room's tile and pattern in others too; undefined with one room. */
   onApply?: () => void;
-  /** The room is not tiled already: no "not tiled" to offer. */
-  bare?: boolean;
-  onNoTile: () => void;
-  /** The "not tiled" button's words (a stair's are its own). */
-  noTileLabel?: string;
   onClose: () => void;
 }) {
   const { current } = props;
@@ -135,20 +157,153 @@ export function ShopSheet(props: {
   const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, look: current?.look ?? 'wood' }));
   // which way the last look change went, for the strip's slide in
   const [went, setWent] = useState<'up' | 'down' | null>(null);
-  const [filters, setFilters] = useState(false);
+  // the whole catalog, in the middle of the screen (Tai 2026-12-11): what a pull past the strip's start opens
+  const [full, setFull] = useState(false);
   const list = useMemo(() => shopList(products, f), [f]);
-  const sizes = useMemo(() => sizeOptions(products), []);
-  const info = (p: Product) => setView({ at: 'detail', id: p.id, back: view });
+  const info = (p: Product) => {
+    setView({ at: 'detail', id: p.id, back: full ? view : null });
+    setFull(true);
+  };
+  const closeFull = () => {
+    setFull(false);
+    setView({ at: 'tiles' });
+  };
+  // out of the catalog with no close button (Tai 2026-12-11): a swipe down on the panel, as an iOS card is put
+  // away (only from the top of what is in it, so it never fights scrolling the tiles), or a tap on the dim round it.
+  // The panel follows the finger down and the dim lifts with it; let go past 80 px or with a flick, it slides away;
+  // short of that it goes back up.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const dragged = useRef(false);
+  const closeRef = useRef(closeFull);
+  closeRef.current = closeFull;
+  // re-checks, after the catalog's page changes, whether the swipe-down may hold the finger (set in the effect below)
+  const atTopRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    let x0 = 0, y0 = 0, lastY = 0, lastT = 0, vy = 0, dy = 0;
+    let armed = false, on = false;
+    const start = (x: number, y: number) => {
+      x0 = x;
+      y0 = lastY = y;
+      lastT = performance.now();
+      vy = dy = 0;
+      on = false;
+      armed = (el.querySelector<HTMLElement>('.cat-body')?.scrollTop ?? 0) <= 0;
+    };
+    const move = (x: number, y: number, e: Event) => {
+      if (!armed) return;
+      const d = y - y0;
+      if (!on) {
+        // mostly down, from the top: the panel's; up or sideways first: the tiles' (scroll), not a swipe
+        if (d > 8 && d > Math.abs(x - x0)) {
+          on = true;
+          dragged.current = true;
+          setDragging(true);
+        } else {
+          if (d < -8 || Math.abs(x - x0) > 12) armed = false;
+          return;
+        }
+      }
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      vy = (y - lastY) / Math.max(1, now - lastT);
+      lastY = y;
+      lastT = now;
+      dy = Math.max(0, d - 8);
+      setDrop(dy);
+    };
+    const end = () => {
+      armed = false;
+      if (!on) return;
+      on = false;
+      setDragging(false);
+      // the click that comes with this release is not a tap on a tile
+      window.setTimeout(() => (dragged.current = false), 60);
+      if (dy > 80 || vy > 0.6) {
+        setLeaving(true);
+        window.setTimeout(() => {
+          setLeaving(false);
+          setDrop(0);
+          closeRef.current();
+        }, 220);
+      } else setDrop(0);
+    };
+    const ts = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY);
+    const tm = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
+    const md = (e: MouseEvent) => start(e.clientX, e.clientY);
+    const mm = (e: MouseEvent) => e.buttons === 1 && move(e.clientX, e.clientY, e);
+    el.addEventListener('touchstart', ts, { passive: true });
+    // A touchmove that may stop the scroll makes iOS wait for it on every move before it scrolls, and the tiles stick
+    // (Tai 2026-12-11, "scrolling is hard"). The swipe-down only ever starts at the top of the list, so it holds the
+    // finger only then: scrolled down, nothing waits and the list scrolls on its own.
+    let holding = false;
+    const atTop = () => {
+      const top = (el.querySelector<HTMLElement>('.cat-body')?.scrollTop ?? 0) <= 0;
+      if (top === holding) return;
+      holding = top;
+      if (top) el.addEventListener('touchmove', tm, { passive: false });
+      else el.removeEventListener('touchmove', tm);
+    };
+    atTopRef.current = atTop;
+    atTop();
+    // the looks' heads held at the top get a light rule under them (their own rule above is lost in the panel's
+    // corner): looked at once a frame at most, not on every scroll event
+    let frame = 0;
+    const heads = () => {
+      frame = 0;
+      const body = el.querySelector<HTMLElement>('.cat-body');
+      if (!body) return;
+      const top = body.getBoundingClientRect().top;
+      body.querySelectorAll<HTMLElement>('.lb-head').forEach((h) => h.classList.toggle('stuck', body.scrollTop > 0 && h.getBoundingClientRect().top - top < 1));
+    };
+    const scrolled = () => {
+      atTop();
+      if (!frame) frame = requestAnimationFrame(heads);
+    };
+    el.addEventListener('scroll', scrolled, { capture: true, passive: true });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('mousedown', md);
+    window.addEventListener('mousemove', mm);
+    window.addEventListener('mouseup', end);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', scrolled, { capture: true });
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('mousedown', md);
+      window.removeEventListener('mousemove', mm);
+      window.removeEventListener('mouseup', end);
+    };
+  }, [full]);
+  const pageKey = view.at === 'tiles' ? 'tiles' : `${view.at}:${view.id}`;
+  // a new page of the catalog starts at its top: the swipe-down may hold the finger again
+  useLayoutEffect(() => atTopRef.current(), [pageKey, full]);
   const card = (p: Product) => (
-    <TileCard key={p.id} p={p} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} onBrand={view.at === 'brand' ? undefined : () => setView({ at: 'brand', id: p.brandId })} />
+    <TileCard key={p.id} p={p} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
   );
-  /** A brand page's or a tile's head: back, what it is (no close: the handle puts the sheet away). */
-  const subHead = (title: string, back: () => void, sub?: string) => (
-    <div className="shop-bar">
-      <button type="button" className="shop-icon" aria-label={T.prev} title={T.prev} onClick={back}>
+  const lookbook = (items: Product[]) =>
+    lookRows(items).map((row) => (
+      <div key={row[0].id} className={row.length === 1 ? 'lb-row' : 'lb-row pair'}>
+        {row.map((p) => (
+          <LookItem key={p.id} p={p} big={row.length === 1} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
+        ))}
+      </div>
+    ));
+  /** A brand's page's or a tile's head: back to where it came from, and what it is (no close: a swipe down, or a tap
+   *  round the panel, puts the catalog away). */
+  const catHead = (title: string, back: () => void, sub?: string) => (
+    <div className="cat-head">
+      <button type="button" className="cat-btn" aria-label={T.prev} title={T.prev} onClick={back}>
         <ChevronLeft size={20} aria-hidden="true" />
       </button>
-      <span className="shop-bar-title">
+      <span className="cat-title">
         <b>{title}</b>
         {sub && <small>{sub}</small>}
       </span>
@@ -156,16 +311,78 @@ export function ShopSheet(props: {
   );
 
   const look = (v: Look, dir: 'up' | 'down' | null = null) => {
-    setView({ at: 'tiles' });
-    setFilters(false);
     setWent(dir);
     setF({ ...f, look: v });
   };
   /** A swipe up on the strip: the next look; down: the one before (Tai 2026-12-11; sideways still slides the tiles). */
-  const swipe = (dy: number) => {
-    const at = Math.max(0, LOOKS.indexOf(f.look as Look));
-    const to = (at + (dy < 0 ? 1 : -1) + LOOKS.length) % LOOKS.length;
-    look(LOOKS[to], dy < 0 ? 'up' : 'down');
+  /** The look one step on (+1: a swipe up) or back (-1: a swipe down) from the one shown. */
+  const lookStep = (d: 1 | -1) => LOOKS[(Math.max(0, LOOKS.indexOf(f.look as Look)) + d + LOOKS.length) % LOOKS.length];
+  const swipe = (dy: number) => look(lookStep(dy < 0 ? 1 : -1), dy < 0 ? 'up' : 'down');
+  // the strip opens on the tiles: the one laid if it is there, else the first; what is left of them (the looks,
+  // the filter, "not tiled") is a slide to the left away
+  const stripRef = useRef<HTMLDivElement>(null);
+  const onStrip = !full;
+  useLayoutEffect(() => {
+    const s = stripRef.current;
+    if (!s) return;
+    const on = s.querySelector<HTMLElement>('.shop-card.on');
+    // the strip's start (the looks at the left edge); the one laid at the edge instead if it would be off screen
+    s.scrollLeft = on && on.offsetLeft - s.offsetLeft + on.offsetWidth > s.clientWidth - 24 ? on.offsetLeft - s.offsetLeft - parseFloat(getComputedStyle(s).paddingLeft || '0') : 0;
+  }, [onStrip, f.look]);
+  // the filter is out of sight (meeting 2026-12-11, Tai: "only the tiles on this face; hidden, a pull to the very
+  // end opens it, like pulling a feed to refresh"): a finger that pulls the strip on past its start shows the
+  // filter's icon coming, and let go far enough, opens the filter
+  const PULL_PX = 72;
+  // how far the finger has pulled, in px; `pull` is how near letting go opens the filter (1: it will)
+  const [pullPx, setPullPx] = useState(0);
+  const pull = Math.min(1, pullPx / PULL_PX);
+  const setPull = (v: number) => setPullPx(v);
+  const pulling = useRef<{ x: number; y: number; ok: boolean } | null>(null);
+  const pullMove = (x: number, y: number) => {
+    const p0 = pulling.current;
+    if (!p0) return;
+    const dx = x - p0.x, dy = y - p0.y;
+    // only past the start, and mostly sideways
+    if (!p0.ok || (stripRef.current?.scrollLeft ?? 0) > 1 || dx <= 0 || Math.abs(dy) > Math.abs(dx)) return setPull(0);
+    // a buzz where the phone has one, the moment letting go would open it
+    if (dx >= PULL_PX && pullPx < PULL_PX) navigator.vibrate?.(8);
+    setPull(dx);
+  };
+  // a pull is not a tap: the click a mouse sends after it does not lay the tile it began on
+  const pulled = useRef(false);
+  const pullEnd = () => {
+    const opened = pull >= 1;
+    pulled.current = pull > 0.1;
+    // only the click that comes with this release: gone by the next tap, whatever this one opened
+    if (pulled.current) window.setTimeout(() => (pulled.current = false), 60);
+    pulling.current = null;
+    setPull(0);
+    if (opened) setFull(true);
+  };
+  const pullable = {
+    onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
+      const t = e.touches[0];
+      pulling.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, ok: e.currentTarget.scrollLeft <= 1 } : null;
+    },
+    onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => pullMove(e.touches[0].clientX, e.touches[0].clientY),
+    onTouchEnd: pullEnd,
+    onTouchCancel: () => {
+      pulling.current = null;
+      setPull(0);
+    },
+    // a mouse: drag the strip's start to the right the same way
+    onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
+      pulling.current = { x: e.clientX, y: e.clientY, ok: e.currentTarget.scrollLeft <= 1 };
+    },
+    onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => e.buttons === 1 && pullMove(e.clientX, e.clientY),
+    onMouseUp: pullEnd,
+    onMouseLeave: () => pulling.current && pullEnd(),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (!pulled.current) return;
+      pulled.current = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
   };
   const from = useRef<{ x: number; y: number } | null>(null);
   const swipeable = {
@@ -185,126 +402,153 @@ export function ShopSheet(props: {
     },
   };
 
-  // the head is one row (Tai 2026-12-10: that height goes to the 3D view): the looks (Tai 2026-12-11: only the
-  // material, the brands are logos on the tiles), then "not tiled" and the filter at its right end
-  const n = filterCount(f);
-  const mainHead = (
-    <div className="shop-bar">
-      <div className="shop-chips" role="group" aria-label={T.pickTile}>
-        {LOOKS.map((v) => (
-          <button key={v} type="button" className="shop-chip" aria-pressed={view.at === 'tiles' && f.look === v} onClick={() => look(v)}>
-            {T.shop.looks[v]}
-          </button>
-        ))}
-      </div>
-      <button type="button" className="shop-icon shop-none-btn" aria-pressed={!!props.bare} aria-label={props.noTileLabel ?? T.noTile} title={props.noTileLabel ?? T.noTile} onClick={props.onNoTile}>
-        <Ban size={20} aria-hidden="true" />
-      </button>
-      <button type="button" className="shop-icon shop-filter" aria-pressed={filters} aria-label={T.shop.filter} title={T.shop.filter} onClick={() => {
-        setView({ at: 'tiles' });
-        setFilters(!filters);
-      }}>
-        <SlidersHorizontal size={18} aria-hidden="true" />
-        {n > 0 && <i className="num">{n}</i>}
-      </button>
-    </div>
-  );
-
-  let head = mainHead;
-  let body;
-  if (view.at === 'detail') {
-    const p = productById(view.id);
-    const b = brandOf(p);
-    const spare = effectiveRules(p, b).sparePercent;
-    const boxes = boxesFor(p, props.areaM2, spare);
-    head = subHead(p.name, () => setView(view.back), b.name);
-    body = (
-      <div className="shop-detail">
-        <Pic p={p} className="shop-hero" badge={false} />
-        <div className="shop-detail-text">
-          <b className="shop-price-big num">
-            {T.baht(pricePerM2(p))}
-            <small>{T.perM2}</small>
-          </b>
-          {boxes > 0 && <span className="shop-room">{T.shop.forRoom(boxes, T.baht(boxes * (p.priceUnit === 'box' ? p.priceThb : p.priceThb * p.m2PerBox)))}</span>}
-          <div className="shop-facts">
-            <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>
-            <span>{T.finish[p.finish]}</span>
-            <span>{T.shop.thick(p.thicknessMm)}</span>
-          </div>
-          <button type="button" className="shop-link" onClick={() => setView({ at: 'brand', id: b.id })}>
-            {T.shop.moreOf(b.name)}
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-        </div>
-        {current?.id === p.id ? (
-          props.onApply ? (
-            <button type="button" className="shop-use shop-apply-btn" onClick={props.onApply}>
-              <Copy size={16} aria-hidden="true" />
-              {T.applyOther}
+  // the catalog (Tai 2026-12-11: "a page to choose from at full size, every product, like a catalogue"; no filters,
+  // no "not tiled" (that is on the bar); in the middle of the screen with room at its sides, a white panel with
+  // tight spacing): every tile by look, cheapest first; a tile's details and a brand's page come up in it the same
+  // way. A tap on a tile lays it and the shop goes; a tap on the dim round it closes it, back to the strip.
+  let catalog: ReactNode = null;
+  if (full) {
+    let head: ReactNode;
+    let body: ReactNode;
+    if (view.at === 'detail') {
+      const p = productById(view.id);
+      const b = brandOf(p);
+      const spare = effectiveRules(p, b).sparePercent;
+      const boxes = boxesFor(p, props.areaM2, spare);
+      const back = view.back;
+      head = catHead(p.name, back ? () => setView(back) : closeFull, b.name);
+      body = (
+        <div className="shop-detail">
+          <Pic p={p} className="shop-hero" badge={false} />
+          <div className="shop-detail-text">
+            <b className="shop-price-big num">
+              {T.baht(pricePerBox(p))}
+              <small>{T.perBox}</small>
+            </b>
+            {boxes > 0 && <span className="shop-room">{T.shop.forRoom(boxes, T.baht(boxes * pricePerBox(p)))}</span>}
+            <div className="shop-facts">
+              <span>{T.shop.boxHolds(p.pcsPerBox, p.m2PerBox)}</span>
+              <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>
+              <span>{T.finish[p.finish]}</span>
+              <span>{T.shop.thick(p.thicknessMm)}</span>
+            </div>
+            <button type="button" className="shop-link" onClick={() => setView({ at: 'brand', id: b.id })}>
+              {T.shop.moreOf(b.name)}
+              <ChevronRight size={14} aria-hidden="true" />
             </button>
+          </div>
+          {current?.id === p.id ? (
+            props.onApply ? (
+              <button type="button" className="shop-use shop-apply-btn" onClick={props.onApply}>
+                <Copy size={16} aria-hidden="true" />
+                {T.applyOther}
+              </button>
+            ) : (
+              <span className="shop-inuse">
+                <Check size={18} aria-hidden="true" />
+                {T.shop.inUse}
+              </span>
+            )
           ) : (
-            <span className="shop-inuse">
-              <Check size={18} aria-hidden="true" />
-              {T.shop.inUse}
-            </span>
-          )
-        ) : (
-          <button type="button" className="primary shop-use" onClick={() => props.onChoose(p)}>
-            {T.shop.use}
-          </button>
-        )}
-      </div>
-    );
-  } else if (view.at === 'brand') {
-    const b = brands.find((x) => x.id === view.id)!;
-    const mine = shopList(products, { ...NO_FILTER, brands: [b.id] });
-    head = subHead(b.name, () => setView({ at: 'tiles' }), `${b.tagline} · ${T.shop.count(mine.length)}`);
-    // the brand's own page: its name is the head, not on every picture
-    body = <div className="shop-strip">{mine.map((p) => card(p))}</div>;
-  } else if (filters) {
-    body = (
-      <div className="shop-filters">
-        <small>{T.shop.brands}</small>
-        <Chips label={T.shop.brands} options={brands.map((b) => ({ value: b.id, label: b.name }))} on={(v) => f.brands.includes(v)} onTap={(v) => setF({ ...f, brands: toggle(f.brands, v) })} />
-        <small>{T.shop.sizes}</small>
-        <Chips label={T.shop.sizes} options={sizes.map((s) => ({ value: s, label: s.replace('x', '×') }))} on={(v) => f.sizes.includes(v)} onTap={(v) => setF({ ...f, sizes: toggle(f.sizes, v) })} />
-        <small>{T.shop.order}</small>
-        <Chips
-          label={T.shop.order}
-          options={[
-            { value: 'price-asc' as const, label: T.shop.cheapFirst },
-            { value: 'price-desc' as const, label: T.shop.dearFirst },
-          ]}
-          on={(v) => f.sort === v}
-          onTap={(v) => setF({ ...f, sort: v })}
-        />
-        <div className="shop-filter-foot">
-          <button type="button" className="shop-link" onClick={() => setF({ ...NO_FILTER, look: f.look })}>
-            {T.shop.clear}
-          </button>
-          <button type="button" className="primary" onClick={() => setFilters(false)}>
-            {T.shop.showN(list.length)}
-          </button>
+            <button type="button" className="primary shop-use" onClick={() => props.onChoose(p)}>
+              {T.shop.use}
+            </button>
+          )}
         </div>
-      </div>
-    );
-  } else {
-    // the tiles tried lately first (the way back on this step, which has no undo), then the rest
-    const recent = props.recent.filter((p) => p.id !== current?.id && list.some((q) => q.id === p.id));
-    const rest = list.filter((p) => !recent.some((q) => q.id === p.id));
-    body = (
-      <div key={f.look} className={`shop-strip${went ? ` went-${went}` : ''}`} {...swipeable}>
-        {recent.map((p) => card(p))}
-        {rest.length ? rest.map((p) => card(p)) : <p className="shop-none">{T.shop.none}</p>}
+      );
+    } else if (view.at === 'brand') {
+      const b = brands.find((x) => x.id === view.id)!;
+      const mine = shopList(products, { ...NO_FILTER, brands: [b.id] });
+      head = catHead(b.name, () => setView({ at: 'tiles' }), `${b.tagline} · ${T.shop.count(mine.length)}`);
+      body = lookbook(mine);
+    } else {
+      head = null;
+      body = LOOKS.map((v) => {
+        const items = shopList(products, { ...NO_FILTER, look: v });
+        return items.length ? (
+          <section key={v} className="cat-sec" aria-label={T.looks[v]}>
+            <header className="lb-head">
+              <h3>{T.looks[v]}</h3>
+              <span>{T.shop.count(items.length)}</span>
+            </header>
+            {lookbook(items)}
+          </section>
+        ) : null;
+      });
+    }
+    catalog = (
+      <div
+        className="cat"
+        style={drop || leaving ? { backgroundColor: `rgba(15, 23, 42, ${leaving ? 0 : 0.32 * Math.max(0, 1 - drop / 400)})` } : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${T.pickTile} · ${props.room}`}
+        onClick={(e) => {
+          // a tap on the dim round the panel: back to the strip
+          if (e.target === e.currentTarget) closeFull();
+        }}
+      >
+        <div
+          ref={panelRef}
+          className={`cat-panel${view.at === 'tiles' ? ' bare' : ''}${dragging ? ' dragging' : ''}${leaving ? ' leaving' : ''}`}
+          style={drop && !leaving ? { transform: `translateY(${Math.round(drop)}px)` } : undefined}
+          onClickCapture={(e) => {
+            if (!dragged.current) return;
+            dragged.current = false;
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+        >
+        {head}
+        {/* a new page slides up in place; the dim behind stays */}
+        <div
+          key={pageKey}
+          className="cat-body"
+        >
+          {body}
+        </div>
+        </div>
       </div>
     );
   }
 
+  // the shop's first face (meeting 2026-12-11, Tai: as little of the screen as can be, no frame of any kind, no
+  // row on top): small tile cards floating over the 3D view, nothing round them; the catalog is a pull past the
+  // strip's start away. A tile tapped is laid and the strip goes; the one laid tapped again opens its details
+  const recent = props.recent.filter((p) => p.id !== current?.id && list.some((q) => q.id === p.id));
+  const rest = list.filter((p) => !recent.some((q) => q.id === p.id));
   return (
-    <StepSheet label={`${T.pickTile} · ${props.room}`} onClose={props.onClose}>
-      {head}
-      <div className="sheet-body shop-body">{body}</div>
-    </StepSheet>
+    <>
+      <div className="shop-float" role="dialog" aria-label={`${T.pickTile} · ${props.room}`}>
+        {/* the looks, quietly (Tai 2026-12-11: the capsule was clutter): a few words for two seconds when the strip
+            opens or the look changes, then only three dots at the left edge, the look shown the long one, in the
+            order a swipe goes (up: the one below) */}
+        <span key={f.look} className="shop-hint" aria-live="polite">
+          {T.shop.swipeLooks(T.shop.looks[f.look as Look])}
+        </span>
+        <span className="shop-dots" aria-hidden="true" style={pull ? { opacity: Math.max(0, 1 - 3 * pull) } : undefined}>
+          {LOOKS.map((v) => (
+            <i key={v} className={v === f.look ? 'on' : undefined} />
+          ))}
+        </span>
+        {/* shown only while the strip is pulled past its start: what letting go opens (the catalog: a grid). The
+            cards give way at half the finger's speed, enough at the point of opening for the icon to sit 12 from the
+            edge and 12 from the first card, and past it they hardly move (a rubber band, as iOS pulls past an end);
+            the icon comes up in the room they leave, the dots fading out of its way, and turns navy once letting go
+            will open it */}
+        <span className={`shop-pull${pull >= 1 ? ' armed' : ''}${pulling.current ? '' : ' let-go'}`} aria-hidden="true" style={{ opacity: pull, transform: `translateX(${Math.round((pull - 1) * 12)}px) scale(${0.5 + 0.5 * pull})` }}>
+          <LayoutGrid size={18} />
+        </span>
+        <div ref={stripRef} key={f.look} className={`shop-strip mini${went ? ` went-${went}` : ''}${pulling.current && pullPx ? ' pulling' : ''}`} style={pullPx ? { transform: `translateX(${Math.round(pullShift(pullPx, PULL_PX))}px)` } : undefined} {...swipeable} {...pullable}>
+          {recent.map((p) => card(p))}
+          {rest.length ? rest.map((p) => card(p)) : <p className="shop-none">{T.shop.none}</p>}
+        </div>
+        {/* the keyboard's and a screen reader's way to what the pull opens (out of sight) */}
+        <button type="button" className="sr-only" onClick={() => setFull(true)}>
+          {T.shop.seeAll}
+        </button>
+      </div>
+      {catalog}
+    </>
   );
 }

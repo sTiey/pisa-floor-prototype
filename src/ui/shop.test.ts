@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { brands, pricePerM2, products } from '../catalog/demo';
-import { boxesFor, filterCount, NO_FILTER, shopList, sizeKey, sizeOptions } from './shop';
+import { describe, expect, it, test } from 'vitest';
+import { brands, pricePerBox, products } from '../catalog/demo';
+import { boxesFor, filterCount, lookRows, NO_FILTER, shopList, sizeKey, sizeOptions } from './shop';
 
 describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filter)', () => {
   test('the demo shop has five brands and twenty tiles', () => {
@@ -11,14 +11,14 @@ describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filte
   test('no filter: every tile, cheapest first', () => {
     const list = shopList(products, NO_FILTER);
     expect(list).toHaveLength(20);
-    for (let i = 1; i < list.length; i++) expect(pricePerM2(list[i])).toBeGreaterThanOrEqual(pricePerM2(list[i - 1]));
+    for (let i = 1; i < list.length; i++) expect(pricePerBox(list[i])).toBeGreaterThanOrEqual(pricePerBox(list[i - 1]));
   });
 
   test('a look, brands and sizes narrow it; dearest first turns it round', () => {
     const list = shopList(products, { ...NO_FILTER, look: 'stone', brands: ['a', 'd'], sort: 'price-desc' });
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((p) => p.look === 'stone' && (p.brandId === 'a' || p.brandId === 'd'))).toBe(true);
-    for (let i = 1; i < list.length; i++) expect(pricePerM2(list[i])).toBeLessThanOrEqual(pricePerM2(list[i - 1]));
+    for (let i = 1; i < list.length; i++) expect(pricePerBox(list[i])).toBeLessThanOrEqual(pricePerBox(list[i - 1]));
     const sq = shopList(products, { ...NO_FILTER, sizes: ['60x60'] });
     expect(sq.every((p) => sizeKey(p) === '60x60')).toBe(true);
   });
@@ -41,5 +41,21 @@ describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filte
     const p = products.find((x) => x.m2PerBox === 1.44)!;
     expect(boxesFor(p, 12, 5)).toBe(Math.ceil((12 * 1.05) / 1.44));
     expect(boxesFor(p, 0, 5)).toBe(0);
+  });
+});
+
+describe('lookRows', () => {
+  const sizes = (n: number) => lookRows(Array.from({ length: n }, (_, i) => i)).map((r) => r.length);
+  it('goes big, pair, big, pair', () => {
+    expect(sizes(3)).toEqual([1, 2]);
+    expect(sizes(9)).toEqual([1, 2, 1, 2, 1, 2]);
+  });
+  it('makes a lone one left at the end big, never half a pair', () => {
+    expect(sizes(2)).toEqual([1, 1]);
+    expect(sizes(8)).toEqual([1, 2, 1, 2, 1, 1]);
+  });
+  it('keeps every item once, in order', () => {
+    expect(lookRows([1, 2, 3, 4, 5]).flat()).toEqual([1, 2, 3, 4, 5]);
+    expect(lookRows([])).toEqual([]);
   });
 });

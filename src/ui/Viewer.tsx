@@ -43,6 +43,8 @@ export function Viewer(props: {
   focusRoom?: string | null;
   /** Metres of the focused room's floor to fill the view (0: all of it). */
   focusSpan?: number;
+  /** The view stays put while the sheet under it grows or shrinks by a line or two (the pattern step). */
+  steady?: boolean;
   /** Bumped for a new plan: the whole of it is fitted in the view it is in. */
   fitKey: number;
   insets: Insets;
@@ -50,7 +52,7 @@ export function Viewer(props: {
   overlay: (scene: FloorScene) => ReactNode;
 }) {
   const [scene, setScene] = useState<FloorScene | null>(null);
-  const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, focusRoom = null, focusSpan = 0, insets, host } = props;
+  const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, focusRoom = null, focusSpan = 0, steady = false, insets, host } = props;
 
   useEffect(() => {
     if (!host) return;
@@ -69,6 +71,7 @@ export function Viewer(props: {
   useEffect(() => scene?.setAnnotations(annotations.dims, annotations.doors, annotations.outline, annotations.spots ?? null), [scene, annotations]);
   useEffect(() => scene?.setInsets(insets), [scene, insets]);
   useEffect(() => scene?.setFocus(focusRoom, focusSpan), [scene, focusRoom, focusSpan]);
+  useEffect(() => scene?.setSteady(steady), [scene, steady]);
   useEffect(() => scene?.setView(view), [scene, view]);
   // a new plan (fitKey) is fitted whole; edits never move the camera (Tai 2026-12-08: no zooming out by itself)
   // eslint-disable-next-line react-hooks/exhaustive-deps

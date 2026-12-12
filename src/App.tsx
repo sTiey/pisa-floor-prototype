@@ -1,9 +1,9 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { brandOf, pricePerM2 } from './catalog/demo';
+import { brandOf, pricePerBox } from './catalog/demo';
 import { effectiveRules } from './catalog/rules';
 import type { Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
-import { AlignHorizontalSpaceAround, AppWindow, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, Minus, MoveVertical, Plus, Redo2, RotateCw, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
+import { AlignHorizontalSpaceAround, AppWindow, Ban, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, Minus, MoveVertical, Plus, Redo2, RotateCw, SeparatorVertical, SquarePlus, SquareSquare, Store, Trash2, Undo2 } from 'lucide-react';
 import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
@@ -28,7 +28,7 @@ import { canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStat
 import { box as rect, defaultFinish, MAX_SPAN_MM, newId, newPlan, type Opening, type Plan, type PlanRoom } from './plan/types';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode } from './render/scene';
-import { SHEET_LINES_PX, STEP, editsPlan } from './ui/steps';
+import { SHEET_LINES_PX, STEP, STEPS_SHOWN, editsPlan, stepAfter, stepBefore } from './ui/steps';
 import { fmt, T } from './text';
 import { Switch } from './ui/controls';
 import { Keypad, type KeypadSpec } from './ui/Keypad';
@@ -652,6 +652,16 @@ export default function App() {
       return;
     }
     if (!scene) return;
+    // the patterns keep the view the step had: no turn to look down (meeting 2026-12-11: no zoom, no change of
+    // view on the pattern step); come from a sheet that looked down, the view before it comes back
+    if (sheet === 'pattern') {
+      if (viewBeforeSheet.current) setView(viewBeforeSheet.current);
+      // the room under the sheet: framed again above it, from the same side and slope (no turn); a pattern
+      // tapped (a warning line more or less) moves nothing
+      else if (grew >= SHEET_LINES_PX && !scene.roomInView(room.id)) scene.setView();
+      viewBeforeSheet.current = null;
+      return;
+    }
     // already looking down for a sheet: a taller or shorter one gets the floor fitted to the band it leaves
     if (viewBeforeSheet.current) {
       // the pattern close-up stays put for a line or two more or less (SHEET_LINES_PX)
@@ -742,8 +752,10 @@ export default function App() {
     const up = want && status === want ? (want === 'open' ? 'tile' : 'pattern') : null;
     setRoomCard(i === STEP.tile && !up);
     // with a sheet up, look down at the floor straight away (the step's own view comes back when it closes)
-    viewBeforeSheet.current = up ? stepView(i) : null;
-    setView(up ? 'top' : stepView(i));
+    // (the patterns keep the step's own view: see the sheet effect)
+    const down = up && up !== 'pattern';
+    viewBeforeSheet.current = down ? stepView(i) : null;
+    setView(down ? 'top' : stepView(i));
     setSheet(i === STEP.price ? 'price' : up);
     setPad(null);
     setSel(null);
@@ -905,7 +917,9 @@ export default function App() {
       // a room not chosen yet: straight to its shop; one chosen: its card
       const open = rid && roomStatus(plan.rooms.find((r) => r.id === rid)!) === 'open';
       setRoomCard(!!rid && !open);
+      // the shop has no handle (it floats, no frame): a tap on the view puts it away, unless the room needs its tile
       if (open) openSheet('tile');
+      else if (sheet === 'tile' || sheet === 'stairTile') setSheet(null);
     }
     if (step === STEP.pattern) {
       // a room with a tile: its patterns; one not tiled has none
@@ -1276,8 +1290,8 @@ export default function App() {
             <span className="tile-card-foot">
               {fin && (
                 <b className="num">
-                  {T.baht(pricePerM2(product))}
-                  <small>{T.perM2}</small>
+                  {T.baht(pricePerBox(product))}
+                  <small>{T.perBox}</small>
                 </b>
               )}
               <span className="tile-card-shop">
@@ -1315,6 +1329,27 @@ export default function App() {
       }
     },
   };
+  // "not tiled" on the bar beside the room's name, the tile step only (Tai 2026-12-11: out of the shop): pressed while
+  // the room (or the stair whose shop is up) is not tiled; pressed again, it is to be tiled after all and the shop opens
+  const stairUp = sheet === 'stairTile' && selObstacle && selStair ? selObstacle : null;
+  const roomBare = roomStatus(room) === 'bare';
+  const noTileTools: CardTool[] = stairUp
+    ? [{ key: 'bare', label: T.noTileStair, icon: Ban, pressed: stairStatus(room, stairUp) === 'bare', onClick: () => {
+        if (stairStatus(room, stairUp) === 'bare') return;
+        updateRoom((x) => ({ ...x, obstacles: x.obstacles.map((q) => (q.id === stairUp.id ? { ...q, finish: null } : q)) }));
+        setSheet(null);
+        setSel(null);
+      } }]
+    : [{ key: 'bare', label: T.noTile, icon: Ban, pressed: roomBare, onClick: () => {
+        if (roomBare) {
+          updateRoom((r) => ({ ...r, noTile: false }));
+          openSheet('tile');
+          return;
+        }
+        updateRoom((r) => ({ ...r, finish: null, noTile: true }));
+        setSheet(null);
+        setRoomCard(true);
+      } }];
   const planRoomTools: CardTool[] = [
     ...(isBalcony(room)
       ? []
@@ -1626,8 +1661,8 @@ export default function App() {
           view={dView}
           // the tile step: the room being chosen for fills the view, not the whole unit (Tai 2026-12-10)
           focusRoom={step === STEP.tile || step === STEP.pattern ? room.id : null}
-          // the pattern step: close enough to read the pattern, about six tiles across (Tai 2026-12-11)
-          focusSpan={step === STEP.pattern && fin ? Math.min(4, Math.max(2.4, (6 * Math.max(product.tile.lengthMm, product.tile.widthMm)) / 1000)) : 0}
+          // the pattern step: no close-up, the view the tile step had; a pattern tapped does not move it (meeting 2026-12-11)
+          steady={step === STEP.pattern}
           fitKey={dFitKey}
           insets={insets}
           host={host}
@@ -1714,7 +1749,7 @@ export default function App() {
       <div className="topbar" ref={topRef}>
         {/* where you are; tap or slide along its bar to change step (StepPill); back and next are also in the bottom bar */}
         <span className="round-gap" />
-        <StepPill step={step} names={T.steps} onGo={goStep} />
+        <StepPill step={STEPS_SHOWN.indexOf(step as (typeof STEPS_SHOWN)[number])} names={STEPS_SHOWN.map((s) => T.steps[s])} onGo={(i) => goStep(STEPS_SHOWN[i])} />
         <span className="top-actions">
           <button type="button" className="round-btn more-btn" aria-label={T.more} title={T.more} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Ellipsis size={20} aria-hidden="true" />
@@ -1746,11 +1781,14 @@ export default function App() {
         </p>
       )}
 
-      <span className="badge-sim" style={{ bottom: insets.bottom + 8 + 12 }}>
+      {/* over the tile strip: 12 over the cards, level with the strip's hint (the shop's spacing, Tai 2026-12-11) */}
+      <span className="badge-sim" style={{ bottom: insets.bottom + (sheet === 'tile' || sheet === 'stairTile' ? 12 : 8 + 12) }}>
         {T.simulated}
       </span>
 
-      <div className={`dock${(sheet || naming) && !spec ? ' docked' : ''}`} ref={dockRef}>
+      {/* the tile shop floats over the view on its own, off the bar (meeting 2026-12-11: a pop-up, not tied to the
+          bottom edge); every other sheet grows out of the bar */}
+      <div className={`dock${(sheet || naming) && !spec && sheet !== 'tile' && sheet !== 'stairTile' ? ' docked' : ''}`} ref={dockRef}>
         {naming && !spec && (
           <RoomNamePicker
             plan={plan}
@@ -1805,14 +1843,12 @@ export default function App() {
             areaM2={pq.rooms.find((r) => r.roomId === room.id)?.areaM2 ?? 0}
             current={fin ? product : null}
             recent={tried.map(productOf)}
-            onChoose={chooseProduct}
-            onApply={plan.rooms.length > 1 ? () => openSheet('apply') : undefined}
-            bare={roomStatus(room) === 'bare'}
-            onNoTile={() => {
-              updateRoom((r) => ({ ...r, finish: null, noTile: true }));
+            onChoose={(p) => {
+              // a tile tapped is laid and the shop goes: the whole screen is the 3D view again (meeting 2026-12-11)
+              chooseProduct(p);
               setSheet(null);
-              setRoomCard(true);
             }}
+            onApply={plan.rooms.length > 1 ? () => openSheet('apply') : undefined}
             onClose={() => {
               // back to the room, its card up: what it now has, and what else to do with it
               setSheet(null);
@@ -1826,13 +1862,9 @@ export default function App() {
             areaM2={pq.rooms.find((r) => r.roomId === `stair:${selObstacle.id}`)?.areaM2 ?? 0}
             current={stairFinish(room, selObstacle) ? productOf(stairFinish(room, selObstacle)!.productId) : null}
             recent={tried.map(productOf)}
-            onChoose={(p) => chooseStairProduct(selObstacle, p)}
-            bare={stairStatus(room, selObstacle) === 'bare'}
-            noTileLabel={T.noTileStair}
-            onNoTile={() => {
-              updateRoom((x) => ({ ...x, obstacles: x.obstacles.map((q) => (q.id === selObstacle.id ? { ...q, finish: null } : q)) }));
+            onChoose={(p) => {
+              chooseStairProduct(selObstacle, p);
               setSheet(null);
-              setSel(null);
             }}
             onClose={() => {
               setSheet(null);
@@ -1868,11 +1900,11 @@ export default function App() {
               : step === STEP.tile || step === STEP.pattern
                 ? // what this step needs (Tai 2026-12-11): the room being chosen for, and how many are left (all done: its
                   // size; both on one line were cut short beside the buttons)
-                  { title: room.name, sub: barLeft ? T.left(barLeft) : `${fmt(areaM2)} ${T.units.m2}` }
+                  { title: room.name, sub: step === STEP.tile && roomBare ? T.notTiled : barLeft ? T.left(barLeft) : `${fmt(areaM2)} ${T.units.m2}` }
                 : undefined
           }
-          tools={step === STEP.plan ? planRoomTools : undefined}
-          nextLabel={step === STEP.plan ? T.steps[STEP.extras] : step === STEP.extras ? T.toTiles : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[STEP.price]) : T.next}
+          tools={step === STEP.plan ? planRoomTools : step === STEP.tile ? noTileTools : undefined}
+          nextLabel={step === STEP.plan ? T.steps[stepAfter(step)] : step === STEP.extras ? T.toTiles : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[STEP.price]) : T.next}
           // the room's patterns are up and none chosen: next would only open them again (Tai 2026-12-10)
           nextBlocked={step === STEP.pattern && sheet === 'pattern' && roomStatus(room) === 'unset'}
           first={step === STEP.plan}
@@ -1881,10 +1913,10 @@ export default function App() {
           priced={step === STEP.price}
           onPrice={() => (sheet === 'price' ? setSheet(null) : openSheet('price'))}
           onName={openNames}
-          onBack={() => goStep(step - 1)}
+          onBack={() => goStep(stepBefore(step))}
           onNext={() => {
             // rooms left on this step: the next one, its shop up (the tile step) or its patterns (the pattern step)
-            if (!nextLeft) return goStep(step + 1);
+            if (!nextLeft) return goStep(stepAfter(step));
             setRoomId(nextLeft);
             setRoomCard(false);
             openSheet(step === STEP.tile ? 'tile' : 'pattern');
