@@ -18,6 +18,10 @@ const INK = '#0f172a', NAVY = '#1e3a5f', AMBER = '#f59e0b';
 /** Where a drag cannot go: the app's danger red (--c-red-700). */
 const RED = '#b42318';
 const TEXT_PX = 22; // label height on screen
+/** A length shows when its line is at least its label plus this much at each end, on screen. */
+const LABEL_CLEAR_PX = 12;
+/** Two labels keep at least twice this apart. */
+const LABEL_GAP_PX = 2;
 const LINE_PX = 1.4;
 const TICK_PX = 11;
 
@@ -38,7 +42,7 @@ export interface DimSpec {
   extB?: Pt;
   /** Label position along a->b, 0..1 (default the middle). */
   labelAt?: number;
-  /** Left out when shorter than this on screen, unless active. */
+  /** Left out when shorter than this on screen, unless active (default: its label plus LABEL_CLEAR_PX each end). */
   minPx?: number;
   active?: boolean;
   /** Height it lies at (m): the surface under it, so it sticks to the floor or the ground. */
@@ -325,7 +329,9 @@ export class Annotations {
     }
     for (const d of dims) {
       const { tex, aspect } = labelTexture(d.text, !!d.active);
-      const label = new THREE.Mesh(square, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      // pulled toward the camera in depth, past the grey of a room not yet tiled (itself pulled -1/-4 over the floor):
+      // a millimetre over it was not enough, the labels were there and tappable but drawn under it (2026-12-12)
+      const label = new THREE.Mesh(square, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       label.renderOrder = 7;
       label.userData.dimKey = d.key;
       this.group.add(label);
@@ -380,8 +386,50 @@ export class Annotations {
     }
   }
 
+  /**
+   * Which lengths show: the one being edited always; the rest when the line is long enough on screen to hold its
+   * label with LABEL_CLEAR_PX to spare at each end (or its own minPx), longest first, and not over a label already
+   * shown. A set minimum of 110 px hid every length of a 4 x 3 m room on a 360 px phone, where the room is ~110 px
+   * across, though the long sides' labels fit (2026-12-12); the short sides' still would land on them.
+   */
+  private fitLabels(mmPerPx: number, project: (x: number, y: number) => { x: number; y: number; ok: boolean }) {
+    type Box = { c: { x: number; y: number }; u: { x: number; y: number }; hw: number; hh: number };
+    const cands: { p: DimParts; len: number; box: Box }[] = [];
+    for (const p of this.dims) {
+      const { d } = p;
+      const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y;
+      const L = Math.hypot(dx, dy) || 1;
+      const n = { x: (-dy / L) * d.side, y: (dx / L) * d.side };
+      const off = d.mm + d.px * mmPerPx;
+      const f = d.labelAt ?? 0.5;
+      const sa = project(d.a.x + n.x * off, d.a.y + n.y * off), sb = project(d.b.x + n.x * off, d.b.y + n.y * off);
+      const sm = project(d.a.x + dx * f + n.x * off, d.a.y + dy * f + n.y * off);
+      if (!sa.ok || !sb.ok || !sm.ok) continue;
+      const len = Math.hypot(sb.x - sa.x, sb.y - sa.y);
+      const w = TEXT_PX * p.aspect;
+      if (!d.active && len < (d.minPx ?? w + 2 * LABEL_CLEAR_PX)) continue;
+      const g = 1 / (len || 1);
+      cands.push({ p, len: d.active ? Infinity : len, box: { c: sm, u: { x: (sb.x - sa.x) * g, y: (sb.y - sa.y) * g }, hw: w / 2 + LABEL_GAP_PX, hh: TEXT_PX / 2 + LABEL_GAP_PX } });
+    }
+    cands.sort((a, b) => b.len - a.len);
+    const kept: Box[] = [], shown = new Set<DimParts>();
+    // two turned rectangles overlap unless one of their four sides' directions separates them
+    const apart = (a: Box, b: Box) =>
+      [a.u, { x: -a.u.y, y: a.u.x }, b.u, { x: -b.u.y, y: b.u.x }].some((ax) => {
+        const r = (q: Box) => q.hw * Math.abs(q.u.x * ax.x + q.u.y * ax.y) + q.hh * Math.abs(-q.u.y * ax.x + q.u.x * ax.y);
+        return Math.abs((b.c.x - a.c.x) * ax.x + (b.c.y - a.c.y) * ax.y) > r(a) + r(b);
+      });
+    for (const c of cands) {
+      if (!c.p.d.active && !kept.every((k) => apart(k, c.box))) continue;
+      kept.push(c.box);
+      shown.add(c.p);
+    }
+    return shown;
+  }
+
   /** Re-place everything for the current view; `project` maps plan mm to screen px. */
   update(mmPerPx: number, project: (x: number, y: number) => { x: number; y: number; ok: boolean }) {
+    const shownSet = this.fitLabels(mmPerPx, project);
     for (const p of this.dims) {
       const { d } = p;
       const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y;
@@ -391,7 +439,7 @@ export class Annotations {
       const off = d.mm + d.px * mmPerPx;
       const A = { x: d.a.x + n.x * off, y: d.a.y + n.y * off }, B = { x: d.b.x + n.x * off, y: d.b.y + n.y * off };
       const sa = project(A.x, A.y), sb = project(B.x, B.y);
-      const shown = sa.ok && sb.ok && (!!d.active || Math.hypot(sb.x - sa.x, sb.y - sa.y) >= (d.minPx ?? 0));
+      const shown = shownSet.has(p);
       p.label.visible = shown;
       for (const l of [p.line, ...(p.ticks ?? []), ...(p.ext ?? [])]) if (l) l.mesh.visible = shown;
       if (!shown) continue;

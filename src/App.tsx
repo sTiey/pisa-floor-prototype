@@ -536,7 +536,7 @@ export default function App() {
         const place = inHole ? { side: -1 as const, mm: plan.wallMm.inner, y: GROUND_Y } : { side: 1 as const, mm: 120, y: floorTop(room.id) };
         const active = focus === i || pad === d.key;
         if (!gaps.length || active)
-          return [{ key: d.key, a: d.a, b: d.b, ...place, px: 16, text: len(e.len), line: false, labelAt: e.len ? freeMiddle(e.len, gaps) / e.len : 0.5, minPx: 110, active }];
+          return [{ key: d.key, a: d.a, b: d.b, ...place, px: 16, text: len(e.len), line: false, labelAt: e.len ? freeMiddle(e.len, gaps) / e.len : 0.5, active }];
         // a wall cut by doors or open gaps: each stretch its own length, like a builder's plan
         const at = (s: number) => ({ x: e.a.x + e.t.x * s, y: e.a.y + e.t.y * s });
         const parts: DimSpec[] = [];
