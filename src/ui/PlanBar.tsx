@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronLeft, PencilLine } from 'lucide-react';
 import { fmt, T } from '../text';
 import type { CardTool } from './FloatCard';
+import { afterPress, pressFeedback } from './press';
 
 /**
  * The thin bar at the bottom, and the way between steps: back (from the second step on) beside next.
@@ -37,6 +38,7 @@ export function PlanBar(props: {
 }) {
   const area = (m2: number) => `${fmt(m2)} ${T.units.m2}`;
   const { picked } = props;
+  const press = pressFeedback();
   return (
     <nav className="plan-bar">
       {props.note ? (
@@ -80,11 +82,11 @@ export function PlanBar(props: {
         </button>
       )}
       {props.last ? (
-        <button type="button" className="primary next" disabled={!props.canQuote} onClick={props.onQuote}>
+        <button type="button" className="primary next" disabled={!props.canQuote} onClick={afterPress(props.onQuote)} {...press}>
           {T.requestQuote}
         </button>
       ) : (
-        <button type="button" className="primary next" disabled={props.nextBlocked} onClick={props.onNext}>
+        <button type="button" className="primary next" disabled={props.nextBlocked} onClick={afterPress(props.onNext)} {...press}>
           {props.nextLabel}
           <ArrowRight size={20} aria-hidden="true" />
         </button>

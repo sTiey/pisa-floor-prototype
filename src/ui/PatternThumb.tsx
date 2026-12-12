@@ -39,7 +39,7 @@ export const PatternThumb = memo(function PatternThumb(props: { tile: TileSize; 
   const o = flat ? -joint / 2 : 0;
   const px = S / THUMB_PX; // one CSS px, in mm
   return (
-    <svg viewBox={`${o} ${o} ${S} ${S}`} aria-hidden="true">
+    <svg viewBox={`${o} ${o} ${S} ${S}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <linearGradient id={`${id}l`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity="0.14" />

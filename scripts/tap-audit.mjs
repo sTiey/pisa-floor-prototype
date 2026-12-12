@@ -4,6 +4,7 @@
 //
 //   npm run tap-audit                      every situation on every size
 //   npm run tap-audit -- --only one,condo --sizes 390x844 --out <dir>
+//   npm run tap-audit -- --plain          also a screenshot of each screen with no overlay (plain/), to compare
 //   npm run tap-audit -- --verify          also tap every 3D target for real (390 wide) and check the app did
 //                                          what the probe said it would
 //
@@ -26,6 +27,10 @@ const out = path.resolve(root, opt('out') ?? 'docs/usability/tap-audit');
 const only = opt('only')?.split(',');
 const sizes = opt('sizes') ? opt('sizes').split(',').map((s) => s.split('x').map(Number)) : SIZES;
 const verify = args.includes('--verify');
+/** also a screenshot of each screen with no overlay (`plain/`), for comparing before and after a change */
+const plain = args.includes('--plain');
+/** ms to wait before each plain screenshot, so effects that come after the view is still have come (--plain-wait 3000) */
+const plainWait = Number(opt('plain-wait') ?? 0);
 const scenarios = only ? SCENARIOS.filter((s) => only.includes(s.id)) : SCENARIOS;
 if (!scenarios.length) throw new Error(`no situation called ${only}`);
 
@@ -89,10 +94,80 @@ async function open(ctx, sc) {
         if (!want(now)) throw new Unreachable(`${sc.id}: แตะ ${t.id} แล้วแอปไม่ได้ไปที่ตั้งใจ (${JSON.stringify(now)})`);
       }
     } else if (kind === 'camera') await page.evaluate((o) => window.__tap.camera(o), arg);
+    else if (kind === 'swipeUp') await swipeUp(page, sc, arg);
     await page.evaluate(() => window.__tap.settle());
   }
   if (errors.length) throw new Error(`${sc.id}: the page failed: ${errors.join(' / ')}`);
+  const trapped = await page.evaluate(caught);
+  if (trapped.length) throw new Error(`${sc.id}: a full-screen panel is shut in a box, not the screen (2026-12-12, the fine panel 46 px tall on a computer): ${trapped.join(' · ')}`);
+  const hidden = await page.evaluate(covered);
+  if (hidden.length) throw new Error(`${sc.id}: something shows over a panel that should be on top (2026-12-12, the pattern deck over the fine panel): ${hidden.join(' · ')}`);
   return page;
+}
+
+/** A real one-finger swipe up (touch events, as a phone sends them) from the middle of the first element `sel`. */
+async function swipeUp(page, sc, sel) {
+  const box = await page.locator(sel).first().boundingBox();
+  if (!box) throw new Unreachable(`${sc.id}: nothing to swipe up on (${sel})`);
+  const cdp = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  let y = box.y + box.height / 2;
+  const touch = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+  await touch('touchStart');
+  for (let i = 0; i < 8; i++) {
+    y -= 12;
+    await touch('touchMove');
+    await page.waitForTimeout(16);
+  }
+  await touch('touchEnd');
+  await cdp.detach();
+  // the swipe must have opened the fine panel, else what is measured is another screen
+  await page.waitForSelector('.cat-panel', { timeout: 3000 }).catch(() => {
+    throw new Unreachable(`${sc.id}: a swipe up on ${sel} did not open the fine panel`);
+  });
+}
+
+/**
+ * Runs in the page: a full-screen layer (the catalog's or fine panel's dim, the first-time help) must cover the
+ * whole screen. Smaller means a box round it holds it (a transform, filter or containment on an ancestor turns
+ * `position: fixed` into "fixed to that box"), and what is in it gets squeezed.
+ */
+function caught() {
+  const out = [];
+  for (const el of document.querySelectorAll('.cat, .coach')) {
+    const r = el.getBoundingClientRect();
+    if (Math.round(r.left) > 0 || Math.round(r.top) > 0 || Math.round(r.right) < innerWidth || Math.round(r.bottom) < innerHeight)
+      out.push(`.${[...el.classList].join('.')} is ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)} on a ${innerWidth}x${innerHeight} screen`);
+  }
+  return out;
+}
+
+/**
+ * Runs in the page: every panel that is meant to be on top (a sheet, the catalog or fine panel, ⋯'s menu) must
+ * be what a finger meets all over it. Points on a grid inside each one: any that lands on something outside the
+ * panel names it. (A layer number that beats the panel's, as the deck's cards did, shows here, on any size.)
+ */
+function covered() {
+  const out = [];
+  for (const panel of document.querySelectorAll('.cat-panel, .sheet, .more-menu')) {
+    const r = panel.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || getComputedStyle(panel).visibility === 'hidden') continue;
+    const seen = new Set();
+    // every 6 px, a few px in from the edge; the rounded corners left out (a point there may truly be outside)
+    const corner = parseFloat(getComputedStyle(panel).borderTopLeftRadius) || 0;
+    for (let x = r.left + 3; x < r.right - 3; x += 6)
+      for (let y = r.top + 3; y < r.bottom - 3; y += 6) {
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+        const nearX = Math.min(x - r.left, r.right - x), nearY = Math.min(y - r.top, r.bottom - y);
+        if (nearX < corner && nearY < corner) continue;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || panel.contains(hit)) continue;
+        const name = `${hit.tagName.toLowerCase()}.${[...hit.classList].join('.')}`;
+        if (!seen.has(name)) out.push(`${name} over .${[...panel.classList].join('.')} at ${Math.round(x)},${Math.round(y)}`);
+        seen.add(name);
+      }
+  }
+  return out;
 }
 
 /** What the app's state must show after a real tap that the probe said lands on `id` (null: not checked). */
@@ -107,19 +182,28 @@ function expected(id, step) {
   if ((m = /^obstacle:(.+)$/.exec(id))) return (s) => s.sel?.kind === 'obstacle' && s.sel.id === m[1];
   if (/^stair:/.test(id)) return (s) => s.sheet === 'stairTile';
   if ((m = /^room:(.+)$/.exec(id)))
-    return step === 0 ? (s) => s.roomId === m[1] && s.roomCard : step === 2 ? (s) => s.roomId === m[1] && (s.roomCard || s.sheet === 'tile') : (s) => s.sheet === 'price';
+    // steps by their place in src/ui/steps.ts (plan 0, extras 1, tile 2, pattern 3, price 4): on the pattern step a
+    // room tapped is the one whose patterns are up (it was judged as the price step's, from when there were three)
+    return step === 0
+      ? (s) => s.roomId === m[1] && s.roomCard
+      : step === 2
+        ? (s) => s.roomId === m[1] && (s.roomCard || s.sheet === 'tile')
+        : step === 3
+          ? (s) => s.roomId === m[1] && s.sheet === 'pattern'
+          : (s) => s.sheet === 'price';
   return null;
 }
 
 // nothing of an earlier run left to point at images that are gone if this one stops part way
-for (const f of ['img', 'results.json', 'report.md', 'verify.json']) await rm(path.join(out, f), { recursive: true, force: true });
+for (const f of ['img', 'plain', 'results.json', 'report.md', 'verify.json']) await rm(path.join(out, f), { recursive: true, force: true });
 await mkdir(path.join(out, 'img'), { recursive: true });
+if (plain) await mkdir(path.join(out, 'plain'), { recursive: true });
 const runs = [];
 const checks = [];
 /** What it took to reach a situation that a person would notice (a tap that missed on the way). */
 const notes = [];
 for (const [w, h] of sizes) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: true, isMobile: w < 768 });
   for (const sc of scenarios) {
     let page;
     try {
@@ -138,6 +222,11 @@ for (const [w, h] of sizes) {
     if (!sc.coach && state.step === 0 && !state.sel && !state.pad && !state.sheet && !result.targets.some((t) => t.id.startsWith('handle:')))
       throw new Error(`${sc.id} ${w}x${h}: the plan step shows no arrows; the 3D view was not measured`);
     const img = `img/${sc.id}@${w}.png`;
+    // the screen as a person sees it (no overlay), to compare runs before and after a change: --plain
+    if (plain) {
+      if (plainWait) await page.waitForTimeout(plainWait);
+      await page.screenshot({ path: path.join(out, 'plain', `${sc.id}@${w}.png`) });
+    }
     await page.evaluate(() => window.__tap.overlay(true));
     await page.screenshot({ path: path.join(out, img) });
     console.log(`${sc.id} ${w}x${h}: ${result.targets.length} targets, ${result.ms} ms`);

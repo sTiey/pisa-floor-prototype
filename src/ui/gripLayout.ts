@@ -18,6 +18,26 @@ export const GAP = 10;
 export const KNOB_L = 76;
 /** From the edge's outer line (past its wall) to the arrow's finger area. */
 export const OFF_WALL = 14;
+/**
+ * The same for a way out across the screen (a side edge): the arrow closer in (Tai 2026-12-12: on a phone there was
+ * too little room beside it to drag), its finger area just off the line. Its tools above and below keep their own
+ * inner side SIDE_CLEAR off the line, so they do not cover the room.
+ */
+export const OFF_WALL_SIDE = 2;
+export const SIDE_CLEAR = 4;
+/** A side edge's joystick arrow drawn this far back toward the wall inside its finger area (Tai 2026-12-12: closer). */
+export const NEAR_PX = 26;
+/**
+ * Where a side edge's dot is, px past the edge's outer line: the joystick's, and the black arrow's before it is pressed
+ * (Tai 2026-12-12: "before and after the press, the same place by the wall").
+ */
+export const SIDE_DOT_PX = OFF_WALL_SIDE + KNOB_L / 2 - NEAR_PX;
+
+/**
+ * A side edge dragged by a finger on a phone goes this many times as far as the finger (Tai 2026-12-12: "move the
+ * finger a little and it goes further"; not by how fast: "slowly, it is exact anyway"). A phone is narrow across.
+ */
+export const SIDE_GAIN = 2;
 
 export interface GripLayout {
   /** The arrow's middle. */
@@ -36,14 +56,17 @@ export function layoutGrip(o: {
   sizes?: { w: number; h: number }[];
 }): GripLayout {
   const { q, e } = o;
-  const knob = { x: q.x * (OFF_WALL + KNOB_L / 2), y: q.y * (OFF_WALL + KNOB_L / 2) };
+  const off = (q.x ? OFF_WALL_SIDE : OFF_WALL) + KNOB_L / 2;
+  const knob = { x: q.x * off, y: q.y * off };
   const size = (i: number) => o.sizes?.[i] ?? TOOL;
   // half a tool's reach along a way: its near side is GAP from the arrowhead pointing at it
   const half = (i: number, w: Pt) => (Math.abs(w.x) * size(i).w + Math.abs(w.y) * size(i).h) / 2;
   const tools: Pt[] = [];
   for (let i = 0; i < o.sides; i++) {
     const k = (REACH_SMALL + GAP + half(i, e)) * (i === 0 ? 1 : -1);
-    tools.push({ x: knob.x + e.x * k, y: knob.y + e.y * k });
+    // out from the line: the knob's, or (a side edge) far enough that the tool's inner side clears the line
+    const o2 = q.x ? Math.max(off, size(i).w / 2 + SIDE_CLEAR) : off;
+    tools.push({ x: q.x * o2 + e.x * k, y: q.y * o2 + e.y * k });
   }
   if (o.tip) {
     const far = REACH_BIG + GAP + half(o.sides, q);

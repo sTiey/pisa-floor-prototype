@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { bbox, polygonArea } from '../engine/geometry';
-import { edgeInfo, moveSplit, pushEdge, setEdgeLength, splitEdge } from './edit';
-import { MAX_SPAN_MM, newPlan, type Plan } from './types';
+import { edgeInfo, moveSplit, pushEdge, pushFurthest, setEdgeLength, splitEdge } from './edit';
+import { MAX_SPAN_MM, MIN_WIDTH_MM, newPlan, type Plan } from './types';
 import { validRoomPoly } from './poly';
 
 const room0 = (p: Plan) => p.rooms[0];
@@ -14,6 +14,19 @@ describe('editing one room', () => {
     const b = bbox(room0(q).poly);
     expect([b.maxX - b.minX, b.maxY - b.minY]).toEqual([4000, 3500]);
     expect(room0(q).poly).toHaveLength(4);
+  });
+
+  test('a drag past what can be done stops at the limit, not where it began (Tai 2026-12-12)', () => {
+    const p = newPlan();
+    // pulled in 10 m: the 3 m room would be gone; it stops at its narrowest
+    expect(pushEdge(p, id0(p), 0, -10_000)).toBe(p);
+    const q = pushFurthest(p, id0(p), 0, -10_000);
+    const b = bbox(room0(q.plan).poly);
+    expect(b.maxY - b.minY).toBe(MIN_WIDTH_MM);
+    expect(q.d).toBe(-(3000 - MIN_WIDTH_MM));
+    // one more step is refused; within what can be done, it is plain pushEdge
+    expect(pushEdge(q.plan, id0(q.plan), 0, -10)).toBe(q.plan);
+    expect(pushFurthest(p, id0(p), 0, 500)).toEqual({ plan: pushEdge(p, id0(p), 0, 500), d: 500 });
   });
 
   test('drags snap to 1 cm', () => {

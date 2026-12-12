@@ -346,6 +346,27 @@ export function pushEdge(plan: Plan, roomId: string, edge: number, dMm: number):
 }
 
 /**
+ * pushEdge as far as it goes toward dMm (Tai 2026-12-12: a drag past what can be done stops at the limit, as at a
+ * wall, instead of the room not moving at all): dMm itself if it can be done, else the furthest whole 1 cm step short
+ * of it that can (d 0 and the plan itself: not even one step). The steps that can be done run from 0 up to some step.
+ */
+export function pushFurthest(plan: Plan, roomId: string, edge: number, dMm: number): { plan: Plan; d: number } {
+  const full = pushEdge(plan, roomId, edge, dMm);
+  if (full !== plan) return { plan: full, d: snap(dMm) };
+  const n = Math.round(Math.abs(snap(dMm)) / SNAP_MM), sign = Math.sign(dMm);
+  let lo = 0, hi = n, best = plan;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    const q = pushEdge(plan, roomId, edge, sign * mid * SNAP_MM);
+    if (q !== plan) {
+      lo = mid;
+      best = q;
+    } else hi = mid;
+  }
+  return { plan: best, d: sign * lo * SNAP_MM };
+}
+
+/**
  * An outline edge pushed out stops where the room would run more than MAX_SPAN_MM across: the edge
  * lands on the limit (a whole 1 cm step inside it) rather than being refused short of it.
  */

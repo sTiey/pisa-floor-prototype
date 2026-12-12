@@ -7,6 +7,8 @@ export const SIZES = [
   [375, 667],
   [390, 844],
   [430, 932],
+  // a computer (2026-12-12: the fine panel came out 46 px tall there, the phones were fine): a mouse, not a phone
+  [1280, 800],
 ];
 
 /** The tap map's grid (px). */
@@ -23,10 +25,15 @@ export const SIGMA_PX = 12;
  * the probe names them, `*` for any), and `next`: the targets most likely tapped next there. `next` is my
  * guess from today's flow, to rank what to fix first; it is where the next-tap design starts, not a decision.
  */
+// dom:step:N = the Nth step on the pill as shown: 0 plan · 1 tile · 2 pattern · 3 price (extras hidden since
+// 2026-12-11, SHOW_EXTRAS in src/ui/steps.ts; showing it again moves these on by one)
 export const SCENARIOS = [
   { id: 'one', title: 'ห้องเดียว ยังไม่แตะอะไร', plan: 'one', steps: [], next: ['handle:*', 'room:r1', 'dom:ของเสริม'] },
   { id: 'one-card', title: 'ห้องเดียว แตะพื้นห้อง (การ์ดห้องขึ้น)', plan: 'one', steps: [['tap', 'room:r1']], next: ['dom:ชื่อห้อง*', 'handle:*', 'dom:ของเสริม'] },
   { id: 'one-edge', title: 'ห้องเดียว แตะลูกศร (การ์ดขอบขึ้น)', plan: 'one', steps: [['tap', 'handle:e0']], next: ['handle:*', 'dom:แบ่งขอบ', 'dom:เพิ่มห้อง', 'dom:ประตู'] },
+  // a side edge: its joystick reaches far across a phone (the view keeps room for it, Tai 2026-12-12)
+  { id: 'one-edge-side', title: 'ห้องเดียว แตะลูกศรขอบข้าง (จอยขอบข้าง)', plan: 'one', steps: [['tap', 'handle:e1']], next: ['handle:*', 'dom:แบ่งขอบ', 'dom:เพิ่มห้อง'] },
+  { id: 'condo-edge-side', title: 'คอนโด แตะลูกศรขอบข้างของห้องนั่งเล่น', plan: 'condo', steps: [['tap', 'handle:e3']], next: ['handle:*', 'dom:แบ่งขอบ', 'dom:เพิ่มห้อง', 'room:*'] },
   { id: 'one-top', title: 'ห้องเดียว มองจากด้านบน (⋯ → ด้านบน)', plan: 'one', steps: [['tap', 'dom:ตัวเลือกเพิ่ม'], ['tap', 'dom:ด้านบน']], next: ['handle:*', 'room:r1'] },
   { id: 'one-tilt', title: 'ห้องเดียว กล้องเอียงสุด (72°)', plan: 'one', steps: [['camera', { tiltDeg: 72 }]], next: ['handle:*', 'room:r1'] },
   { id: 'keypad', title: 'แป้นตัวเลขเปิด (แตะตัวเลขขอบ)', plan: 'one', steps: [['tap', 'dim:edge0']], next: ['dom:*'] },
@@ -39,9 +46,10 @@ export const SCENARIOS = [
   { id: 'bath', title: 'ห้องน้ำเล็ก 1.2×1.5 ม.', plan: 'bath', steps: [], next: ['handle:*', 'room:r1'] },
   { id: 'hall', title: 'ทางเดินแคบ 1.0×6.0 ม.', plan: 'hall', steps: [], next: ['handle:*', 'room:r1'] },
   { id: 'things', title: 'ห้องมีเสา ตู้ บันได และช่อง', plan: 'things', steps: [], next: ['handle:*', 'obstacle:*', 'room:r1'] },
-  { id: 'things-tile', title: 'ขั้นกระเบื้อง ห้องมีบันได (แตะบันไดเลือกลายขั้นบันได)', plan: 'things', tiles: true, steps: [['tap', 'dom:step:2']], next: ['stair:*', 'room:r1', 'dom:*'] },
-  { id: 'tile-shop', title: 'ขั้นกระเบื้อง ร้านเปิดเอง (ห้องยังไม่เลือกลาย)', plan: 'condo', steps: [['tap', 'dom:step:2']], next: ['dom:*'] },
-  { id: 'tile-pattern', title: 'ขั้นแพทเทิร์น มีลายแล้ว แพทเทิร์นยังไม่เลือก', plan: 'condo', tiles: 'unset', steps: [['tap', 'dom:step:3']], next: ['dom:*'] },
-  { id: 'tile-card', title: 'ขั้นกระเบื้อง ครบแล้ว แตะห้องนอน (การ์ดสินค้า)', plan: 'condo', tiles: true, steps: [['tap', 'dom:step:2'], ['tap', 'room:r2']], next: ['dom:*', 'room:*'] },
-  { id: 'price', title: 'ขั้นสรุปราคา', plan: 'condo', tiles: true, steps: [['tap', 'dom:step:4']], next: ['dom:*'] },
+  { id: 'things-tile', title: 'ขั้นกระเบื้อง ห้องมีบันได (แตะบันไดเลือกลายขั้นบันได)', plan: 'things', tiles: true, steps: [['tap', 'dom:step:1']], next: ['stair:*', 'room:r1', 'dom:*'] },
+  { id: 'tile-shop', title: 'ขั้นกระเบื้อง ร้านเปิดเอง (ห้องยังไม่เลือกลาย)', plan: 'condo', steps: [['tap', 'dom:step:1']], next: ['dom:*'] },
+  { id: 'tile-pattern', title: 'ขั้นแพทเทิร์น มีลายแล้ว แพทเทิร์นยังไม่เลือก', plan: 'condo', tiles: 'unset', steps: [['tap', 'dom:step:2']], next: ['dom:*'] },
+  { id: 'pattern-fine', title: 'ขั้นแพทเทิร์น ปัดการ์ดขึ้น (ปรับละเอียด)', plan: 'condo', tiles: 'unset', steps: [['tap', 'dom:step:2'], ['swipeUp', '.deck-card[aria-pressed="true"], .deck-card']], next: ['dom:*'] },
+  { id: 'tile-card', title: 'ขั้นกระเบื้อง ครบแล้ว แตะห้องนอน (แถบลาย)', plan: 'condo', tiles: true, steps: [['tap', 'dom:step:1'], ['tap', 'room:r2']], next: ['dom:*', 'room:*'] },
+  { id: 'price', title: 'ขั้นสรุปราคา', plan: 'condo', tiles: true, steps: [['tap', 'dom:step:3']], next: ['dom:*'] },
 ];

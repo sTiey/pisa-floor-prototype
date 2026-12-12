@@ -23,9 +23,7 @@ export const T = {
   doorNoRoom: 'ประตูเลื่อนไปไกลกว่านี้ไม่ได้ ผนังไม่พอ',
   releaseToJoin: 'ปล่อยนิ้วเพื่อรวม',
   hole: 'ช่อง',
-  addHole: 'เจาะช่อง',
   removeHole: 'ลบช่อง',
-  noHoleSpace: 'ห้องนี้ไม่มีที่พอจะเจาะช่อง',
   addRoom: 'เพิ่มห้อง',
   edgeLength: 'ความยาว',
   noLeaf: 'ไม่มีบาน',
@@ -175,7 +173,6 @@ export const T = {
   phoneOrLine: 'เบอร์โทร หรือ LINE ID',
   sendToDealer: 'ส่งให้ร้าน',
   prototypeNotSent: 'ต้นแบบนี้ยังไม่ได้ส่งข้อมูลจริง ระบบจริงจะส่งให้ร้านที่เลือกเมื่อเชื่อมกับ Pisa',
-  simulated: 'ภาพจำลอง',
   simulatedNote: 'ภาพลายกระเบื้องเป็นภาพจำลอง สีจริงดูจากแผ่นตัวอย่างที่ร้าน',
   rateSeen: (d: string) => `เช็กราคา ${d}`,
   sourcesTitle: 'อ้างอิงค่าแรงโดยประมาณ:',
@@ -220,6 +217,8 @@ export const T = {
   // pattern
   pattern: 'แพทเทิร์นกระเบื้อง',
   fineTune: 'ปรับละเอียด',
+  swipeFine: 'แตะการ์ดอีกครั้งหรือปัดขึ้น เพื่อปรับละเอียด', // 2026-12-12, not through Gemini yet
+  ofN: (i: number, n: number) => `${i}/${n}`,
   patterns: {
     straight: 'ปูตรง',
     'offset-half': 'เหลื่อมครึ่งแผ่น',

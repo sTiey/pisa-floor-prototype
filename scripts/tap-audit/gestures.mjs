@@ -84,6 +84,35 @@ for (const what of ['arrow', 'ground']) {
   else check(c0 !== c1 && r0 === r1, `one finger on the ground: view turned ${c0 !== c1}, room kept ${r0 === r1}`);
   await p.close();
 }
+// an edge dragged past what can be done: the joystick and the room in the way go red while the finger is still down,
+// and the room stops at its narrowest (Tai 2026-12-12: nothing said it could not until the finger let go)
+{
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('one'));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  const a = (await p.evaluate(() => window.__tap.targets())).find((x) => x.id === 'handle:e0').aim;
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y, id: 1 }] });
+  // the front edge pulled in (up the screen) far past the back wall
+  for (let k = 1; k <= 24; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x, y: a.y - k * 14, id: 1 }] });
+    await p.waitForTimeout(16);
+  }
+  await p.waitForTimeout(150);
+  const red = await p.evaluate(() => !!document.querySelector('.edge-grip-layer.over'));
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'over.png') });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(400);
+  const poly = await p.evaluate(() => JSON.parse(localStorage.getItem('pisa-floor:v2')).rooms[0].poly);
+  const ys = poly.map((q) => q.y), deep = Math.max(...ys) - Math.min(...ys);
+  const gone = await p.evaluate(() => !document.querySelector('.edge-grip-layer.over'));
+  check(red && deep === 300 && gone, `an edge dragged past what can be done: red while down ${red}, stopped at its narrowest ${deep} mm, red gone on letting go ${gone}`);
+  await p.close();
+}
 // a door slides along its wall, a picked column moves; the view holds still meanwhile
 for (const [plan, pick, id] of [['condo', null, 'opening:o1'], ['things', 'obstacle:c1', 'obstacle:c1']]) {
   const p = await ctx.newPage();
@@ -334,6 +363,116 @@ for (const how of ['twist', 'twist and pinch', 'pinch']) {
   check(worst < 15, `one finger up and down from straight above: the view swung round at most ${worst.toFixed(1)}° (no flip)`);
   await p.close();
 }
+// a sheet's handle (Tai 2026-12-12: "stuck to the finger, quick and smooth, with give and stretch"): the sheet moves
+// with the finger from the first pixel, stretches (ever less) when pulled up, springs back when let go short, and a
+// flick down puts it away
+{
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('one'));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  const arrows = () => p.evaluate(() => window.__tap.targets().filter((t) => t.id.startsWith('handle:')).map((t) => `${Math.round(t.aim.x)},${Math.round(t.aim.y)}`).sort().join(' '));
+  const before = await arrows();
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'sheet-0-closed.png') });
+  await p.tap('.plan-bar-sum');
+  await p.waitForSelector('.name-picker .sheet-grab');
+  await p.waitForTimeout(300);
+  await p.evaluate(() => window.__tap.settle());
+  // the view does not shrink for the name wheel (Tai 2026-12-12)
+  const kept = (await arrows()) === before;
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'sheet-1-open.png') });
+  const g = await p.evaluate(() => { const r = document.querySelector('.name-picker .sheet-grab').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const box = () => p.evaluate(() => { const e = document.querySelector('.name-picker'); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, h: r.height }; });
+  const b0 = await box();
+  const cdp = await ctx.newCDPSession(p);
+  const drag = async (dys, ms = 16) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: g.x, y: g.y, id: 1 }] });
+    for (const dy of dys) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: g.x, y: g.y + dy, id: 1 }] });
+      await p.waitForTimeout(ms);
+    }
+  };
+  const up = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // down slowly 3 px, then 40: the sheet is right under the finger
+  await drag([3]);
+  const first = (await box()).top - b0.top;
+  await drag([10, 20, 30, 40].map((d) => d), 40);
+  const held = (await box()).top - b0.top;
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'sheet-2-down.png') });
+  await up();
+  await p.waitForTimeout(700);
+  const back = (await box()).top - b0.top;
+  // up 200 px: it stretches, by less than the finger
+  await drag([-50, -100, -150, -200], 30);
+  const stretched = b0.top - (await box()).top;
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'sheet-4-up.png') });
+  await up();
+  await p.waitForTimeout(700);
+  const back2 = (await box())?.top - b0.top;
+  // held far down, the finger still on the screen: what shows is the sheet sinking behind the bar, the bar a capsule
+  await drag([60, 120, 180, 230], 40);
+  if (process.env.TAP_SHOTS) await p.screenshot({ path: path.join(process.env.TAP_SHOTS, 'sheet-3-deep.png') });
+  await up();
+  await p.waitForTimeout(900);
+  if (!(await box())) {
+    await p.tap('.plan-bar-sum');
+    await p.waitForSelector('.name-picker .sheet-grab');
+    await p.waitForTimeout(400);
+  }
+  // a flick down: 50 px in ~50 ms
+  await drag([10, 25, 50], 16);
+  await up();
+  await p.waitForTimeout(900);
+  const closed = !(await box());
+  check(kept, `the name wheel opened: the view kept its framing ${kept}`);
+  check(Math.abs(first - 3) < 1.5 && Math.abs(held - 40) < 1.5 && Math.abs(back) < 1 && stretched > 20 && stretched < 120 && Math.abs(back2) < 1 && closed,
+    `a sheet's handle: first move ${first.toFixed(1)} px of 3, held ${held.toFixed(1)} of 40, back ${back.toFixed(1)}; pulled up 200 stretched ${stretched.toFixed(0)}, back ${back2.toFixed(1)}; a flick down put it away ${closed}`);
+  await p.close();
+}
+
+// the price sheet (one that grows): pulled up past its height it goes tall, and on the way there no frame jumps
+// (stretched to an exact height, never to all that is in it)
+{
+  const p = await ctx.newPage();
+  await p.goto(URL);
+  await p.waitForFunction(() => !!window.__tap);
+  await p.evaluate(() => window.__tap.plan('condo', { tiles: true }));
+  await p.reload();
+  await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
+  await p.evaluate(() => window.__tap.settle());
+  const at = await p.evaluate(() => window.__tap.spot('dom:step:3'));
+  await p.touchscreen.tap(at.x, at.y);
+  // the step opens it
+  await p.waitForSelector('.sheet.shop .sheet-grab');
+  await p.waitForTimeout(400);
+  const g = await p.evaluate(() => { const r = document.querySelector('.sheet.shop .sheet-grab').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const h = () => p.evaluate(() => document.querySelector('.sheet.shop')?.getBoundingClientRect().height ?? 0);
+  const h0 = await h();
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: g.x, y: g.y, id: 1 }] });
+  const seen = [h0];
+  for (let k = 1; k <= 10; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: g.x, y: g.y - k * 12, id: 1 }] });
+    await p.waitForTimeout(30);
+    seen.push(await h());
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  for (let k = 0; k < 30; k++) {
+    await p.waitForTimeout(16);
+    seen.push(await h());
+  }
+  const tall = await p.evaluate(() => document.querySelector('.sheet.shop')?.classList.contains('tall'));
+  // tall: as tall as what is in it allows (when all of it shows already, the stretch springs back to where it was)
+  let jump = 0;
+  for (let k = 1; k < seen.length; k++) jump = Math.max(jump, Math.abs(seen[k] - seen[k - 1]));
+  const most = Math.max(...seen);
+  check(tall && jump < 40 && most > h0 + 20 && seen.at(-1) >= h0 - 1, `the price sheet pulled up: tall ${tall}, ${h0.toFixed(0)} → stretched to ${most.toFixed(0)} → ${seen.at(-1).toFixed(0)} px, biggest step in a frame ${jump.toFixed(0)} px`);
+  await p.close();
+}
+
 await b.close();
 await server.close();
 console.log(failed ? `${failed} failed` : 'all passed');

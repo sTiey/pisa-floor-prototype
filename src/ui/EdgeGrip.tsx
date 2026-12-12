@@ -3,7 +3,7 @@ import type { Pt } from '../engine/types';
 import type { FloorScene } from '../render/scene';
 import { T } from '../text';
 import type { CardTool } from './FloatCard';
-import { GAP, layoutGrip, planeMatrix, REACH_SMALL } from './gripLayout';
+import { GAP, layoutGrip, NEAR_PX, planeMatrix, REACH_SMALL, SIDE_GAIN } from './gripLayout';
 import type { PlanHandle } from './handles';
 
 /** The capsules are clear up to the first tilt of the view from straight down (degrees), gone past the second. */
@@ -37,7 +37,13 @@ const head = (s: number, flip: boolean, across: boolean) => {
   });
   return `M${a}L${b}Q${c} ${d}L${e}Q${f} ${a}Z`;
 };
-const ARROWS = [head(1, false, false), head(1, true, false), head(0.6, false, true), head(0.6, true, true)].join('');
+/**
+ * Three heads (Tai 2026-12-12: "out, and up and down is enough"): the big one out only, the small two to the tools.
+ * Drawn standing (out up the screen: OUT_UP; down: OUT_DOWN) and turned like the knob; pulling in still moves the edge in.
+ */
+const SIDES = head(0.6, false, true) + head(0.6, true, true);
+const OUT_UP = head(1, false, false) + SIDES;
+const OUT_DOWN = head(1, true, false) + SIDES;
 
 type Mode = 'idle' | 'move' | 'pick';
 /** A finger already down (on the edge's arrow) that the joystick takes over as it comes up. */
@@ -79,11 +85,14 @@ export function EdgeGrip(props: {
   onMove: (d: number) => void;
   onEnd: () => void;
   onCancel: () => void;
+  /** Dragged past what can be done: the knob and its distance turn red (Tai 2026-12-12). */
+  over?: boolean;
   /** The knob pressed and let go without moving. */
   onTap?: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
+  const arrows = useRef<SVGPathElement>(null);
   const tools = useRef<(HTMLButtonElement | null)[]>([]);
   const deltaRef = useRef<HTMLSpanElement>(null);
   const P = useRef(props);
@@ -93,6 +102,13 @@ export function EdgeGrip(props: {
   // which floor way runs down the patch (kept while it still holds, so the words do not flip about)
   const geo = useRef<{ d: Pt; eS: Pt } | null>(null);
   const push = useRef(0);
+  // adding a room goes beside the knob, on the side the first tool is not, never past its end: there it ran off a
+  // phone's side on a side edge (Tai 2026-12-12: "above or below"), and on a bottom edge it sat behind the undo and
+  // redo buttons over the bar (Tai 2026-12-12: "left and right instead")
+  const beside = useRef(false);
+  // the edge's way out runs across the screen (a side edge): a finger dragging it takes it SIDE_GAIN times as far
+  const sideways = useRef(false);
+  const sideTools = () => (beside.current && P.current.out ? [...P.current.along, P.current.out] : P.current.along);
   const down = useRef<number | null>(null);
   const plane = useRef<HTMLDivElement>(null);
   const adopt = useRef<(p: GripPress) => void>(() => {});
@@ -155,9 +171,18 @@ export function EdgeGrip(props: {
     const e = q.x ? { x: 0, y: -1 } : { x: -1, y: 0 };
     const eS = way({ x: R.x * e.x + D.x * e.y, y: R.y * e.x + D.y * e.y });
     geo.current = { d: du, eS };
-    const lay = layoutGrip({ q, e, sides: P.current.along.length, tip: !!P.current.out, sizes: tools.current.map((b) => ({ w: b?.offsetWidth || 96, h: b?.offsetHeight || 44 })) });
+    sideways.current = !!q.x;
+    beside.current = !!P.current.out && P.current.along.length < 2;
+    tools.current[P.current.along.length]?.classList.toggle('tip', !!P.current.out && !beside.current);
+    const lay = layoutGrip({ q, e, sides: sideTools().length, tip: !!P.current.out && !beside.current, sizes: tools.current.map((b) => ({ w: b?.offsetWidth || 96, h: b?.offsetHeight || 44 })) });
     const s = lay.knob, k = push.current;
     g.style.transform = `translate(${s.x + e.x * k}px, ${s.y + e.y * k}px) rotate(${q.x ? 90 : 0}deg)`;
+    // the big head the way out: turned a quarter clockwise, up is right
+    const d = q.y > 0 || q.x < 0 ? OUT_DOWN : OUT_UP;
+    if (arrows.current && arrows.current.getAttribute('d') !== d) arrows.current.setAttribute('d', d);
+    const near = q.x ? `translateY(${d === OUT_UP ? NEAR_PX : -NEAR_PX}px)` : '';
+    const svg = arrows.current?.ownerSVGElement;
+    if (svg && svg.style.transform !== near) svg.style.transform = near;
     lay.tools.forEach((p, i) => {
       const b = tools.current[i];
       if (b) b.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
@@ -189,7 +214,8 @@ export function EdgeGrip(props: {
   useLayoutEffect(() => {
     const g = knob.current, el = layer.current;
     if (!g || !el) return;
-    let down: { id: number; x: number; y: number; p0: Pt; mode: Mode; lit: number } | null = null;
+    // where the finger is taken to be (e: the edge goes with this, ahead of the finger on a side edge) and where it last was
+    let down: { id: number; x: number; y: number; p0: Pt; mode: Mode; lit: number; e: Pt; last: Pt } | null = null;
     let frame = 0, pending: { x: number; y: number } | null = null;
     const moveTo = (x: number, y: number) => {
       const p = scene.floorPoint(x, y), h = P.current.handle;
@@ -214,7 +240,7 @@ export function EdgeGrip(props: {
     const start = (id: number, x: number, y: number) => {
       const p0 = scene.floorPoint(x, y);
       if (!p0) return false;
-      down = { id, x, y, p0, mode: 'idle', lit: -1 };
+      down = { id, x, y, p0, mode: 'idle', lit: -1, e: { x, y }, last: { x, y } };
       g.classList.add('held');
       return true;
     };
@@ -232,6 +258,11 @@ export function EdgeGrip(props: {
     };
     const onMove = (e: PointerEvent) => {
       if (!down || e.pointerId !== down.id) return;
+      // the finger's step since the last move: as it is, or further (a side edge, dragged by a finger)
+      const step = { x: e.clientX - down.last.x, y: e.clientY - down.last.y };
+      const gain = down.mode === 'move' && sideways.current && e.pointerType === 'touch' ? SIDE_GAIN : 1;
+      down.e = { x: down.e.x + step.x * gain, y: down.e.y + step.y * gain };
+      down.last = { x: e.clientX, y: e.clientY };
       const v = { x: e.clientX - down.x, y: e.clientY - down.y };
       if (down.mode === 'idle') {
         const n = Math.hypot(v.x, v.y);
@@ -239,12 +270,12 @@ export function EdgeGrip(props: {
         const { d } = geo.current;
         // the way is read once (against the edge's own way out on screen) and held for the rest of this drag
         // with the capsules faded (a tilted view) there is nothing to the sides to pick: the edge moves
-        down.mode = Math.abs((v.x * d.x + v.y * d.y) / n) >= MOVE_COS || P.current.along.length === 0 || el.classList.contains('tilted') ? 'move' : 'pick';
+        down.mode = Math.abs((v.x * d.x + v.y * d.y) / n) >= MOVE_COS || sideTools().length === 0 || el.classList.contains('tilted') ? 'move' : 'pick';
         if (down.mode === 'move') P.current.onStart();
         else el.classList.add('picking');
       }
       if (down.mode === 'move') {
-        pending = { x: e.clientX, y: e.clientY };
+        pending = { ...down.e };
         if (!frame)
           frame = requestAnimationFrame(() => {
             frame = 0;
@@ -259,7 +290,7 @@ export function EdgeGrip(props: {
       push.current = Math.sign(k) * Math.min(PUSH_MAX, Math.abs(k) / 2);
       place.current();
       const i = k >= PICK_PX ? 0 : k <= -PICK_PX ? 1 : -1;
-      light(i < P.current.along.length ? i : -1);
+      light(i < sideTools().length ? i : -1);
     };
     const onUp = (e: PointerEvent) => {
       if (!down || e.pointerId !== down.id) return;
@@ -272,14 +303,14 @@ export function EdgeGrip(props: {
           end();
           return P.current.onCancel();
         }
-        moveTo(e.clientX, e.clientY);
+        moveTo(d.e.x, d.e.y);
         end();
         return P.current.onEnd();
       }
       end();
       if (d.mode === 'pick') {
         // let go on a lit tool: it is done; back in the middle: nothing
-        const t = e.type === 'pointerup' && d.lit >= 0 ? P.current.along[d.lit] : undefined;
+        const t = e.type === 'pointerup' && d.lit >= 0 ? sideTools()[d.lit] : undefined;
         if (t && !t.disabled) t.onClick();
         return;
       }
@@ -333,12 +364,12 @@ export function EdgeGrip(props: {
   const all = [...props.along, ...(props.out ? [props.out] : [])];
   const dragging = props.delta !== null;
   return (
-    <div ref={layer} className={dragging ? 'edge-grip-layer dragging' : 'edge-grip-layer'}>
+    <div ref={layer} className={['edge-grip-layer', dragging ? 'dragging' : '', props.over ? 'over' : ''].filter(Boolean).join(' ')}>
       <div ref={plane} className="edge-grip-plane">
       <button ref={knob} type="button" className="edge-grip nudge" aria-label={T.moveEdge}>
         <span className="edge-grip-body">
           <svg viewBox="-0.5 -0.5 1 1" aria-hidden="true">
-            <path d={ARROWS} />
+            <path ref={arrows} d={OUT_UP} />
             <circle r="0.075" />
           </svg>
         </span>

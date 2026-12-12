@@ -15,6 +15,8 @@ export const GROUND_Y = -PLINTH_M + 0.002;
 /** Height of the base's top, where walls drawn as a plan lie. */
 export const BASE_Y = 0.002;
 const INK = '#0f172a', NAVY = '#1e3a5f', AMBER = '#f59e0b';
+/** Where a drag cannot go: the app's danger red (--c-red-700). */
+const RED = '#b42318';
 const TEXT_PX = 22; // label height on screen
 const LINE_PX = 1.4;
 const TICK_PX = 11;
@@ -190,6 +192,11 @@ export interface Outline {
   joinArea?: Pt[][];
   /** Rooms beyond a shared wall that move with it: their new outlines, so the finger sees what else changes. */
   others?: Pt[][];
+  /**
+   * Dragged past what can be done (Tai 2026-12-12, like a game's red where a thing cannot go): the edge where the
+   * finger wants it, a red line; and the rooms that stop it, washed and outlined red.
+   */
+  over?: { a: Pt; b: Pt; rooms: Pt[][] } | null;
 }
 
 export class Annotations {
@@ -215,6 +222,8 @@ export class Annotations {
   private doorLine = mat(INK, 0.6);
   private doorActive = mat(AMBER, 1);
   private spotWash = mat(AMBER, 0.2);
+  private redLine = mat(RED, 1);
+  private redWash = mat(RED, 0.16);
 
   set(dims: DimSpec[], doors: DoorSpec[], outline: Outline | null = null, spots: Spots | null = null) {
     this.clear();
@@ -281,6 +290,27 @@ export class Annotations {
           this.outline.push({ line, a: P[i], b: P[(i + 1) % P.length] });
           this.group.add(line.mesh);
         }
+      }
+      // past what can be done: the rooms in the way, then the edge where the finger wants it
+      const over = outline.over;
+      if (over) {
+        for (const P of over.rooms) {
+          const g = new THREE.ShapeGeometry(new THREE.Shape(P.map(v2))).rotateX(Math.PI / 2);
+          g.scale(1, 1, -1);
+          const m = new THREE.Mesh(g, this.redWash);
+          m.userData.temp = true;
+          m.position.y = outline.y + 0.0045;
+          m.renderOrder = 6;
+          this.group.add(m);
+          for (let i = 0; i < P.length; i++) {
+            const line = new Line(this.redLine, 2.4, outline.y + 0.006);
+            this.outline.push({ line, a: P[i], b: P[(i + 1) % P.length] });
+            this.group.add(line.mesh);
+          }
+        }
+        const line = new Line(this.redLine, 3.4, outline.y + 0.007);
+        this.outline.push({ line, a: over.a, b: over.b });
+        this.group.add(line.mesh);
       }
       // the line the edge has snapped onto: dashed amber, a little past both edges' ends
       const g = outline.guide;

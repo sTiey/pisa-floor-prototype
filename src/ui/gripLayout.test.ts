@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAP, layoutGrip, planeMatrix, REACH_BIG, REACH_SMALL } from './gripLayout';
+import { GAP, KNOB_L, layoutGrip, OFF_WALL_SIDE, planeMatrix, REACH_BIG, REACH_SMALL, SIDE_CLEAR } from './gripLayout';
 
 const sizes = [{ w: 100, h: 44 }, { w: 84, h: 44 }, { w: 108, h: 44 }];
 
@@ -15,10 +15,20 @@ describe('layoutGrip', () => {
 
   it('lies the other way for an edge going out sideways', () => {
     const g = layoutGrip({ q: { x: -1, y: 0 }, e: { x: 0, y: -1 }, sides: 2, tip: true, sizes });
-    const [a, b, t] = g.tools;
+    const t = g.tools[2];
     expect(g.knob.x).toBeLessThan(0);
-    expect([a.x, b.x, t.y]).toEqual([g.knob.x, g.knob.x, g.knob.y]);
+    expect(t.y).toBe(g.knob.y);
     expect(g.knob.x - REACH_BIG - (t.x + 54)).toBe(GAP);
+  });
+
+  it('brings a side edge’s arrow in close, its tools above and below clear of the line (Tai 2026-12-12)', () => {
+    const g = layoutGrip({ q: { x: -1, y: 0 }, e: { x: 0, y: -1 }, sides: 2, tip: false, sizes });
+    const [a, b] = g.tools;
+    expect(g.knob.x).toBe(-(OFF_WALL_SIDE + KNOB_L / 2));
+    // the tools' inner sides just off the edge's line, not over the room
+    expect(a.x + 50).toBe(-SIDE_CLEAR);
+    expect(b.x + 42).toBeLessThanOrEqual(-SIDE_CLEAR);
+    expect(g.knob.y - REACH_SMALL - (a.y + 22)).toBe(GAP);
   });
 });
 
@@ -42,3 +52,4 @@ describe('planeMatrix', () => {
     }
   });
 });
+

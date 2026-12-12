@@ -8,6 +8,7 @@ import { insideRoom } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product } from '../catalog/types';
 import { SHEET_LINES_PX } from '../ui/steps';
+import { SIDE_DOT_PX } from '../ui/gripLayout';
 import { bbox, nestHoles, pointInPolygon, polygonArea, rotate, signedArea } from '../engine/geometry';
 import type { Door, FloorRegion, Layout, Obstacle, Piece, Polygon, Pt } from '../engine/types';
 import { adjacency, roomOpenings } from '../plan/adjacency';
@@ -397,11 +398,33 @@ function floorPatch(poly: Pt[], side: number) {
   const x = Math.min(Math.max(c.x, b.minX + hw), b.maxX - hw), y = Math.min(Math.max(c.y, b.minY + hh), b.maxY - hh);
   return { minX: x - hw, maxX: x + hw, minY: y - hh, maxY: y + hh };
 }
-/** Round a room the view is brought to from an arrow: its walls (an outer wall is 20 cm), in metres. */
-const FOCUS_WALL_M = 0.25;
 const OVERLAY_PX = { arrows: 72, marks: 16 };
 /** How long a camera move takes: slow enough to follow, short enough not to wait for. */
 const CAMERA_MS = 700;
+/**
+ * The plan step: the room picked in the middle of the band between the bars, this share of the band left free on
+ * every side (meeting 2026-12-11, Pong: "centre on the frame, not where I grabbed it, and zoom out so about 20% is
+ * left round it": room to tap the arrows and add rooms; Tai 2026-12-12: the room picked, not all the rooms). Its
+ * moves are quicker: Pong found the centring slow.
+ */
+// beyond the arrows (Tai 2026-12-12, seeing 20% taken up by the arrows themselves: "no room to drag"; and "not too
+// much: the other rooms get hard to pick"): the arrows' own pixels, then this share of the band past them
+const PLAN_FREE = 0.1;
+const PLAN_CAMERA_MS = 380;
+/**
+ * The plan step's undo and redo row, laid over the view just above the bar (48 px buttons, 8 px over the bar): not in
+ * the insets (it does not move the view as it comes and goes), so the fit keeps clear of it below as well (Tai
+ * 2026-12-12: a bottom edge's joystick sat on the undo and redo buttons).
+ */
+const PLAN_UNDO_PX = 56;
+/** Below a bottom edge's line, how far its joystick reaches (knob 52 px out, capsules 44 px tall) and a gap of 10. */
+const PLAN_GRIP_BELOW_PX = 84;
+/**
+ * On the left and right, at least this much past the room's floor: a side edge's joystick has its capsules there,
+ * ~105 px wide just off the wall (gripLayout SIDE_CLEAR), and they ran 3-5 px off a 360-390 px phone (measured
+ * 2026-12-12, scripts/tap-audit/measure-grip.mjs), plus a little margin.
+ */
+const PLAN_SIDE_TOOLS_PX = 124;
 const NAVY = '#1e3a5f', AMBER = '#f59e0b';
 /** The grab arrows: flat black, white over a floor dark enough to swallow black (Tai 2026-12-09). */
 const ARROW = '#111111', ARROW_ON_DARK = '#ffffff';
@@ -589,7 +612,7 @@ export class FloorScene {
   private resize: ResizeObserver;
   private insets: Insets = { top: 0, bottom: 0 };
   private offsetY = 0;
-  private tween: { from: { p: THREE.Vector3; t: THREE.Vector3; o: number }; to: { p: THREE.Vector3; t: THREE.Vector3; o: number }; t0: number } | null = null;
+  private tween: { from: { p: THREE.Vector3; t: THREE.Vector3; o: number }; to: { p: THREE.Vector3; t: THREE.Vector3; o: number }; t0: number; ms?: number } | null = null;
   private selected: string | null = null;
   private fitted = false;
   private raycaster = new THREE.Raycaster();
@@ -1155,7 +1178,9 @@ export class FloorScene {
   setPlan(plan: Plan, groups: FloorGroup[]) {
     this.plan = plan;
     this.groups = groups;
+    const was = this.corners.map((c) => `${c.x},${c.y}`).join(' ');
     this.corners = plan.rooms.flatMap((r) => r.poly);
+    if (this.planFit && this.fitted && this.corners.map((c) => `${c.x},${c.y}`).join(' ') !== was) this.setView(this.held?.mode);
     this.clear(this.roomGroup);
     this.clear(this.wallGroup);
     this.clear(this.fullWalls);
@@ -1282,6 +1307,8 @@ export class FloorScene {
     this.selectedRoom = id;
     this.drawSelection(true);
     this.dirty = true;
+    // the plan step frames the room picked: another room picked, the view goes to it
+    if (this.planFit && this.fitted) this.setView(this.held?.mode);
   }
 
   /** Skirting along plan edge a->b on the room side (left of a->b): a strip 8 cm high, 12 mm off the wall, its edges rounded. */
@@ -1663,40 +1690,21 @@ export class FloorScene {
   /** With a room in focus, how many metres of its floor fill the view (0: the whole room): the pattern step. */
   private focusSpan = 0;
 
-  /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
-  /** Turns the camera to look straight down, round the spot it looks at, at the same distance (no zoom). */
   /**
-   * With a room's corners and one of its arrows (tapped, or let go after a drag): the view comes as close as fits
-   * that room with its arrows round it, and the arrow goes to the middle of the band between the bars (Tai
-   * 2026-12-10: an arrow tapped at the top went off the screen behind the top bar; "an arrow means one room, it
-   * need not show the whole plan"; "the arrow in the middle, not the room": the room may run off the screen).
+   * The plan step's own fitting (on while the rooms may be reshaped and no finger is dragging): the room picked centred
+   * with PLAN_FREE round it, fitted again whenever a room changes shape (let go, undo, typed, added, taken away) or
+   * another room is picked, from
+   * the direction the app last chose, or the person's if they turned it since. Turned on: fitted at once (a drag let
+   * go with nothing changed still comes back to the middle).
    */
-  tiltToTop(room?: Pt[], arrow?: Pick<Handle, 'at' | 'dir' | 'out'>) {
-    this.held = null;
-    let dist = this.camera.position.distanceTo(this.controls.target);
-    let t = this.controls.target.clone();
-    const w = this.host.clientWidth, h = this.host.clientHeight;
-    if (room?.length && w && h) {
-      const px = OVERLAY_PX.arrows;
-      const f = fitView(bbox(room), { fovDeg: this.camera.fov, aspect: w / h, heightPx: h, dir: VIEW_DIR.top, insets: this.insets, marginM: FOCUS_WALL_M, padPx: { left: px, right: px, top: px, bottom: px } });
-      dist = f.position.distanceTo(f.target);
-      t = f.target.clone();
-    }
-    if (arrow && h) {
-      // where the arrow stands from straight above: past the wall by mm and screen px, a px being 2·d·tan/H metres
-      const mPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / h;
-      const k = (arrow.out?.mm ?? 0) / 1000 + (arrow.out?.px ?? 0) * mPerPx;
-      t = new THREE.Vector3(arrow.at.x / 1000 + arrow.dir.x * k, 0, -(arrow.at.y / 1000 + arrow.dir.y * k));
-    }
-    const to = { p: t.clone().addScaledVector(VIEW_DIR.top, dist), t, o: this.offsetY };
-    if (to.p.distanceTo(this.camera.position) < 1e-3) return;
-    if (reduceMotion()) {
-      this.tween = null;
-      this.apply(to);
-    } else this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now() };
-    this.dirty = true;
+  private planFit = false;
+  setPlanFit(on: boolean) {
+    const was = this.planFit;
+    this.planFit = on;
+    if (on && !was && this.fitted) this.setView(this.held?.mode);
   }
 
+  /** Show the whole floor from a preset direction, or (no mode) from where the camera looks now. */
   setView(mode?: ViewMode) {
     const h = this.host.clientHeight, w = this.host.clientWidth;
     if (!w || !h || !this.corners.length) return;
@@ -1714,9 +1722,18 @@ export class FloorScene {
       marginM: marks ? 0.25 : 0.6,
       padPx: px ? { left: px, bottom: px, right: px, top: px } : undefined,
     });
+    // the plan step: the room picked, its arrows, then PLAN_FREE of the band free past them on every side
+    const picked = this.planFit ? this.plan?.rooms.find((r) => r.id === this.selectedRoom) : undefined;
+    const top = Math.min(this.insets.top, h * 0.4), band = h - top - Math.min(this.insets.bottom, h * 0.6);
+    const free = (n: number) => px + Math.round(n * PLAN_FREE);
+    const side = Math.max(free(w), PLAN_SIDE_TOOLS_PX);
+    // below: the usual room, or what a bottom edge's joystick needs to clear the undo row, whichever is more (not both
+    // added: Tai 2026-12-12, that zoomed a long room out further than it needed)
+    const pad = { left: side, right: side, top: free(band), bottom: Math.max(free(band), PLAN_GRIP_BELOW_PX + PLAN_UNDO_PX) };
+    const planned = picked ? fitView(bbox(picked.poly), { ...opts, marginM: 0, padPx: pad }) : whole;
     // one room in focus: that room fills the band, its walls just inside the edges
     const room = this.focus ? this.plan?.rooms.find((r) => r.id === this.focus) : undefined;
-    const f = !room ? whole
+    const f = !room ? planned
       : this.focusSpan ? fitView(floorPatch(room.poly, this.focusSpan * 1000), { ...opts, marginM: 0.1 })
       : fitView(bbox(room.poly), { ...opts, marginM: FOCUS_MARGIN_M });
     const to = { p: f.position, t: f.target, o: f.offsetY };
@@ -1729,7 +1746,7 @@ export class FloorScene {
       this.apply(to);
       return;
     }
-    this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now() };
+    this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now(), ms: picked && !room ? PLAN_CAMERA_MS : undefined };
     this.dirty = true;
   }
 
@@ -1763,7 +1780,7 @@ export class FloorScene {
    */
   private step() {
     const tw = this.tween!;
-    const k = Math.min(1, (performance.now() - tw.t0) / CAMERA_MS);
+    const k = Math.min(1, (performance.now() - tw.t0) / (tw.ms ?? CAMERA_MS));
     const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
     const t = tw.from.t.clone().lerp(tw.to.t, e);
     const a = new THREE.Spherical().setFromVector3(tw.from.p.clone().sub(tw.from.t));
@@ -1888,8 +1905,17 @@ export class FloorScene {
     const k = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / H;
     // every edge keeps its arrow beside it, placed from the plan and the zoom only: turning the view moves none (arrowPlace.ts)
     const edges = this.handles.filter((x) => x.h.kind === 'edge');
+    // an arrow whose way out runs across the screen (a side edge: a phone is narrow that way) sits by the wall, its
+    // dot where the joystick's is once pressed (Tai 2026-12-12)
+    const W = this.host.clientWidth || 1;
+    const across = (h: Handle) => {
+      const a = new THREE.Vector3(h.at.x / 1000, 0, -h.at.y / 1000).project(this.camera);
+      const b = new THREE.Vector3((h.at.x + h.dir.x * 1000) / 1000, 0, -(h.at.y + h.dir.y * 1000) / 1000).project(this.camera);
+      return Math.abs((b.x - a.x) * W) > Math.abs((b.y - a.y) * H);
+    };
+    const outPx = (h: Handle) => (h.out ? (across(h) ? Math.min(h.out.px, SIDE_DOT_PX) : h.out.px) : 0);
     const spots = placeArrows(
-      edges.map(({ h }) => ({ span: h.span, at: h.at, dir: h.dir, outMm: h.out ? h.out.mm + h.out.px * mpp : 0, active: !!h.active })),
+      edges.map(({ h }) => ({ span: h.span, at: h.at, dir: h.dir, outMm: h.out ? h.out.mm + outPx(h) * mpp : 0, active: !!h.active })),
       mpp,
       HANDLE_PX,
     );

@@ -1,12 +1,23 @@
 import { BadgeCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, LayoutGrid } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SheetGrab } from './Sheet';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { brandOf, brands, pricePerBox, products } from '../catalog/demo';
 import { effectiveRules } from '../catalog/rules';
 import type { Brand, Look, Product } from '../catalog/types';
 import { T } from '../text';
 import { boxesFor, lookRows, NO_FILTER, shopList, type ShopFilter } from './shop';
 import { useSwatch } from './swatch';
+import { Overlay } from './Overlay';
+import { buzzOnArm, PullCue, pullProgress } from './PullCue';
+import { animateSpring, rubber, SPRING_BACK } from './motion';
+import { afterPress, pressFeedback } from './press';
+
+/** How far a swipe up or down moves the strip, at most (px), and over how far it fades to its least. */
+const LIFT_PX = 40;
+const LIFT_FADE_PX = 90;
+/** The catalog going away, its panel and dim (ms): the stylesheet's --dur-base and a frame or two, so it is gone once faded. */
+const CAT_LEAVE_MS = 250;
+/** A tile card's answer to a finger: pressed after a moment (the strip slides sideways under it). */
+const CARD_PRESS = pressFeedback({ delayMs: 70 });
 
 /*
  * The tile shop (Tai 2026-12-08): a sheet over the 3D view, two ways in, by tile and by brand. A tap
@@ -53,12 +64,22 @@ function Pic(props: { p: Product; className: string; badge?: boolean; children?:
  * over its price, nothing else (its brand and the way to lay it in other rooms are in its details). A tap
  * lays it; the one laid has a check by its name, and a second tap opens its details.
  */
-function TileCard(props: { p: Product; on: boolean; onPick: () => void; onInfo: () => void; onBrand?: () => void }) {
+function TileCard(props: { p: Product; i: number; on: boolean; onPick: () => void; onInfo: () => void; onBrand?: () => void }) {
   const { p } = props;
   const b = brandOf(p);
   return (
-    <div className={`shop-card${props.on ? ' on' : ''}`}>
-      <button type="button" className="shop-pick" aria-pressed={props.on} aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`} onClick={props.on ? props.onInfo : props.onPick}>
+    // --i: its place in the strip, for the cards coming and going one after another (the first few; the rest at once)
+    <div className={`shop-card${props.on ? ' on' : ''}`} style={{ '--i': Math.min(props.i, 6) } as CSSProperties}>
+      <button
+        type="button"
+        className="shop-pick"
+        aria-pressed={props.on}
+        aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`}
+        // pressed it sinks (a moment late: a finger about to slide the strip must not press it), let go it springs;
+        // what it does waits a frame so the spring is under way first (laying a tile is heavy work)
+        {...CARD_PRESS}
+        onClick={afterPress(props.on ? props.onInfo : props.onPick)}
+      >
         <Pic p={p} className="shop-pic" badge={false} />
         <span className="shop-veil" aria-hidden="true" />
         <span className="shop-text">
@@ -116,20 +137,6 @@ function LookItem(props: { p: Product; big: boolean; on: boolean; onPick: () => 
   );
 }
 
-/**
- * A step sheet (the shop, the patterns), sitting on the screen's bottom edge with the bar below it. Its handle
- * pulls it up to see more, back down to see more of the room, and down again to put it away (SheetGrab).
- */
-export function StepSheet(props: { label: string; onClose: () => void; children: ReactNode }) {
-  const [tall, setTall] = useState(false);
-  return (
-    <div className={`sheet shop${tall ? ' tall' : ''}`} role="dialog" aria-label={props.label}>
-      <SheetGrab tall={tall} onTall={setTall} onClose={props.onClose} />
-      {props.children}
-    </div>
-  );
-}
-
 /** How far the strip follows a finger pulling past its start: half its speed up to where letting go opens the
  *  filter (36 px there: the 40 px icon then sits 12 from the screen's edge and 12 from the first card), a tenth of
  *  it beyond, never past 52. */
@@ -150,6 +157,8 @@ export function ShopSheet(props: {
   /** Use this room's tile and pattern in others too; undefined with one room. */
   onApply?: () => void;
   onClose: () => void;
+  /** Going (its leaving look, a moment before it is gone; ui/Presence.tsx): the cards drop away, nothing answers. */
+  leaving?: boolean;
 }) {
   const { current } = props;
   const [view, setView] = useState<View>({ at: 'tiles' });
@@ -179,6 +188,18 @@ export function ShopSheet(props: {
   const dragged = useRef(false);
   const closeRef = useRef(closeFull);
   closeRef.current = closeFull;
+  // away, the panel sliding down and the dim lifting (a swipe, or a tap on the dim: Tai 2026-12-12, motion every way)
+  const leaveCat = () => {
+    if (leaving) return;
+    setLeaving(true);
+    window.setTimeout(() => {
+      setLeaving(false);
+      setDrop(0);
+      closeRef.current();
+    }, CAT_LEAVE_MS);
+  };
+  const leaveRef = useRef(leaveCat);
+  leaveRef.current = leaveCat;
   // re-checks, after the catalog's page changes, whether the swipe-down may hold the finger (set in the effect below)
   const atTopRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -223,14 +244,8 @@ export function ShopSheet(props: {
       setDragging(false);
       // the click that comes with this release is not a tap on a tile
       window.setTimeout(() => (dragged.current = false), 60);
-      if (dy > 80 || vy > 0.6) {
-        setLeaving(true);
-        window.setTimeout(() => {
-          setLeaving(false);
-          setDrop(0);
-          closeRef.current();
-        }, 220);
-      } else setDrop(0);
+      if (dy > 80 || vy > 0.6) leaveRef.current();
+      else setDrop(0);
     };
     const ts = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY);
     const tm = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
@@ -285,8 +300,8 @@ export function ShopSheet(props: {
   const pageKey = view.at === 'tiles' ? 'tiles' : `${view.at}:${view.id}`;
   // a new page of the catalog starts at its top: the swipe-down may hold the finger again
   useLayoutEffect(() => atTopRef.current(), [pageKey, full]);
-  const card = (p: Product) => (
-    <TileCard key={p.id} p={p} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
+  const card = (p: Product, i: number) => (
+    <TileCard key={p.id} p={p} i={i} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
   );
   const lookbook = (items: Product[]) =>
     lookRows(items).map((row) => (
@@ -335,7 +350,7 @@ export function ShopSheet(props: {
   const PULL_PX = 72;
   // how far the finger has pulled, in px; `pull` is how near letting go opens the filter (1: it will)
   const [pullPx, setPullPx] = useState(0);
-  const pull = Math.min(1, pullPx / PULL_PX);
+  const pull = pullProgress(pullPx, PULL_PX);
   const setPull = (v: number) => setPullPx(v);
   const pulling = useRef<{ x: number; y: number; ok: boolean } | null>(null);
   const pullMove = (x: number, y: number) => {
@@ -345,7 +360,7 @@ export function ShopSheet(props: {
     // only past the start, and mostly sideways
     if (!p0.ok || (stripRef.current?.scrollLeft ?? 0) > 1 || dx <= 0 || Math.abs(dy) > Math.abs(dx)) return setPull(0);
     // a buzz where the phone has one, the moment letting go would open it
-    if (dx >= PULL_PX && pullPx < PULL_PX) navigator.vibrate?.(8);
+    buzzOnArm(pullPx, dx, PULL_PX);
     setPull(dx);
   };
   // a pull is not a tap: the click a mouse sends after it does not lay the tile it began on
@@ -385,20 +400,46 @@ export function ShopSheet(props: {
     },
   };
   const from = useRef<{ x: number; y: number } | null>(null);
+  // a swipe up or down moves the strip with the finger (Tai 2026-12-12: motion every way), a little and less the further
+  // (a rubber band), fading as it goes; let go short of a swipe, it springs back
+  const vert = useRef<{ on: boolean; y: number; stop: () => void }>({ on: false, y: 0, stop: () => {} });
+  const lift = (y: number) => {
+    const el = stripRef.current;
+    if (!el) return;
+    vert.current.y = y;
+    el.style.transition = y ? 'none' : '';
+    el.style.transform = y ? `translateY(${y.toFixed(1)}px)` : '';
+    el.style.opacity = y ? String(Math.max(0.35, 1 - Math.abs(y) / LIFT_FADE_PX)) : '';
+  };
   const swipeable = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       // pulled up, the strip is two columns that scroll up and down: no swiping then
       from.current = e.currentTarget.closest('.tall') ? null : { x: e.clientX, y: e.clientY };
+      vert.current.stop();
+      vert.current.on = false;
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const s0 = from.current;
+      if (!s0) return;
+      const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+      if (!vert.current.on) {
+        if (Math.abs(dy) < 8 || Math.abs(dy) < 1.5 * Math.abs(dx)) return;
+        vert.current.on = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      lift(Math.sign(dy) * rubber(Math.abs(dy), LIFT_PX));
     },
     onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
       const s0 = from.current;
       from.current = null;
       if (!s0) return;
       const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
-      if (Math.abs(dy) > 36 && Math.abs(dy) > 1.5 * Math.abs(dx)) swipe(dy);
+      if (Math.abs(dy) > 36 && Math.abs(dy) > 1.5 * Math.abs(dx)) return swipe(dy);
+      if (vert.current.on) vert.current.stop = animateSpring(vert.current.y, 0, 0, SPRING_BACK, lift);
     },
     onPointerCancel: () => {
       from.current = null;
+      if (vert.current.on) vert.current.stop = animateSpring(vert.current.y, 0, 0, SPRING_BACK, lift);
     },
   };
 
@@ -478,19 +519,20 @@ export function ShopSheet(props: {
     }
     catalog = (
       <div
-        className="cat"
+        // going (a swipe, a tap on the dim, or the whole shop going with a tile laid): the dim lifts with the panel
+        className={`cat${leaving || props.leaving ? ' leaving' : ''}`}
         style={drop || leaving ? { backgroundColor: `rgba(15, 23, 42, ${leaving ? 0 : 0.32 * Math.max(0, 1 - drop / 400)})` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={`${T.pickTile} · ${props.room}`}
         onClick={(e) => {
           // a tap on the dim round the panel: back to the strip
-          if (e.target === e.currentTarget) closeFull();
+          if (e.target === e.currentTarget) leaveCat();
         }}
       >
         <div
           ref={panelRef}
-          className={`cat-panel${view.at === 'tiles' ? ' bare' : ''}${dragging ? ' dragging' : ''}${leaving ? ' leaving' : ''}`}
+          className={`cat-panel${view.at === 'tiles' ? ' bare' : ''}${dragging ? ' dragging' : ''}${leaving || props.leaving ? ' leaving' : ''}`}
           style={drop && !leaving ? { transform: `translateY(${Math.round(drop)}px)` } : undefined}
           onClickCapture={(e) => {
             if (!dragged.current) return;
@@ -519,11 +561,11 @@ export function ShopSheet(props: {
   const rest = list.filter((p) => !recent.some((q) => q.id === p.id));
   return (
     <>
-      <div className="shop-float" role="dialog" aria-label={`${T.pickTile} · ${props.room}`}>
+      <div className={`shop-float${props.leaving ? ' leaving' : ''}`} role="dialog" aria-label={`${T.pickTile} · ${props.room}`} inert={props.leaving}>
         {/* the looks, quietly (Tai 2026-12-11: the capsule was clutter): a few words for two seconds when the strip
             opens or the look changes, then only three dots at the left edge, the look shown the long one, in the
             order a swipe goes (up: the one below) */}
-        <span key={f.look} className="shop-hint" aria-live="polite">
+        <span key={`hint-${f.look}`} className="shop-hint" aria-live="polite">
           {T.shop.swipeLooks(T.shop.looks[f.look as Look])}
         </span>
         <span className="shop-dots" aria-hidden="true" style={pull ? { opacity: Math.max(0, 1 - 3 * pull) } : undefined}>
@@ -536,19 +578,19 @@ export function ShopSheet(props: {
             edge and 12 from the first card, and past it they hardly move (a rubber band, as iOS pulls past an end);
             the icon comes up in the room they leave, the dots fading out of its way, and turns navy once letting go
             will open it */}
-        <span className={`shop-pull${pull >= 1 ? ' armed' : ''}${pulling.current ? '' : ' let-go'}`} aria-hidden="true" style={{ opacity: pull, transform: `translateX(${Math.round((pull - 1) * 12)}px) scale(${0.5 + 0.5 * pull})` }}>
+        <PullCue className="shop-pull" progress={pull} from="left" held={!!pulling.current}>
           <LayoutGrid size={18} />
-        </span>
-        <div ref={stripRef} key={f.look} className={`shop-strip mini${went ? ` went-${went}` : ''}${pulling.current && pullPx ? ' pulling' : ''}`} style={pullPx ? { transform: `translateX(${Math.round(pullShift(pullPx, PULL_PX))}px)` } : undefined} {...swipeable} {...pullable}>
-          {recent.map((p) => card(p))}
-          {rest.length ? rest.map((p) => card(p)) : <p className="shop-none">{T.shop.none}</p>}
+        </PullCue>
+        <div ref={stripRef} key={`strip-${f.look}`} className={`shop-strip mini${went ? ` went-${went}` : ''}${pulling.current && pullPx ? ' pulling' : ''}`} style={pullPx ? { transform: `translateX(${Math.round(pullShift(pullPx, PULL_PX))}px)` } : undefined} {...swipeable} {...pullable}>
+          {recent.map((p, i) => card(p, i))}
+          {rest.length ? rest.map((p, i) => card(p, recent.length + i)) : <p className="shop-none">{T.shop.none}</p>}
         </div>
         {/* the keyboard's and a screen reader's way to what the pull opens (out of sight) */}
         <button type="button" className="sr-only" onClick={() => setFull(true)}>
           {T.shop.seeAll}
         </button>
       </div>
-      {catalog}
+      {catalog && <Overlay>{catalog}</Overlay>}
     </>
   );
 }

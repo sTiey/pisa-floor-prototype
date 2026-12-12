@@ -47,12 +47,14 @@ export function Viewer(props: {
   steady?: boolean;
   /** Bumped for a new plan: the whole of it is fitted in the view it is in. */
   fitKey: number;
+  /** the plan step, no finger dragging: the room picked kept in the middle, refitted when a room changes shape or another is picked */
+  planFit?: boolean;
   insets: Insets;
   host: HTMLDivElement | null;
   overlay: (scene: FloorScene) => ReactNode;
 }) {
   const [scene, setScene] = useState<FloorScene | null>(null);
-  const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, focusRoom = null, focusSpan = 0, steady = false, insets, host } = props;
+  const { plan, groups, floors, showCuts, walls, selected, selectedRoom, handles, annotations, view, fitKey, focusRoom = null, focusSpan = 0, steady = false, planFit = false, insets, host } = props;
 
   useEffect(() => {
     if (!host) return;
@@ -72,8 +74,9 @@ export function Viewer(props: {
   useEffect(() => scene?.setInsets(insets), [scene, insets]);
   useEffect(() => scene?.setFocus(focusRoom, focusSpan), [scene, focusRoom, focusSpan]);
   useEffect(() => scene?.setSteady(steady), [scene, steady]);
+  useEffect(() => scene?.setPlanFit(planFit), [scene, planFit]);
   useEffect(() => scene?.setView(view), [scene, view]);
-  // a new plan (fitKey) is fitted whole; edits never move the camera (Tai 2026-12-08: no zooming out by itself)
+  // a new plan (fitKey) is fitted whole; on the plan step the room picked is refitted after edits (setPlanFit, meeting 2026-12-11)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (scene && fitKey) scene.setView(view);
