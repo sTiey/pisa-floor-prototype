@@ -28,8 +28,32 @@ function validPlan(p: Plan): boolean {
   return roomsOk && openingsOk;
 }
 
-/** The saved plan; a save from the single-room build is turned into a plan the first time. */
-export function loadPlan(s: Pick<Storage, 'getItem'>): Plan | null {
+/**
+ * The plan with every tile the shop does not sell taken off (spec 2026-12-12: one plan, one shop): such a
+ * room waits for a tile again, a stair with its own such tile follows its room. Never a wrong tile in its place.
+ */
+export function keepTiles(p: Plan, keep: (productId: string) => boolean): Plan {
+  return {
+    ...p,
+    rooms: p.rooms.map((r) => ({
+      ...r,
+      finish: r.finish && !keep(r.finish.productId) ? null : r.finish,
+      obstacles: r.obstacles.map((o) => {
+        if (!o.finish || keep(o.finish.productId)) return o;
+        const { finish: _gone, ...rest } = o;
+        return rest;
+      }),
+    })),
+  };
+}
+
+/** The saved plan; a save from the single-room build is turned into a plan the first time. `keep`: the tiles the shop sells. */
+export function loadPlan(s: Pick<Storage, 'getItem'>, keep?: (productId: string) => boolean): Plan | null {
+  const p = loadSaved(s);
+  return p && keep ? keepTiles(p, keep) : p;
+}
+
+function loadSaved(s: Pick<Storage, 'getItem'>): Plan | null {
   try {
     const raw = s.getItem(KEY);
     if (!raw) {

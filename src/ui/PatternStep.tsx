@@ -1,7 +1,7 @@
 import { Check, ChevronLeft, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { Brand, Product } from '../catalog/types';
-import { effectiveRules } from '../catalog/rules';
+import { rulesOf } from '../catalog/active';
+import type { GroutColor, Product } from '../catalog/types';
 import { patternWarnings } from '../engine/layout';
 import type { PatternId, StartMode } from '../engine/types';
 import { T } from '../text';
@@ -31,7 +31,7 @@ export function dirOptions(product: Product, pattern: PatternId): Dir[] {
 /** The fine settings: direction, start, joint and grout colour (what the pattern sheet kept behind one row). */
 export type FineProps = {
   product: Product;
-  brand: Brand;
+  groutColors: GroutColor[];
   pattern: PatternId;
   dir: Dir;
   start: StartMode;
@@ -106,7 +106,6 @@ export function deckLand(i: number, n: number, dx: number, v: number) {
 
 export function PatternDeck(props: {
   product: Product;
-  brand: Brand;
   pattern: PatternId;
   /** The room's pattern was chosen: until then the middle card has no tick. */
   patternSet: boolean;
@@ -118,7 +117,7 @@ export function PatternDeck(props: {
   away?: boolean;
 }) {
   const { product: p } = props;
-  const patterns = effectiveRules(p, props.brand).patterns;
+  const patterns = rulesOf(p).patterns;
   const i = Math.max(0, patterns.indexOf(props.pattern));
   const n = patterns.length;
   // the finger: where it went down, on which card, and how far it has gone sideways (the deck follows it)
@@ -233,7 +232,7 @@ export function PatternDeck(props: {
 export function PatternFine(props: FineProps & { sub: string; onClose: () => void }) {
   const { product: p } = props;
   const dirLabel: Record<Dir, string> = { along: T.dirAlong, across: T.dirAcross, diagonal: T.dirDiagonal };
-  const grout = props.brand.groutColors.find((g) => g.id === props.groutId);
+  const grout = props.groutColors.find((g) => g.id === props.groutId);
   return (
     <Overlay>
     <div
@@ -278,7 +277,7 @@ export function PatternFine(props: FineProps & { sub: string; onClose: () => voi
               <small>{grout?.name}</small>
             </span>
             <div className="pt-grouts" role="group" aria-label={T.groutColor}>
-              {props.brand.groutColors.map((g) => (
+              {props.groutColors.map((g) => (
                 <button key={g.id} type="button" aria-label={g.name} title={g.name} aria-pressed={g.id === props.groutId} onClick={() => props.onGrout(g.id)}>
                   <i style={{ background: g.hex }} />
                 </button>

@@ -1,10 +1,9 @@
 import { BadgeCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, LayoutGrid } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { brandOf, brands, pricePerBox, products } from '../catalog/demo';
-import { effectiveRules } from '../catalog/rules';
+import { brandOf, catalog as shopCatalog, pricePerBox, rulesOf } from '../catalog/active';
 import type { Brand, Look, Product } from '../catalog/types';
 import { T } from '../text';
-import { boxesFor, lookRows, NO_FILTER, shopList, type ShopFilter } from './shop';
+import { boxesFor, brandLine, lookRows, NO_FILTER, shopList, type ShopFilter } from './shop';
 import { useSwatch } from './swatch';
 import { Overlay } from './Overlay';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
@@ -35,10 +34,11 @@ const markOf = (b: Brand) => b.name.replace(/^แบรนด์\s*/, '').slice(
 
 const NAVY = '#1e3a5f';
 const colorOf = (b: Brand) => b.color ?? NAVY;
-const productById = (id: string) => products.find((p) => p.id === id)!;
+const productById = (id: string) => shopCatalog().products.find((p) => p.id === id)!;
 
 /** The tile's close-up (public/shop, made by scripts/shop-shots.mjs); its drawn swatch until that comes, or if there is none. */
-const shotUrl = (p: Product) => `${import.meta.env.BASE_URL}shop/${p.id}.jpg`;
+/** The card's picture: the shot the back office made (cardImage), else the one made ahead for a demo tile. */
+const shotUrl = (p: Product) => p.cardImage ?? `${import.meta.env.BASE_URL}shop/${p.id}.jpg`;
 
 function Pic(props: { p: Product; className: string; badge?: boolean; children?: ReactNode }) {
   const url = useSwatch(props.p);
@@ -168,7 +168,7 @@ export function ShopSheet(props: {
   const [went, setWent] = useState<'up' | 'down' | null>(null);
   // the whole catalog, in the middle of the screen (Tai 2026-12-11): what a pull past the strip's start opens
   const [full, setFull] = useState(false);
-  const list = useMemo(() => shopList(products, f), [f]);
+  const list = useMemo(() => shopList(shopCatalog().products, f), [f]);
   const info = (p: Product) => {
     setView({ at: 'detail', id: p.id, back: full ? view : null });
     setFull(true);
@@ -454,7 +454,7 @@ export function ShopSheet(props: {
     if (view.at === 'detail') {
       const p = productById(view.id);
       const b = brandOf(p);
-      const spare = effectiveRules(p, b).sparePercent;
+      const spare = rulesOf(p).sparePercent;
       const boxes = boxesFor(p, props.areaM2, spare);
       const back = view.back;
       head = catHead(p.name, back ? () => setView(back) : closeFull, b.name);
@@ -472,6 +472,7 @@ export function ShopSheet(props: {
               <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>
               <span>{T.finish[p.finish]}</span>
               <span>{T.shop.thick(p.thicknessMm)}</span>
+              {!!p.leadDays && <span>{T.shop.orderIn(p.leadDays)}</span>}
             </div>
             <button type="button" className="shop-link" onClick={() => setView({ at: 'brand', id: b.id })}>
               {T.shop.moreOf(b.name)}
@@ -498,14 +499,14 @@ export function ShopSheet(props: {
         </div>
       );
     } else if (view.at === 'brand') {
-      const b = brands.find((x) => x.id === view.id)!;
-      const mine = shopList(products, { ...NO_FILTER, brands: [b.id] });
-      head = catHead(b.name, () => setView({ at: 'tiles' }), `${b.tagline} · ${T.shop.count(mine.length)}`);
+      const b = shopCatalog().brands.find((x) => x.id === view.id)!;
+      const mine = shopList(shopCatalog().products, { ...NO_FILTER, brands: [b.id] });
+      head = catHead(b.name, () => setView({ at: 'tiles' }), brandLine(b.tagline, T.shop.count(mine.length)));
       body = lookbook(mine);
     } else {
       head = null;
       body = LOOKS.map((v) => {
-        const items = shopList(products, { ...NO_FILTER, look: v });
+        const items = shopList(shopCatalog().products, { ...NO_FILTER, look: v });
         return items.length ? (
           <section key={v} className="cat-sec" aria-label={T.looks[v]}>
             <header className="lb-head">

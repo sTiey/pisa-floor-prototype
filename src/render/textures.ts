@@ -175,7 +175,8 @@ function draw(p: Product, face: number, maxPx: number): { color: Canvas2D; heigh
   return { color, height, w, h };
 }
 
-function normalMap(hgt: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
+/** A height field (0..1) as normal-map pixels: the tilt at each pixel from its neighbours, `strength` times. */
+function normalPixels(hgt: Float32Array, w: number, h: number, strength: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);
   const at = (x: number, y: number) => hgt[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
   for (let y = 0; y < h; y++)
@@ -189,7 +190,33 @@ function normalMap(hgt: Float32Array, w: number, h: number, strength: number): H
       out[i + 2] = (1 / len) * 127.5 + 127.5;
       out[i + 3] = 255;
     }
+  return out;
+}
+
+function normalMap(hgt: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
   const { c, ctx } = canvas(w, h);
-  ctx.putImageData(new ImageData(out, w, h), 0, 0);
+  ctx.putImageData(new ImageData(normalPixels(hgt, w, h, strength) as ImageDataArray, w, h), 0, 0);
   return c as HTMLCanvasElement;
+}
+
+/** A photo's relief is guessed from its light and dark: half the drawn faces' strength, so a print does not look carved. */
+const PHOTO_RELIEF = 0.5;
+
+/**
+ * A face photo the shop uploaded (spec 2026-12-12 §9), as the floor draws a face: its colours as they are, and a
+ * relief read from its brightness at the finish's strength (no normal or roughness picture to upload).
+ */
+export function photoFacePixels(rgba: Uint8ClampedArray, w: number, h: number, finish: Finish): FacePixels {
+  const hgt = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) hgt[i] = (rgba[i * 4] * 0.2126 + rgba[i * 4 + 1] * 0.7152 + rgba[i * 4 + 2] * 0.0722) / 255;
+  return { w, h, color: new Uint8ClampedArray(rgba), normal: normalPixels(hgt, w, h, NORMAL_STRENGTH[finish] * PHOTO_RELIEF) };
+}
+
+/** A picture's average colour, as #rrggbb: the tile's plain colour until its photo loads. */
+export function averageHex(rgba: Uint8ClampedArray): string {
+  let r = 0, g = 0, b = 0;
+  const n = rgba.length / 4;
+  for (let i = 0; i < rgba.length; i += 4) (r += rgba[i]), (g += rgba[i + 1]), (b += rgba[i + 2]);
+  const hex = (v: number) => Math.round(v / n).toString(16).padStart(2, '0');
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
 }

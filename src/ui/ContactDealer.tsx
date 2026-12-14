@@ -1,74 +1,71 @@
-import { useState } from 'react';
-import { dealers } from '../catalog/dealers';
+import { MapPin, MessageCircle, Phone, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { catalog } from '../catalog/active';
+import type { ShopInfo } from '../catalog/types';
 import { T } from '../text';
+import { Overlay } from './Overlay';
 
-/** Pick a dealer of this brand near you, agree, leave a phone or LINE. The prototype sends nothing. */
-export function ContactDealer(props: { brandId: string; onClose: () => void }) {
-  const mine = dealers.filter((d) => d.brandId === props.brandId);
-  const provinces = [...new Set(mine.map((d) => d.province))];
-  const [province, setProvince] = useState('');
-  const [district, setDistrict] = useState('');
-  const [dealer, setDealer] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [contact, setContact] = useState('');
-  const [sent, setSent] = useState(false);
-  const districts = [...new Set(mine.filter((d) => d.province === province).map((d) => d.district))];
-  const list = mine.filter((d) => d.province === province && (!district || d.district === district));
-  const ready = !!dealer && consent && contact.trim().length >= 3;
-  if (sent)
-    return (
-      <div className="contact">
-        <p className="warn">{T.prototypeNotSent}</p>
-        <button type="button" className="primary" onClick={props.onClose}>
-          {T.close}
-        </button>
-      </div>
-    );
+/** A LINE ID as a link that opens a chat with it in the LINE app. */
+const lineUrl = (id: string) => `https://line.me/R/ti/p/${encodeURIComponent(id.startsWith('@') ? id : `~${id}`)}`;
+
+/**
+ * The shop and its ways to reach it: call, LINE. `preview` (the back office's picture of it): the same, nothing to
+ * tap through to a phone or a chat.
+ */
+export function ContactBody(props: { shop: Pick<ShopInfo, 'name' | 'logo' | 'address' | 'phone' | 'line'>; preview?: boolean }) {
+  const { shop } = props;
+  // several numbers: the button calls the first, and says that one
+  const first = shop.phone.split(',')[0].trim();
+  const tel = first.replace(/[^\d+]/g, '');
+  const Act = props.preview ? 'span' : 'a';
   return (
-    <div className="contact">
-      <label className="select">
-        <span>{T.province}</span>
-        <select value={province} onChange={(e) => (setProvince(e.target.value), setDistrict(''), setDealer(''))}>
-          <option value="">{T.choose}</option>
-          {provinces.map((p) => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
-      </label>
-      {province && (
-        <label className="select">
-          <span>{T.district}</span>
-          <select value={district} onChange={(e) => (setDistrict(e.target.value), setDealer(''))}>
-            <option value="">{T.allDistricts}</option>
-            {districts.map((d) => (
-              <option key={d}>{d}</option>
-            ))}
-          </select>
-        </label>
+    <>
+      <div className="contact-shop">
+        {shop.logo && <img src={shop.logo} alt="" />}
+        <b>{shop.name}</b>
+        {shop.address && (
+          <small>
+            <MapPin size={12} aria-hidden="true" /> {shop.address}
+          </small>
+        )}
+      </div>
+      {tel && (
+        <Act className="primary contact-act" {...(props.preview ? {} : { href: `tel:${tel}` })}>
+          <Phone size={18} aria-hidden="true" /> {T.callShop(first)}
+        </Act>
       )}
-      {list.map((d) => (
-        <button key={d.id} type="button" className="choice" aria-pressed={dealer === d.id} onClick={() => setDealer(d.id)}>
-          {d.name}
-          <small> {d.district}</small>
+      {shop.line && (
+        <Act className="contact-act" {...(props.preview ? {} : { href: lineUrl(shop.line), target: '_blank', rel: 'noreferrer' })}>
+          <MessageCircle size={18} aria-hidden="true" /> {T.lineShop(shop.line)}
+        </Act>
+      )}
+      {!tel && !shop.line && <p className="hint">{T.noShopContact}</p>}
+      <p className="hint">{T.contactNote}</p>
+    </>
+  );
+}
+
+/**
+ * Contacting the shop this plan is priced by (UX review 1, real use): its phone and LINE as buttons that call or
+ * chat, over the quote where the customer is looking. Nothing is collected or sent in the customer's name: a lead
+ * passed to the shop's back office comes with the "customers who asked" page (spec wave 2).
+ */
+export function ContactDealer(props: { onClose: () => void }) {
+  const { shop } = catalog();
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [props]);
+  return (
+    <Overlay>
+      <div className="contact-dim" onClick={props.onClose} />
+      <div className="contact" role="dialog" aria-modal="true" aria-label={T.contactShop}>
+        <button type="button" className="contact-close" aria-label={T.close} onClick={props.onClose}>
+          <X size={20} aria-hidden="true" />
         </button>
-      ))}
-      {dealer && (
-        <>
-          <label className="consent">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>{T.consent}</span>
-          </label>
-          <label className="num-field">
-            <span>{T.phoneOrLine}</span>
-            <div>
-              <input value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="tel" />
-            </div>
-          </label>
-          <button type="button" className="primary" disabled={!ready} onClick={() => setSent(true)}>
-            {T.sendToDealer}
-          </button>
-        </>
-      )}
-    </div>
+        <ContactBody shop={shop} />
+      </div>
+    </Overlay>
   );
 }

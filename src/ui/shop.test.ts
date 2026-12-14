@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
-import { brands, pricePerBox, products } from '../catalog/demo';
-import { boxesFor, filterCount, lookRows, NO_FILTER, shopList, sizeKey, sizeOptions } from './shop';
+import { pricePerBox } from '../catalog/active';
+import { brands, products } from '../catalog/demo';
+import { boxesFor, brandLine, filterCount, lookRows, NO_FILTER, shopList, sizeKey, sizeOptions } from './shop';
 
 describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filter)', () => {
   test('the demo shop has five brands and twenty tiles', () => {
@@ -57,5 +58,13 @@ describe('lookRows', () => {
   it('keeps every item once, in order', () => {
     expect(lookRows([1, 2, 3, 4, 5]).flat()).toEqual([1, 2, 3, 4, 5]);
     expect(lookRows([])).toEqual([]);
+  });
+});
+
+describe('a brand page\'s line under its name (code review I8)', () => {
+  test('its tagline and count; a brand with no tagline: the count alone, never "undefined"', () => {
+    expect(brandLine('พรีเมียม แผ่นใหญ่', '4 ลาย')).toBe('พรีเมียม แผ่นใหญ่ · 4 ลาย');
+    expect(brandLine(undefined, '12 ลาย')).toBe('12 ลาย');
+    expect(brandLine('  ', '12 ลาย')).toBe('12 ลาย');
   });
 });

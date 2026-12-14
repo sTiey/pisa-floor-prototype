@@ -1,4 +1,4 @@
-import { products } from '../catalog/demo';
+import { catalog, rulesOf } from '../catalog/active';
 import { SHOP_ASPECT, shopSample } from '../catalog/shopShot';
 import type { FloorScene } from '../render/scene';
 
@@ -6,8 +6,8 @@ import type { FloorScene } from '../render/scene';
 export function registerShopShots(scene: () => FloorScene | null) {
   const w = window as unknown as { __shop?: unknown };
   w.__shop = {
-    ids: () => products.map((p) => p.id),
-    shots: async (maxPx = 600) => scene()?.closeUps(products.map(shopSample), maxPx, SHOP_ASPECT) ?? {},
+    ids: () => catalog().products.map((p) => p.id),
+    shots: async (maxPx = 600) => scene()?.closeUps(catalog().products.map((p) => shopSample(p, rulesOf(p), catalog().supplies.groutColors)), maxPx, SHOP_ASPECT) ?? {},
   };
   return () => delete w.__shop;
 }

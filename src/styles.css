@@ -159,6 +159,7 @@
   --z-bar: 8;         /* the bottom bar itself: stays usable while a panel is up */
   --z-coach: 9;       /* first-time help over everything in the app */
   --z-page: 20;       /* the quote, a page of its own */
+  --z-dialog: 21;     /* a dialog over the quote: contacting the shop */
   /* The bottom bar's box (.dock) is not a layer of its own, so its strip/deck and its bar sit at their own heights
      above, the panel between them. Nothing that holds a full-screen piece may have a transform, filter or
      containment (it would trap the piece in its box): such pieces go through ui/Overlay.tsx.
@@ -224,6 +225,41 @@ button { cursor: pointer; }
 .dashes button.on { background: var(--c-navy); }
 .step-pill.aiming { box-shadow: var(--shadow), 0 0 0 2px var(--c-navy); }
 .round-gap { width: 48px; flex: none; }
+/* the shop the plan is priced by (spec 2026-12-12 §4): a round logo where the pill's balancing gap was; its name too on a wide screen */
+/* it only says which shop: a tap goes through to the 3D view under it (no dead patch on the view, tap audit 2026-12-14) */
+.topbar > .store-chip { pointer-events: none; }
+.store-chip { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-width: 48px; height: 48px; border-radius: var(--r-pill); background: var(--c-surface); box-shadow: var(--shadow); color: var(--c-ink); }
+.store-chip-logo { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: var(--r-round); overflow: hidden; }
+.store-chip-logo img { width: 100%; height: 100%; object-fit: cover; }
+.store-chip-name { display: none; max-width: 180px; padding-right: var(--sp-4); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* with the name showing, the chip is wider than ⋯ on the right: three columns keep the step pill in the middle */
+@media (min-width: 720px) {
+  .store-chip-name { display: block; }
+  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px) minmax(0, 1fr); }
+  .topbar .store-chip { justify-self: start; max-width: 100%; }
+  .topbar .step-pill { width: 100%; }
+  .topbar .top-actions { justify-self: end; }
+}
+
+/* the customer's first page: the shops (ui/ShopPicker.tsx) */
+.picker { height: 100%; overflow-y: auto; background: var(--c-gray-100); padding: calc(var(--sp-5) + env(safe-area-inset-top)) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.picker-head, .picker-list, .picker-none { max-width: 560px; margin-left: auto; margin-right: auto; }
+.picker-head h1 { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--c-ink); }
+.picker-head p { margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--c-muted); }
+.picker-none { margin-top: var(--sp-5); color: var(--c-muted); }
+.picker-failed, .picker-none + .picker-retry { max-width: 560px; margin: var(--sp-4) auto 0; }
+.picker-failed { padding: var(--sp-3); border-radius: var(--r-md); background: var(--c-red-50); color: var(--c-red-700); font-size: var(--fs-sm); }
+.picker-retry { display: block; }
+.picker-list { list-style: none; padding: 0; margin-top: var(--sp-4); display: grid; gap: var(--sp-3); }
+.picker-shop { width: 100%; display: flex; gap: var(--sp-3); align-items: flex-start; text-align: left; padding: var(--sp-4); border: 0; border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow); color: var(--c-text); font: inherit; cursor: pointer; }
+.picker-logo { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: var(--r-md); background: var(--c-gray-100); color: var(--c-ink); overflow: hidden; }
+.picker-logo img { width: 100%; height: 100%; object-fit: cover; }
+.picker-text { display: grid; gap: var(--sp-1); min-width: 0; }
+.picker-text b { font-size: var(--fs-md); color: var(--c-ink); }
+.picker-text small { font-size: var(--fs-xs); color: var(--c-muted); }
+.picker-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+.picker-tags em { font-style: normal; font-size: var(--fs-xs); padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--c-gray-100); color: var(--c-text); }
+.picker-tags em.feature { background: var(--c-surface); box-shadow: inset 0 0 0 1px var(--c-line); }
 /* undo / redo on the plan step: a small pair floating just above the bottom bar */
 .undo-row { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: var(--sp-2); display: flex; gap: var(--sp-2); }
 
@@ -395,11 +431,14 @@ button { cursor: pointer; }
 
 /* head: from whom; what this is, when, until when */
 .quote-band { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 24px var(--qpad) 20px; background: var(--c-navy); color: var(--c-white); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.quote-band b { display: block; font-size: var(--fs-13); line-height: 1; letter-spacing: -0.02em; }
+/* Pisa's logo, white wordmark for the navy (public/brand/pisa-on-navy.png) */
+.quote-band-pisa { display: block; width: auto; height: 52px; }
 .quote-band > div > span { display: block; margin-top: 8px; font-size: var(--fs-4); opacity: 0.78; }
 .quote-band-doc { text-align: right; }
 .quote-band-doc h1 { font-size: var(--fs-9); font-weight: var(--fw-semibold); }
 .quote-band-doc span { display: block; margin-top: 6px; font-size: var(--fs-3); line-height: 1.5; opacity: 0.78; }
+.quote-band > div > .quote-band-shop { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); opacity: 1; font-size: var(--fs-9); font-weight: var(--fw-bold); }
+.quote-band-shop img { width: 40px; height: 40px; border-radius: var(--r-md); object-fit: cover; background: var(--c-white); }
 
 /* the answer: how much in all, for what, and its three parts */
 .quote-answer { display: grid; gap: 18px; margin-top: -8px; }
@@ -513,7 +552,7 @@ button { cursor: pointer; }
 @media (max-width: 719px) { .quote-page { padding: 10px 8px; } }
 .quote-sheet { --qpad: 48px; gap: 44px; padding-bottom: 40px; }
 .quote-band { padding-top: 34px; padding-bottom: 26px; }
-.quote-band b { font-size: var(--fs-15); }
+.quote-band-pisa { height: 60px; }
 .quote-band-doc h1 { font-size: var(--fs-11); }
 .quote-answer { grid-template-columns: 1fr auto; align-items: end; column-gap: 32px; }
 .quote-answer-rooms { font-size: var(--fs-10); }
@@ -529,7 +568,23 @@ button { cursor: pointer; }
 .quote-total-all { border-top: 0; border-left: var(--rule) solid rgb(var(--white-rgb) / 0.22); padding: 18px 24px; text-align: right; display: grid; align-content: center; }
 .quote-notes { grid-template-columns: 1fr 1fr; column-gap: 32px; }
 .quote-notes p:last-child { grid-column: 1 / -1; }
-.contact { display: grid; gap: var(--sp-3); background: var(--c-surface); border-radius: var(--r-md); padding: var(--sp-4); }
+/* contacting the shop: a card over the quote, the shop's phone and LINE as buttons (UX review 1) */
+.contact-dim { position: fixed; inset: 0; z-index: var(--z-dialog); background: rgb(var(--ink-rgb) / 0.4); animation: adm-fade var(--dur-quick) var(--ease-decel) both; }
+.contact {
+  position: fixed; z-index: var(--z-dialog); left: 50%; bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 2 * var(--sp-4))); transform: translateX(-50%);
+  display: grid; gap: var(--sp-3); padding: var(--sp-5) var(--sp-4) var(--sp-4); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow);
+  animation: contact-in var(--dur-base) var(--ease-decel) both;
+}
+@keyframes contact-in { from { opacity: 0; transform: translate(-50%, 16px); } }
+@keyframes adm-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .contact, .contact-dim { animation: none; } }
+.contact-close { position: absolute; top: var(--sp-2); right: var(--sp-2); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: var(--r-round); background: none; color: var(--c-muted); }
+.contact-act { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 48px; border-radius: var(--r-md); border: 1px solid var(--c-line); color: var(--c-ink); font-weight: var(--fw-semibold); text-decoration: none; }
+.contact-act.primary { border-color: var(--c-navy); }
+.contact-shop { display: grid; gap: var(--sp-1); padding-right: var(--sp-5); }
+.contact-shop img { width: 40px; height: 40px; border-radius: var(--r-md); object-fit: cover; }
+.contact-shop b { color: var(--c-ink); }
+.contact-shop small { font-size: var(--fs-xs); color: var(--c-muted); }
 .select { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--c-muted); }
 .select select { min-height: 48px; border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: 0 var(--sp-3); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-md); }
 .consent { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--fs-sm); color: var(--c-ink); min-height: 48px; }

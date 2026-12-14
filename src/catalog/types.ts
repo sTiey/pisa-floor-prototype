@@ -1,3 +1,4 @@
+import type { FormulaSet } from './formula';
 import type { PatternId, TileSize } from '../engine/types';
 
 export type Look = 'wood' | 'stone' | 'plain';
@@ -37,26 +38,30 @@ export interface ProductRules {
   accessories?: Accessory[];
 }
 
-/** One brand = one deal: its own products, setting materials and prices. */
+/** A tile's maker: a label on its products (spec 2026-12-12: a shop, not a brand, sets prices and supplies). */
 export interface Brand {
   id: string;
   name: string;
-  tagline: string;
+  tagline?: string;
   /** The brand's colour, behind its name on a tile's badge and its page. */
   color?: string;
-  /** A picture for the brand's page (the brand sends it). Unset: its first product's material. */
+  /** A picture for the brand's page. Unset: its first product's material. */
   cover?: string;
-  /** Prices are shown as the brand sends them. */
-  vatIncluded: boolean;
-  accessories: Accessory[];
-  groutColors: GroutColor[];
-  rules?: ProductRules;
+  logo?: string;
 }
+
+/** A kind of material, each quoted by its own formula set (formula.ts): 'ceramic', 'wall-ceramic' so far. */
+export type MaterialTypeId = string;
+export type UsedOn = 'floor' | 'wall';
 
 export interface Product {
   id: string;
   brandId: string;
+  /** The maker's or the shop's own code (SKU); an Excel import matches rows on it. */
+  code: string;
   name: string;
+  materialType: MaterialTypeId;
+  usedOn: UsedOn;
   look: Look;
   tile: TileSize;
   thicknessMm: number;
@@ -74,6 +79,12 @@ export interface Product {
   texture: TextureRecipe;
   /** Images of the real material (tileable). When set, the floor uses these instead of `texture`. */
   maps?: SurfaceMaps;
+  /** Photos of the faces, one per face (cropped to the tile): the floor draws these when there are no `maps`. */
+  faceImages?: string[];
+  /** The shop card's picture (a close-up shot from the 3D scene). */
+  cardImage?: string;
+  /** Days to order it in; unset or 0 = in stock. */
+  leadDays?: number;
   rules?: ProductRules;
 }
 
@@ -83,4 +94,43 @@ export interface SurfaceMaps {
   normal: string;
   roughness: string;
   sizeMm: number;
+}
+
+/** What the shop sells with its tiles: setting materials and strips, and its grout colours. */
+export interface Supplies {
+  accessories: Accessory[];
+  groutColors: GroutColor[];
+}
+
+/** A shop's terms on a whole quote (0 = none). */
+export interface ShopTerms {
+  minimumLaborThb: number;
+  deliveryThb: number;
+  /** Delivery is free once tiles and supplies come to this much (0 = never free). */
+  freeDeliveryFromThb: number;
+}
+
+export interface ShopInfo {
+  id: string;
+  name: string;
+  logo?: string;
+  address: string;
+  phone: string;
+  line?: string;
+  lat?: number;
+  lng?: number;
+  /** What the shop offers besides tiles: a showroom, laid samples to see… */
+  features: string[];
+  /** Its prices include VAT. */
+  vatIncluded: boolean;
+  terms: ShopTerms;
+}
+
+/** One shop's catalogue: what the customer picks from, and what the quote is priced with. */
+export interface Catalog {
+  shop: ShopInfo;
+  brands: Brand[];
+  products: Product[];
+  supplies: Supplies;
+  formulas: Record<MaterialTypeId, FormulaSet>;
 }

@@ -1,6 +1,6 @@
 import { LoaderCircle, PhoneCall, Printer, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { brandOf } from '../catalog/demo';
+import { brandOf, catalog } from '../catalog/active';
 import { bbox } from '../engine/geometry';
 import type { Layout } from '../engine/types';
 import { transitions, type FloorGroup } from '../plan/floors';
@@ -9,6 +9,7 @@ import type { PlanQuote } from '../plan/quote';
 import type { Plan } from '../plan/types';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
+import { PISA_LOGO_ON_NAVY } from './brand';
 import { hand, quotePdf } from './quotePdf';
 import { accessoryName, groutName, productOf, seenDate } from './SummaryStep';
 
@@ -201,8 +202,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
   const today = new Date();
   const until = new Date(today.getTime() + 7 * 86400000);
   const d = (x: Date) => x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-  const brandNames = [...new Set(pq.materials.map((m) => brandOf(productOf(m.productId)).name))];
-  const firstBrand = pq.materials.length ? brandOf(productOf(pq.materials[0].productId)) : null;
+  const { shop } = catalog();
   const areaOf = (id: string) => pq.rooms.find((r) => r.roomId === id)?.areaM2 ?? 0;
   const roomName = (id: string) => plan.rooms.find((r) => r.id === id)?.name ?? '';
   const tiledRooms = pq.rooms.filter((r) => r.finish);
@@ -222,8 +222,12 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
       <article className="quote-sheet" ref={sheet}>
         <header className="quote-band">
           <div>
-            <b>Pisa</b>
-            <span>{brandNames.join(', ')}</span>
+            <img className="quote-band-pisa" src={PISA_LOGO_ON_NAVY} alt="Pisa" />
+            <span className="quote-band-shop">
+              {shop.logo && <img src={shop.logo} alt="" />}
+              {shop.name}
+            </span>
+            {(shop.address || shop.phone || shop.line) && <span>{[shop.address, shop.phone, shop.line && `LINE ${shop.line}`].filter(Boolean).join(' · ')}</span>}
           </div>
           <div className="quote-band-doc">
             <h1>{T.quoteTitle}</h1>
@@ -278,7 +282,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
             const p = productOf(group.finish.productId);
             const shot = shots.floors[group.key];
             const area = group.roomIds.reduce((t, id) => t + areaOf(id), 0);
-            const grout = groutName(p.brandId, group.finish.groutId);
+            const grout = groutName(group.finish.groutId);
             const boxes = pq.materials.find((m) => m.productId === p.id);
             const rows: [string, string][] = [
               [T.q.size, T.sizeCm(p.tile.lengthMm, p.tile.widthMm)],
@@ -364,9 +368,9 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
                 <b className="num">{T.baht(pq.totals.supplies)}</b>
               </h3>
               {pq.supplies.map((s) => (
-                <p key={`${s.brandId}${s.id}${s.groutId ?? ''}`}>
+                <p key={`${s.id}${s.priceThb}${s.groutId ?? ''}`}>
                   <span>
-                    {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.brandId, s.groutId)) : accessoryName(s.brandId, s.id)}
+                    {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.groutId)) : accessoryName(s.id)}
                     {s.estimate && <em className="tag">{T.estimateTag}</em>}
                   </span>
                   <span className="qty">
@@ -400,6 +404,15 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
                       </p>
                     ))}
                   </div>
+                ))}
+              {pq.labor
+                .filter((l) => l.id === 'minimum')
+                .map((l) => (
+                  <p key={l.id}>
+                    <span>{T.labor[l.id]}</span>
+                    <span className="qty" />
+                    <span className="num">{T.baht(l.costThb)}</span>
+                  </p>
                 ))}
             </div>
           </div>
@@ -441,12 +454,12 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
           {saving ? <LoaderCircle size={18} aria-hidden="true" className="spin" /> : <Printer size={18} aria-hidden="true" />}
           <span>{T.printSave}</span>
         </button>
-        <button type="button" className="quote-act quote-act-main" disabled={!firstBrand} onClick={() => setContact(true)}>
+        <button type="button" className="quote-act quote-act-main" disabled={!pq.materials.length} onClick={() => setContact(true)}>
           <PhoneCall size={18} aria-hidden="true" />
           <span>{T.askDealer}</span>
         </button>
       </div>
-      {contact && firstBrand && <ContactDealer brandId={firstBrand.id} onClose={() => setContact(false)} />}
+      {contact && <ContactDealer onClose={() => setContact(false)} />}
     </div>
   );
 }

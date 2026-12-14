@@ -1,4 +1,5 @@
 import type { Product } from '../catalog/types';
+import { loadPhotoFace } from './photoFaceLoad';
 import { facePixels, type FacePixels } from './textures';
 
 /*
@@ -12,16 +13,17 @@ const pending = new Map<string, ((px: FacePixels) => void)[]>();
 // a few workers side by side: a product's faces (up to 12) come together, not one after another
 let workers: Worker[] | null | undefined;
 let turn = 0;
-const keyOf = (id: string, face: number) => `${id}#${face}`;
+// photos in the key: a product given new photos (the back office) is a new face, not the old one kept
+const keyOf = (p: Product, face: number) => `${p.id}#${face}#${p.faceImages?.join('|') ?? ''}`;
 
 /** A face's pixels if already drawn. */
 export function facePixelsNow(p: Product, face: number): FacePixels | null {
-  return ready.get(keyOf(p.id, face)) ?? null;
+  return ready.get(keyOf(p, face)) ?? null;
 }
 
 /** Calls done with a face's pixels once drawn (at once if they are). */
 export function requestFacePixels(p: Product, face: number, done: (px: FacePixels) => void) {
-  const key = keyOf(p.id, face);
+  const key = keyOf(p, face);
   const hit = ready.get(key);
   if (hit) return done(hit);
   const waiting = pending.get(key);
@@ -35,7 +37,7 @@ export function requestFacePixels(p: Product, face: number, done: (px: FacePixel
           ? null
           : Array.from({ length: n }, () => {
               const w = new Worker(new URL('./face.worker.ts', import.meta.url), { type: 'module' });
-              w.addEventListener('message', (e: MessageEvent<{ id: string; face: number; px: FacePixels }>) => finish(keyOf(e.data.id, e.data.face), e.data.px));
+              w.addEventListener('message', (e: MessageEvent<{ key: string; px: FacePixels }>) => finish(e.data.key, e.data.px));
               return w;
             });
     } catch {
@@ -43,8 +45,8 @@ export function requestFacePixels(p: Product, face: number, done: (px: FacePixel
     }
   }
   // no worker that can draw: on the page, after the next paint
-  if (workers) workers[turn++ % workers.length].postMessage({ id: p.id, face });
-  else setTimeout(() => finish(key, facePixels(p, face)), 0);
+  if (workers) workers[turn++ % workers.length].postMessage({ product: p, face, key });
+  else setTimeout(async () => finish(key, (await loadPhotoFace(p, face)) ?? facePixels(p, face)), 0);
 }
 
 function finish(key: string, px: FacePixels) {

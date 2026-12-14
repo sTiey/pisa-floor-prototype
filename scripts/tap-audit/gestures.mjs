@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const server = await createServer({ root, logLevel: 'error', server: { host: '127.0.0.1', port: 5198, strictPort: false } });
 await server.listen();
-const URL = server.resolvedUrls.local[0];
+const URL = server.resolvedUrls.local[0] + '?demo';
 let failed = 0;
 const check = (ok, line) => {
   if (!ok) failed++;

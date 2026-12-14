@@ -38,7 +38,7 @@ const match = (pattern, id) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]
 
 const server = await createServer({ root, logLevel: 'error', server: { host: '127.0.0.1', port: 5199, strictPort: false } });
 await server.listen();
-const url = server.resolvedUrls.local[0];
+const url = server.resolvedUrls.local[0] + '?demo';
 
 /** Edge headless; WebGL through SwiftShader if the GPU is not offered. Stops if there is still none. */
 async function launch() {

@@ -1,4 +1,5 @@
-import type { Brand, GroutColor, Product, SurfaceMaps } from './types';
+import { MATERIAL_TYPES } from './formula';
+import type { Accessory, Brand, Catalog, GroutColor, Product, SurfaceMaps } from './types';
 
 /*
  * Demo catalogue. Brand names are made up: real brands go in only after a deal.
@@ -15,7 +16,7 @@ const grout: GroutColor[] = [
   { id: 'brown', name: 'น้ำตาล', hex: '#6e5440' },
 ];
 
-const acc = (adhesive: number, groutKg: number, strip: number, adhesiveName = 'กาวซีเมนต์ 20 กก.') => [
+const acc = (adhesive: number, groutKg: number, strip: number, adhesiveName = 'กาวซีเมนต์ 20 กก.'): Accessory[] => [
   { kind: 'adhesive' as const, name: adhesiveName, unit: 'bag' as const, bagKg: 20, priceThb: adhesive },
   { kind: 'grout' as const, name: 'ยาแนว 1 กก.', unit: 'kg' as const, priceThb: groutKg },
   { kind: 'skirting' as const, name: 'บัวพื้น ยาว 2.4 ม.', unit: 'piece' as const, lengthMm: 2400, priceThb: strip },
@@ -28,60 +29,48 @@ export const brands: Brand[] = [
     name: 'แบรนด์ A',
     tagline: 'พรีเมียม แผ่นใหญ่',
     color: '#7a2e35',
-    vatIncluded: true,
-    accessories: acc(438, 63, 199, 'กาวซีเมนต์แผ่นใหญ่ 20 กก.'),
-    groutColors: grout,
   },
   {
     id: 'b',
     name: 'แบรนด์ B',
     tagline: 'ลายไม้ ราคากลาง',
     color: '#24507a',
-    vatIncluded: true,
-    accessories: acc(250, 60, 149),
-    groutColors: grout,
   },
   {
     id: 'c',
     name: 'แบรนด์ C',
     tagline: 'คุ้มราคา',
     color: '#3d5a40',
-    vatIncluded: true,
-    accessories: acc(139, 59, 95),
-    groutColors: grout.slice(0, 5),
   },
   {
     id: 'd',
     name: 'แบรนด์ D',
     tagline: 'แผ่นใหญ่ ผิวหิน',
     color: '#5b4636',
-    vatIncluded: true,
-    accessories: acc(395, 62, 179, 'กาวซีเมนต์แผ่นใหญ่ 20 กก.'),
-    groutColors: grout,
   },
   {
     id: 'e',
     name: 'แบรนด์ E',
     tagline: 'ราคาเบา ใช้ได้ทั้งบ้าน',
     color: '#45474d',
-    vatIncluded: true,
-    accessories: acc(145, 59, 99),
-    groutColors: grout.slice(0, 5),
   },
 ];
 
 /** Material images from ambientCG (CC0), web copies made by scripts/prepare-textures.py. Not the brands' own pictures: still marked as a simulation. */
+// on the server (seed) there is no Vite env: the files are served from the site's root
+const BASE = import.meta.env?.BASE_URL ?? '/';
 const realMaps = (name: string, sizeMm: number): SurfaceMaps => ({
-  color: `${import.meta.env.BASE_URL}textures/${name}/color.jpg`,
-  normal: `${import.meta.env.BASE_URL}textures/${name}/normal.jpg`,
-  roughness: `${import.meta.env.BASE_URL}textures/${name}/roughness.jpg`,
+  color: `${BASE}textures/${name}/color.jpg`,
+  normal: `${BASE}textures/${name}/normal.jpg`,
+  roughness: `${BASE}textures/${name}/roughness.jpg`,
   sizeMm,
 });
 const WOOD_MM = 1500; // one wood image covers 1.5 m of floor
 const STONE_MM = 1200; // one stone image: a 60 x 60 tile shows half of it
 const CEMENT_MM = 2000; // the cement's clouds are large: one image covers 2 m
 
-export const products: Product[] = [
+type DemoTile = Omit<Product, 'code' | 'materialType' | 'usedOn'>;
+const tiles: DemoTile[] = [
   // ---- A ----
   {
     id: 'a-oak-20120', brandId: 'a', name: 'ไม้โอ๊คธรรมชาติ', look: 'wood',
@@ -231,8 +220,25 @@ export const products: Product[] = [
   },
 ];
 
-export const brandOf = (p: Product) => brands.find((b) => b.id === p.brandId)!;
+/** Every demo tile is a floor tile, ceramic or porcelain; its code is its id. */
+export const products: Product[] = tiles.map((t) => ({ ...t, code: t.id, materialType: 'ceramic', usedOn: 'floor' }));
 
-export const pricePerM2 = (p: Product) => (p.priceUnit === 'box' ? p.priceThb / p.m2PerBox : p.priceThb);
-/** What one box costs: what the shopper buys (meeting 2026-12-11: tiles are priced by the box, not the m²; laying stays by the m²). */
-export const pricePerBox = (p: Product) => (p.priceUnit === 'box' ? p.priceThb : p.priceThb * p.m2PerBox);
+/**
+ * The sample shop (made up): the demo tiles of all five brands, the setting materials brand B used to
+ * sell (mid prices) and every grout colour. The app runs on it where there is no server (the test link).
+ */
+export const demoCatalog: Catalog = {
+  shop: {
+    id: 'sample',
+    name: 'ร้านตัวอย่าง',
+    address: '',
+    phone: '',
+    features: [],
+    vatIncluded: true,
+    terms: { minimumLaborThb: 0, deliveryThb: 0, freeDeliveryFromThb: 0 },
+  },
+  brands,
+  products,
+  supplies: { accessories: acc(250, 60, 149), groutColors: grout },
+  formulas: { ceramic: MATERIAL_TYPES.find((t) => t.id === 'ceramic')!.formula },
+};

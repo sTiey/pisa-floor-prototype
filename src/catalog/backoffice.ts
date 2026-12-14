@@ -1,0 +1,111 @@
+import type { FormulaOverrides, MaterialType } from './formula';
+import type { Finish, Look, MaterialTypeId, Product, ShopTerms, Supplies, TextureRecipe, UsedOn } from './types';
+
+/*
+ * What the back office server and its screens pass between them (types only). The people stand in for
+ * Pisa's own accounts until the port: there is no sign-in here (spec 2026-12-12 §3).
+ */
+
+export type Role = 'sp' | 'owner' | 'staff';
+
+export interface Person {
+  id: string;
+  name: string;
+  role: Role;
+  /** The shop an owner or staff member belongs to; SP staff have none. */
+  shopId?: string;
+}
+
+export type ListingStatus = 'live' | 'draft' | 'stopped';
+export type Stock = 'in' | 'order';
+
+/** A shop as the customer's shop list shows it. */
+export interface ShopCard {
+  id: string;
+  name: string;
+  logo?: string;
+  address: string;
+  lat?: number;
+  lng?: number;
+  features: string[];
+  /** The kinds of material it sells (its live products'). */
+  types: MaterialTypeId[];
+}
+
+/** What a shop (or SP) types in for a product of its own. */
+export interface ProductInput {
+  code: string;
+  name: string;
+  brandName: string;
+  materialType: MaterialTypeId;
+  usedOn: UsedOn;
+  look: Look;
+  lengthMm: number;
+  widthMm: number;
+  thicknessMm: number;
+  pcsPerBox: number;
+  m2PerBox: number;
+  priceThb: number;
+  priceUnit: 'box' | 'm2';
+  rectified: boolean;
+  finish: Finish;
+  faces: number;
+  jointMm: number;
+  texture?: TextureRecipe;
+}
+
+/** What a shop sets on any product it sells, the Library's included. */
+export interface ListingPatch {
+  priceThb?: number;
+  stock?: Stock;
+  leadDays?: number;
+  sparePercent?: number | null;
+  status?: 'live' | 'stopped';
+}
+
+/** One product a shop sells, as its back office lists it. */
+export interface ListingRow {
+  listingId: string;
+  /** With the shop's price. */
+  product: Product;
+  source: 'library' | 'own';
+  brandName: string;
+  listPriceThb: number;
+  stock: Stock;
+  leadDays: number;
+  sparePercent: number | null;
+  status: ListingStatus;
+  productStatus: 'live' | 'draft' | 'discontinued';
+  issues: string[];
+  /** Face photo files by face (index 0 = face 1); null where there is none. */
+  faceFiles: (string | null)[];
+  updated: string;
+}
+
+export interface LibraryRow {
+  product: Product;
+  brandName: string;
+  /** This shop sells it already. */
+  listed: boolean;
+}
+
+export interface ShopEdit {
+  name: string;
+  logo?: string;
+  address: string;
+  phone: string;
+  line?: string;
+  lat?: number;
+  lng?: number;
+  features: string[];
+}
+
+export interface FormulaPage {
+  types: MaterialType[];
+  overrides: Record<MaterialTypeId, FormulaOverrides>;
+  supplies: Supplies;
+  terms: ShopTerms;
+  vatIncluded: boolean;
+}
+
+export type FormulaSave = Omit<FormulaPage, 'types'>;

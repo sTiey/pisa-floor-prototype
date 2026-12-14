@@ -1,4 +1,4 @@
-import { brands, products } from '../catalog/demo';
+import { catalog, productOf } from '../catalog/active';
 import type { FloorGroup } from '../plan/floors';
 import type { PlanQuote } from '../plan/quote';
 import type { Plan } from '../plan/types';
@@ -7,9 +7,9 @@ import { Stepper } from './controls';
 
 const shortSource = (s: string) => (s === 'none' ? T.noSource : s.split(':')[0].replace(/\s*\(.*\)/, ''));
 export const seenDate = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-export const productOf = (id: string) => products.find((p) => p.id === id) ?? products[0];
-export const accessoryName = (brandId: string, kind: string) => brands.find((b) => b.id === brandId)?.accessories.find((a) => a.kind === kind)?.name ?? kind;
-export const groutName = (brandId: string, groutId?: string) => brands.find((b) => b.id === brandId)?.groutColors.find((g) => g.id === groutId)?.name ?? '';
+export { productOf } from '../catalog/active';
+export const accessoryName = (kind: string) => (kind === 'delivery' ? T.delivery : (catalog().supplies.accessories.find((a) => a.kind === kind)?.name ?? kind));
+export const groutName = (groutId?: string) => catalog().supplies.groutColors.find((g) => g.id === groutId)?.name ?? '';
 
 /** The whole unit: each floor's counts, then one receipt (materials per product, supplies, labour room by room). */
 export function SummaryStep(props: {
@@ -95,9 +95,9 @@ export function SummaryStep(props: {
 
         <span className="label block-title">{T.blocks.supplies}</span>
         {pq.supplies.map((s) => (
-          <div key={`${s.brandId}${s.id}${s.groutId ?? ''}`} className="row">
+          <div key={`${s.id}${s.priceThb}${s.groutId ?? ''}`} className="row">
             <span>
-              {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.brandId, s.groutId)) : accessoryName(s.brandId, s.id)}
+              {s.id === 'grout' ? T.groutLine(s.qty, groutName(s.groutId)) : accessoryName(s.id)}
               <small>
                 {s.qty} {T.units[s.unit]} × {T.baht(s.priceThb)}
                 {s.estimate && <em className="tag">{T.estimateTag}</em>}
@@ -131,6 +131,17 @@ export function SummaryStep(props: {
             ))}
           </div>
         ))}
+        {pq.labor
+          .filter((l) => l.id === 'minimum')
+          .map((l) => (
+            <div key={l.id} className="row">
+              <span>
+                {T.labor[l.id]}
+                <small>{l.source}</small>
+              </span>
+              <span>{T.baht(l.costThb)}</span>
+            </div>
+          ))}
 
         <div className="row total">
           <span>{T.total}</span>

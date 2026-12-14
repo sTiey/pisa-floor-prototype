@@ -32,12 +32,16 @@ export const LABOR_RATES = {
   skirting: { thb: 150, unit: 'm', source: `${TS}: ติดตั้งบัวพื้น 100–200 บาท/เมตร`, seen: SEEN },
 } satisfies Record<string, LaborRate>;
 
-export type LaborId = keyof typeof LABOR_RATES | 'lay';
+/** A labour line a formula set prices (formula.ts: per material type, a shop may set its own). */
+export type LaborKey = keyof typeof LABOR_RATES;
+
+/** `minimum`: the shop's minimum charge for a job, topping the labour up to it (plan/quote.ts). */
+export type LaborId = LaborKey | 'lay' | 'minimum';
 
 export interface LaborLine {
   id: LaborId;
   qty: number;
-  unit: 'm2' | 'm';
+  unit: 'm2' | 'm' | 'job';
   rateThb: number;
   costThb: number;
   source: string;
@@ -56,31 +60,31 @@ export function estimateLabor(i: {
   angleDeg: number;
   floor: FloorState;
   wet: boolean;
-}): LaborLine[] {
+}, rates: Record<LaborKey, LaborRate> = LABOR_RATES): LaborLine[] {
   const out: LaborLine[] = [];
   const add = (id: LaborId, rate: LaborRate, qty: number, rateThb = rate.thb) =>
     out.push({ id, qty, unit: rate.unit === 'm' ? 'm' : 'm2', rateThb, costThb: qty * rateThb, source: rate.source, seen: rate.seen });
 
   const small = i.tile.lengthMm <= 300;
   const lay = i.rectified
-    ? small ? LABOR_RATES.layPorcelainSmall : LABOR_RATES.layPorcelain
-    : small ? LABOR_RATES.layCeramicSmall : LABOR_RATES.layCeramic;
+    ? small ? rates.layPorcelainSmall : rates.layPorcelain
+    : small ? rates.layCeramicSmall : rates.layCeramic;
   add('lay', lay, i.areaM2);
   // large = 60 cm wide or more and longer than 60 (60x120, 80x80): the source's "แผ่นใหญ่ 60x120". A long
   // narrow plank (15x90, 20x120) is not one, nor 60x60, the base rate's own tile (Tai 2026-12-09)
   const shortMm = Math.min(i.tile.lengthMm, i.tile.widthMm), longMm = Math.max(i.tile.lengthMm, i.tile.widthMm);
-  if (shortMm >= 600 && longMm > 600) add('layLarge', LABOR_RATES.layLarge, i.areaM2);
-  if (i.pattern === 'herringbone') add('herringbone', LABOR_RATES.herringbone, i.areaM2);
+  if (shortMm >= 600 && longMm > 600) add('layLarge', rates.layLarge, i.areaM2);
+  if (i.pattern === 'herringbone') add('herringbone', rates.herringbone, i.areaM2);
   if (Math.abs(((i.angleDeg % 90) + 90) % 90 - 45) < 1 && i.pattern !== 'herringbone')
-    add('diagonal', LABOR_RATES.diagonal, i.areaM2, (lay.thb * LABOR_RATES.diagonal.thb) / 100);
-  add('grouting', LABOR_RATES.grouting, i.areaM2);
-  if (i.floor === 'remove') add('remove', LABOR_RATES.remove, i.areaM2);
-  if (i.floor === 'uneven' || i.floor === 'remove') add('screed', LABOR_RATES.screed, i.areaM2);
+    add('diagonal', rates.diagonal, i.areaM2, (lay.thb * rates.diagonal.thb) / 100);
+  add('grouting', rates.grouting, i.areaM2);
+  if (i.floor === 'remove') add('remove', rates.remove, i.areaM2);
+  if (i.floor === 'uneven' || i.floor === 'remove') add('screed', rates.screed, i.areaM2);
   if (i.wet) {
     const q = i.areaM2 + i.perimeterM * UPTURN_M;
-    add('waterproof', LABOR_RATES.waterproof, q);
-    add('waterproofMaterial', LABOR_RATES.waterproofMaterial, q);
+    add('waterproof', rates.waterproof, q);
+    add('waterproofMaterial', rates.waterproofMaterial, q);
   }
-  if (i.skirtingM > 0) add('skirting', LABOR_RATES.skirting, i.skirtingM);
+  if (i.skirtingM > 0) add('skirting', rates.skirting, i.skirtingM);
   return out;
 }

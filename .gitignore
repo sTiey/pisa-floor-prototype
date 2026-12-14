@@ -6,3 +6,7 @@ dist/
 mat/
 # tap audit pictures: made again by npm run tap-audit (~14 MB)
 docs/usability/tap-audit/img/
+# the shop back office's own data (server/): real shop data lives here, made again only by its seed when empty
+data/backoffice.db*
+data/uploads/
+data/backups/

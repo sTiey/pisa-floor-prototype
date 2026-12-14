@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { brands, products } from '../catalog/demo';
+import { demoCatalog, products } from '../catalog/demo';
+import type { QuoteContext } from './estimate';
 import { quoteFromArea, quoteFromLayout } from './estimate';
 import { buildRegion } from './region';
 import { rectRoom } from './geometry';
 import { layoutRoom } from './layout';
 
 describe('three-part quote', () => {
-  const brand = brands.find((b) => b.id === 'c')!;
+  const brand: QuoteContext = { formula: demoCatalog.formulas.ceramic, supplies: demoCatalog.supplies, vatIncluded: true };
   const product = products.find((p) => p.id === 'c-light-grey-6060')!; // 60x60, 4 per box, 1.44 m2, 247/box
   const flat = { floor: 'flat' as const, wet: false };
   const opts = { jointMm: 0, sparePercent: 5, pattern: 'straight' as const, angleDeg: 0 };
@@ -54,7 +55,7 @@ describe('three-part quote', () => {
 });
 
 test('area mode: herringbone gets its own waste only, whatever its angle', () => {
-  const brand = brands.find((b) => b.id === 'b')!;
+  const brand: QuoteContext = { formula: demoCatalog.formulas.ceramic, supplies: demoCatalog.supplies, vatIncluded: true };
   const plank = products.find((p) => p.id === 'b-walnut-20120')!; // 1.2 m2 per box
   const o = { jointMm: 2, sparePercent: 5, pattern: 'herringbone' as const };
   const site = { floor: 'flat' as const, wet: false };

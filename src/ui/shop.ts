@@ -1,4 +1,4 @@
-import { pricePerBox } from '../catalog/demo';
+import { pricePerBox } from '../catalog/active';
 import type { Look, Product } from '../catalog/types';
 
 /** What narrows the tile shop: a look (the row of chips), and brands and sizes (behind the filter button). */
@@ -47,3 +47,6 @@ export function lookRows<P>(items: P[]): P[][] {
   }
   return rows;
 }
+
+/** A brand page's line under its name: its tagline and how many tiles, or the count alone (a Library brand has no tagline). */
+export const brandLine = (tagline: string | undefined, count: string) => (tagline?.trim() ? `${tagline.trim()} · ${count}` : count);

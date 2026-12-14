@@ -1,0 +1,117 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { Person, ProductInput } from '../src/catalog/backoffice';
+import type { ImportPreview } from '../src/catalog/importPreview';
+import { mapRow } from '../src/catalog/importMap';
+import { productFromInput } from '../src/catalog/productInput';
+import { validateProduct } from '../src/catalog/validate';
+import { tx } from './tx';
+import { listListings, materialTypes, patchListing, pullFromLibrary, saveOwnProduct } from './repo';
+
+/*
+ * A shop's sheet into its products (spec 2026-12-12 §8): rows matched on code (case ignored) — the shop's own
+ * product is updated, a Library product of the same brand and code is offered to pull, anything else is new.
+ * Products not in the file are left alone. Wrong rows are said why and skipped. One transaction on commit.
+ */
+
+export type { ImportPreview };
+
+type Plan =
+  | { kind: 'add'; row: number; input: ProductInput }
+  | { kind: 'update'; row: number; input: ProductInput; listingId: string; changes: ImportPreview['update'][number]['changes'] }
+  | { kind: 'library'; row: number; input: ProductInput; productId: string }
+  | { kind: 'price'; row: number; input: ProductInput; listingId: string; changes: ImportPreview['update'][number]['changes'] }
+  | { kind: 'same'; row: number }
+  | { kind: 'error'; row: number; issues: string[] };
+
+const low = (s: string) => s.trim().toLowerCase();
+const COMPARE: (keyof ProductInput)[] = ['name', 'brandName', 'materialType', 'usedOn', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'rectified', 'finish', 'faces', 'jointMm'];
+
+function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]): Plan[] {
+  const types = materialTypes(db);
+  const typeIds = types.map((t) => t.id);
+  const sells = listListings(db, shopId);
+  const own = new Map(sells.filter((r) => r.source === 'own').map((r) => [low(r.product.code), r]));
+  // Library tiles the shop sells already, by brand and code: a row for one sets its price, never makes a second product
+  const sold = new Map(sells.filter((r) => r.source === 'library').map((r) => [`${low(r.brandName)}|${low(r.product.code)}`, r]));
+  const listed = new Set(sells.map((r) => r.product.id));
+  const library = db.prepare("SELECT p.id, p.code, b.name AS brand FROM products p JOIN brands b ON b.id = p.brand_id WHERE p.owner = 'library' AND p.status = 'live'").all() as { id: string; code: string; brand: string }[];
+  const seen = new Set<string>();
+  return rows.map((rec, i) => {
+    const row = Number(rec._row) || i + 2;
+    const { input, issues } = mapRow(rec, types);
+    if (!input) return { kind: 'error', row, issues };
+    const code = low(input.code);
+    if (seen.has(code)) return { kind: 'error', row, issues: ['duplicate-code'] };
+    seen.add(code);
+    const check = validateProduct(productFromInput(input), { typeIds });
+    if (check.length) return { kind: 'error', row, issues: check };
+    const mine = own.get(code);
+    if (mine) {
+      const was: Record<string, unknown> = { ...productFromInputLike(mine.product, mine.brandName) };
+      const changes = COMPARE.filter((f) => String(was[f]) !== String(input[f])).map((f) => ({ field: f, from: String(was[f]), to: String(input[f]) }));
+      // the code stays as the shop wrote it first (matched case-blind, not renamed by the file)
+      return changes.length ? { kind: 'update', row, input: { ...input, code: mine.product.code }, listingId: mine.listingId, changes } : { kind: 'same', row };
+    }
+    const selling = sold.get(`${low(input.brandName)}|${code}`);
+    if (selling)
+      return selling.product.priceThb === input.priceThb
+        ? { kind: 'same', row }
+        : { kind: 'price', row, input, listingId: selling.listingId, changes: [{ field: 'priceThb', from: String(selling.product.priceThb), to: String(input.priceThb) }] };
+    const lib = library.find((l) => low(l.code) === code && low(l.brand) === low(input.brandName) && !listed.has(l.id));
+    if (lib) return { kind: 'library', row, input, productId: lib.id };
+    return { kind: 'add', row, input };
+  });
+}
+
+/** The shop's product in the form's own terms, to compare a row with. */
+function productFromInputLike(p: import('../src/catalog/types').Product, brandName: string): Record<keyof ProductInput, unknown> {
+  return {
+    code: p.code,
+    name: p.name,
+    brandName,
+    materialType: p.materialType,
+    usedOn: p.usedOn,
+    look: p.look,
+    lengthMm: p.tile.lengthMm,
+    widthMm: p.tile.widthMm,
+    thicknessMm: p.thicknessMm,
+    pcsPerBox: p.pcsPerBox,
+    m2PerBox: p.m2PerBox,
+    priceThb: p.priceThb,
+    priceUnit: p.priceUnit,
+    rectified: p.rectified,
+    finish: p.finish,
+    faces: p.faces,
+    jointMm: p.recommendedJointMm,
+    texture: p.texture,
+  };
+}
+
+export function previewImport(db: DatabaseSync, shopId: string, rows: Record<string, string>[]): ImportPreview {
+  const out: ImportPreview = { add: [], update: [], library: [], errors: [], unchanged: 0 };
+  for (const p of plan(db, shopId, rows)) {
+    if (p.kind === 'add') out.add.push({ row: p.row, code: p.input.code, name: p.input.name });
+    else if (p.kind === 'update' || p.kind === 'price') out.update.push({ row: p.row, code: p.input.code, listingId: p.listingId, changes: p.changes });
+    else if (p.kind === 'library') out.library.push({ row: p.row, code: p.input.code, name: p.input.name, productId: p.productId });
+    else if (p.kind === 'error') out.errors.push({ row: p.row, issues: p.issues });
+    else out.unchanged++;
+  }
+  return out;
+}
+
+/** Does what the preview showed, rows with errors skipped, all in one transaction. `useLibrary`: the Library matches the shop chose to pull. */
+export function commitImport(db: DatabaseSync, who: Person, shopId: string, rows: Record<string, string>[], useLibrary: string[]): { added: number; updated: number; pulled: number } {
+  const res = { added: 0, updated: 0, pulled: 0 };
+  tx(db, () => {
+    for (const p of plan(db, shopId, rows)) {
+      if (p.kind === 'update') saveOwnProduct(db, who, shopId, p.input, p.listingId), res.updated++;
+      else if (p.kind === 'price') patchListing(db, who, shopId, p.listingId, { priceThb: p.input.priceThb }), res.updated++;
+      else if (p.kind === 'library' && useLibrary.includes(p.productId)) {
+        const [row] = pullFromLibrary(db, who, shopId, [p.productId]);
+        if (row && p.input.priceThb > 0) patchListing(db, who, shopId, row.listingId, { priceThb: p.input.priceThb });
+        res.pulled++;
+      } else if (p.kind === 'add' || p.kind === 'library') saveOwnProduct(db, who, shopId, p.input), res.added++;
+    }
+  });
+  return res;
+}

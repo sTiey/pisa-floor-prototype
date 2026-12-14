@@ -1,6 +1,5 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { brandOf } from './catalog/demo';
-import { effectiveRules } from './catalog/rules';
+import { catalog, rulesOf } from './catalog/active';
 import type { Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
 import { AlignHorizontalSpaceAround, AppWindow, Ban, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, Minus, MoveVertical, Plus, Redo2, RotateCw, SeparatorVertical, SquarePlus, SquareSquare, Trash2, Undo2 } from 'lucide-react';
@@ -53,6 +52,7 @@ import { doorDims, obstacleDims, type DimDef } from './ui/roomDims';
 import { GROUND_Y, type DimSpec, type DoorSpec } from './render/annotations';
 import { putAway, Sheet } from './ui/Sheet';
 import { StepPill } from './ui/StepPill';
+import { ShopChip } from './ui/ShopChip';
 import { NOT_THE_VIEW, tapTarget } from './ui/tapTarget';
 import type { TapProbeState } from './dev/tapProbe';
 import { productOf, SummaryStep } from './ui/SummaryStep';
@@ -62,6 +62,8 @@ import { Viewer } from './ui/Viewer';
 
 const FLOORS: FloorState[] = ['flat', 'uneven', 'overlay', 'remove'];
 const cm = (mm: number) => `${fmt(mm / 10, 0)} ${T.cmUnit}`;
+/** A grout colour of the shop (its first when the id is not one it sells). */
+const groutOf = (id?: string) => catalog().supplies.groutColors.find((g) => g.id === id) ?? catalog().supplies.groutColors[0];
 /** Taps on these are theirs, not the 3D view's under them. */
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
@@ -137,7 +139,8 @@ type Extra = 'door' | 'window' | 'stair' | 'balcony';
 const EXTRAS: Extra[] = ['door', 'window', 'stair', 'balcony'];
 
 export default function App() {
-  const [plan, setPlan] = useState<Plan>(() => loadPlan(localStorage) ?? newPlan());
+  // tiles this shop does not sell come off a saved plan (one plan, one shop): those rooms wait for a tile again
+  const [plan, setPlan] = useState<Plan>(() => loadPlan(localStorage, (id) => catalog().products.some((p) => p.id === id)) ?? newPlan());
   const hist = useRef<History<Plan> | null>(null);
   if (!hist.current) hist.current = new History(plan);
   // a drag shows its result live and goes into the undo list once, when the finger lifts
@@ -295,7 +298,6 @@ export default function App() {
       groups.map((group) => {
         const f = group.finish;
         const product = productOf(f.productId);
-        const brand = brandOf(product);
         const b = bbox(group.region.outer.length ? group.region.outer : [{ x: 0, y: 0 }]);
         const angleDeg = angleFor(f.pattern, f.dir, b.maxX - b.minX >= b.maxY - b.minY);
         const params = { tile: product.tile, jointMm: f.jointMm, pattern: f.pattern, angleDeg, start: f.start, seed: 11 };
@@ -306,7 +308,7 @@ export default function App() {
           layout = layoutRoom(group.region, params);
           cache.current.set(key, layout);
         }
-        const grout = brand.groutColors.find((g) => g.id === f.groutId) ?? brand.groutColors[0];
+        const grout = groutOf(f.groutId);
         return { group, layout, angleDeg, product, groutHex: grout.hex };
       }),
     [groups],
@@ -316,8 +318,7 @@ export default function App() {
     () =>
       stairFloors(dPlan).map((floor) => {
         const p = productOf(floor.finish.productId);
-        const b = brandOf(p);
-        const grout = b.groutColors.find((g) => g.id === floor.finish.groutId) ?? b.groutColors[0];
+        const grout = groutOf(floor.finish.groutId);
         return { floor, layouts: layStairSteps(floor, p.tile), product: p, groutHex: grout.hex };
       }),
     [dPlan],
@@ -327,16 +328,15 @@ export default function App() {
   // ---- the selected room's finish
   const fin = room.finish;
   const product = productOf(fin?.productId ?? defaultFinish().productId);
-  const brand = brandOf(product);
-  const grout = brand.groutColors.find((g) => g.id === fin?.groutId) ?? brand.groutColors[0];
+  const grout = groutOf(fin?.groutId);
   const myFloor = groups.find((g) => g.roomIds.includes(room.id));
   const setFinish = (patch: Partial<Finish>) => updateRoom((r) => ({ ...r, finish: { ...(r.finish ?? defaultFinish()), ...patch } }));
   const chooseProduct = (p: Product) => {
     // the tile it had goes to the front of "tried lately": the way back on this step, which has no undo
     if (fin && product.id !== p.id) setTried((t) => [product.id, ...t.filter((x) => x !== product.id && x !== p.id)].slice(0, 4));
     const base = fin ?? defaultFinish();
-    const r = effectiveRules(p, brandOf(p));
-    const pattern = firstPattern(p, base.pattern);
+    const r = rulesOf(p);
+    const pattern = firstPattern(p, r, base.pattern);
     setFinish({
       productId: p.id,
       jointMm: r.jointMm,
@@ -350,7 +350,7 @@ export default function App() {
   const [tried, setTried] = useState<string[]>([]);
   /** A stair's own tile (plan/stairs.ts): laid straight along each step, centred (no pattern to pick); its grout kept while the look stays. */
   const chooseStairProduct = (o: Obstacle, p: Product) => {
-    const r = effectiveRules(p, brandOf(p));
+    const r = rulesOf(p);
     const was = stairFinish(room, o);
     const groutId = was && productOf(was.productId).look === p.look ? was.groutId : DEFAULT_GROUT[p.look];
     const finish: Finish = { productId: p.id, pattern: 'straight', patternSet: true, dir: 'along', start: 'center', jointMm: r.jointMm, groutId, sparePercent: r.sparePercent };
@@ -1732,7 +1732,8 @@ export default function App() {
 
       <div className="topbar" ref={topRef}>
         {/* where you are; tap or slide along its bar to change step (StepPill); back and next are also in the bottom bar */}
-        <span className="round-gap" />
+        {/* the shop this plan is priced by (spec 2026-12-12 §4), where the pill's balancing gap was */}
+        <ShopChip />
         <StepPill step={STEPS_SHOWN.indexOf(step as (typeof STEPS_SHOWN)[number])} names={STEPS_SHOWN.map((s) => T.steps[s])} onGo={(i) => goStep(STEPS_SHOWN[i])} />
         <span className="top-actions">
           <button type="button" className="round-btn more-btn" aria-label={T.more} title={T.more} aria-expanded={menu} onClick={() => setMenu(!menu)}>
@@ -1807,7 +1808,7 @@ export default function App() {
           <Keypad key={spec.id} {...spec} onOk={(v) => onPadOk(spec.id, v)} onClose={() => setPad(null)} />
         ) : sheet === 'tile' || sheet === 'stairTile' ? null : sheet === 'pattern' && fin ? (
           // the patterns as a deck over the view, like the tile strip (Tai 2026-12-12): the one laid in the middle
-          <PatternDeck product={product} brand={brand} pattern={fin.pattern} patternSet={!!fin.patternSet} dir={fin.dir} onPattern={choosePattern} onFine={() => setFine(true)} away={fine} />
+          <PatternDeck product={product} pattern={fin.pattern} patternSet={!!fin.patternSet} dir={fin.dir} onPattern={choosePattern} onFine={() => setFine(true)} away={fine} />
         ) : null}
         {/* the tile strip comes and goes with a motion of its own (Tai 2026-12-12): its cards rise in, and drop away */}
         <Presence show={!spec && (sheet === 'tile' || (sheet === 'stairTile' && !!selObstacle && !!selStair))} ms={tokenMs('--dur-base')}>
@@ -1853,7 +1854,7 @@ export default function App() {
         {fine && sheet === 'pattern' && fin && (
           <PatternFine
             product={product}
-            brand={brand}
+            groutColors={catalog().supplies.groutColors}
             pattern={fin.pattern}
             dir={fin.dir}
             start={fin.start}

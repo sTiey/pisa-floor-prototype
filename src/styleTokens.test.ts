@@ -7,9 +7,12 @@ import { describe, expect, it } from 'vitest';
  * no colour, type size or weight, corner radius, layer, duration or curve may be written as a bare value. A new rule
  * that needs one adds a token to `:root` (or uses one there), so the next change is made in one place.
  */
-const css = (readFileSync(new URL('./styles.css', import.meta.url), 'utf8') as string).replace(/\/\*[\s\S]*?\*\//g, '');
+const read = (path: string) => (readFileSync(new URL(path, import.meta.url), 'utf8') as string).replace(/\/\*[\s\S]*?\*\//g, '');
+const css = read('./styles.css');
 const root = /^:root \{\n[\s\S]*?\n\}\n/m.exec(css);
-const rules = root ? css.slice(0, root.index) + css.slice(root.index + root[0].length) : css;
+// the back office's sheet (spec 2026-12-12 §12) uses the same tokens and has no :root of its own
+const admin = read('./admin/admin.css');
+const rules = (root ? css.slice(0, root.index) + css.slice(root.index + root[0].length) : css) + '\n' + admin;
 
 /** Every `prop: value` of these properties, with its line, outside :root. */
 function decls(props: RegExp): { line: number; text: string }[] {
@@ -24,8 +27,9 @@ const bad = (list: { line: number; text: string }[], ok: (v: string) => boolean)
 const outsideCalc = (v: string) => v.replace(/calc\([^()]*(\([^()]*\)[^()]*)*\)/g, '');
 
 describe('styles are tokens only', () => {
-  it('has a :root of tokens', () => {
+  it('has a :root of tokens, and the back office sheet adds none of its own', () => {
     expect(root).not.toBeNull();
+    expect(admin).not.toMatch(/:root/);
   });
 
   it('writes no colour as a value (hex, rgb with numbers): a --c-* or rgb(var(--*-rgb) / a)', () => {

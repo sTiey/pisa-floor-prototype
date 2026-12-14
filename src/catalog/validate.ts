@@ -1,8 +1,10 @@
 import { allowedPatterns } from '../engine/layout';
-import type { Brand, Product } from './types';
+import type { Product } from './types';
 
 export type ProductIssue =
-  | 'unknown-brand'
+  | 'unknown-type'
+  | 'no-code'
+  | 'no-name'
   | 'bad-size'
   | 'width-over-length'
   | 'bad-pack'
@@ -12,10 +14,15 @@ export type ProductIssue =
   | 'bad-spare'
   | 'pattern-not-possible';
 
-/** Checks a product row a brand sends before it goes live. Retailer spec fields are often wrong. */
-export function validateProduct(p: Product, brands: Brand[]): ProductIssue[] {
+/**
+ * Checks a product before it goes live (the back office's automatic check, spec 2026-12-12 §6): a product
+ * with any issue stays a draft. Retailer spec fields are often wrong. A brand is only a name: any goes.
+ */
+export function validateProduct(p: Product, ctx: { typeIds: string[] }): ProductIssue[] {
   const out: ProductIssue[] = [];
-  if (!brands.some((b) => b.id === p.brandId)) out.push('unknown-brand');
+  if (!ctx.typeIds.includes(p.materialType)) out.push('unknown-type');
+  if (!p.code?.trim()) out.push('no-code');
+  if (!p.name?.trim()) out.push('no-name');
   const { lengthMm: L, widthMm: W } = p.tile;
   if (!(L > 0 && W > 0)) out.push('bad-size');
   if (W > L) out.push('width-over-length');

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { Product } from '../catalog/types';
+import { loadFaceBitmap } from '../render/photoFaceLoad';
 import { drawSwatch } from './swatchDraw';
 
 const cache = new Map<string, string>();
+// photos in the key: a product given new photos (the back office) gets a new swatch
+const keyOf = (p: Product) => `${p.id}#${p.faceImages?.join('|') ?? ''}`;
 const pending = new Map<string, ((url: string) => void)[]>();
 let worker: Worker | null | undefined;
 
 /** The swatch's picture if it is ready (a real material image always is). */
 export function swatchUrl(p: Product): string | null {
-  return p.maps?.color ?? cache.get(p.id) ?? null;
+  return p.maps?.color ?? cache.get(keyOf(p)) ?? null;
 }
 
 /**
@@ -17,9 +20,10 @@ export function swatchUrl(p: Product): string | null {
  * Where workers cannot draw (no OffscreenCanvas), it draws on the page, after the next paint.
  */
 function requestSwatch(p: Product, done: (url: string) => void) {
-  const waiting = pending.get(p.id);
+  const key = keyOf(p);
+  const waiting = pending.get(key);
   if (waiting) return void waiting.push(done);
-  pending.set(p.id, [done]);
+  pending.set(key, [done]);
   if (worker === undefined) {
     try {
       worker = typeof OffscreenCanvas === 'undefined' ? null : new Worker(new URL('./swatch.worker.ts', import.meta.url), { type: 'module' });
@@ -30,8 +34,12 @@ function requestSwatch(p: Product, done: (url: string) => void) {
       worker = null;
     }
   }
-  if (worker) worker.postMessage(p.id);
-  else setTimeout(() => finish(p.id, (drawSwatch(p) as HTMLCanvasElement).toDataURL('image/jpeg', 0.85)), 0);
+  if (worker) worker.postMessage({ product: p, key });
+  else
+    setTimeout(async () => {
+      const photos = (await Promise.all((p.faceImages ?? []).map((_, i) => loadFaceBitmap(p, i)))).filter((b): b is ImageBitmap => !!b);
+      finish(key, (drawSwatch(p, photos) as HTMLCanvasElement).toDataURL('image/jpeg', 0.85));
+    }, 0);
 }
 
 function finish(id: string, url: string) {
@@ -42,12 +50,13 @@ function finish(id: string, url: string) {
 
 /** A product's swatch picture: null until drawn, so a list shows at once and fills in. */
 export function useSwatch(p: Product | undefined): string | null {
-  const [state, setState] = useState<{ id?: string; url: string | null }>(() => ({ id: p?.id, url: p ? swatchUrl(p) : null }));
-  const url = state.id === p?.id ? state.url : p ? swatchUrl(p) : null;
+  const key = p ? keyOf(p) : undefined;
+  const [state, setState] = useState<{ id?: string; url: string | null }>(() => ({ id: key, url: p ? swatchUrl(p) : null }));
+  const url = state.id === key ? state.url : p ? swatchUrl(p) : null;
   useEffect(() => {
     if (!p || swatchUrl(p)) return;
     let live = true;
-    requestSwatch(p, (u) => live && setState({ id: p.id, url: u }));
+    requestSwatch(p, (u) => live && setState({ id: keyOf(p), url: u }));
     return () => {
       live = false;
     };

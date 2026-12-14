@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'public/shop');
 const server = await createServer({ root, logLevel: 'error', server: { host: '127.0.0.1', port: 5198, strictPort: false } });
 await server.listen();
-const url = server.resolvedUrls.local[0];
+const url = server.resolvedUrls.local[0] + '?demo';
 const browser = await chromium.launch({ channel: process.env.TAP_CHANNEL || (process.platform === 'darwin' ? 'chrome' : 'msedge'), headless: true, args: ['--enable-unsafe-swiftshader'] });
 try {
   // upright 4:5 at twice the pixels: cut 640 x 800 and kept 600 wide (a card is ~164 px wide on a phone, 3x)

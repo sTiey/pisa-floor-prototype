@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
+import { setCatalog } from '../catalog/active';
+import { demoCatalog } from '../catalog/demo';
+import type { ShopTerms } from '../catalog/types';
 import { products } from '../catalog/demo';
 import { layoutRoom } from '../engine/layout';
 import { floorGroups } from './floors';
@@ -65,5 +68,46 @@ describe('one quote for the whole unit', () => {
     expect(q.totals.labor).toBeCloseTo(sum(q.labor), 6);
     expect(q.totals.all).toBeCloseTo(q.totals.materials + q.totals.supplies + q.totals.labor, 6);
     expect(q.rooms.reduce((s, r) => s + r.areaM2, 0)).toBeCloseTo(21.09, 1);
+  });
+});
+
+describe("the shop's terms on the whole quote", () => {
+  const withTerms = (t: Partial<ShopTerms>) => setCatalog({ ...demoCatalog, shop: { ...demoCatalog.shop, terms: { ...demoCatalog.shop.terms, ...t } } });
+  afterEach(() => setCatalog(demoCatalog));
+  const base = () => quoteOf(twoRooms(true));
+
+  test('no terms: no minimum or delivery line, the same totals', () => {
+    const q = base();
+    expect(q.labor.some((l) => l.id === 'minimum')).toBe(false);
+    expect(q.supplies.some((l) => l.id === 'delivery')).toBe(false);
+  });
+
+  test('labour under the minimum is raised to it by one line for the job', () => {
+    const plain = base();
+    withTerms({ minimumLaborThb: plain.totals.labor + 2000 });
+    const q = base();
+    const min = q.labor.find((l) => l.id === 'minimum')!;
+    expect(min).toMatchObject({ qty: 1, unit: 'job' });
+    expect(min.costThb).toBeCloseTo(2000, 6);
+    expect(q.totals.labor).toBeCloseTo(plain.totals.labor + 2000, 6);
+    expect(q.totals.all).toBeCloseTo(plain.totals.all + 2000, 6);
+  });
+
+  test('labour over the minimum: no line', () => {
+    withTerms({ minimumLaborThb: 100 });
+    expect(base().labor.some((l) => l.id === 'minimum')).toBe(false);
+  });
+
+  test('delivery is charged until tiles and supplies reach the free amount', () => {
+    const plain = base();
+    const goods = plain.totals.materials + plain.totals.supplies;
+    withTerms({ deliveryThb: 500, freeDeliveryFromThb: goods + 1 });
+    const q = base();
+    expect(q.supplies.find((l) => l.id === 'delivery')).toMatchObject({ qty: 1, unit: 'trip', costThb: 500 });
+    expect(q.totals.supplies).toBeCloseTo(plain.totals.supplies + 500, 6);
+    withTerms({ deliveryThb: 500, freeDeliveryFromThb: goods });
+    expect(base().supplies.some((l) => l.id === 'delivery')).toBe(false);
+    withTerms({ deliveryThb: 500, freeDeliveryFromThb: 0 });
+    expect(base().supplies.some((l) => l.id === 'delivery')).toBe(true);
   });
 });

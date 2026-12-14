@@ -93,3 +93,34 @@ describe('plan model and storage', () => {
     expect(loadPlan(store({ 'pisa-floor:v2': JSON.stringify({ version: 2, rooms: [{ poly: 'x' }] }) }))).toBeNull();
   });
 });
+
+describe('a saved plan opened in a shop that does not sell its tiles (spec 2026-12-12: one plan, one shop)', () => {
+  const finish = (productId: string) => ({ productId, pattern: 'straight' as const, dir: 'along' as const, start: 'auto' as const, jointMm: 2, groutId: 'white', sparePercent: 5 });
+  const saved = () => {
+    const p = newPlan();
+    const two = { ...p.rooms[0], id: 'r2', name: 'ห้อง 2', poly: p.rooms[0].poly.map((q) => ({ x: q.x + 5000, y: q.y })) };
+    p.rooms = [
+      { ...p.rooms[0], finish: finish('kept'), obstacles: [{ id: 's', kind: 'stair', x: 500, y: 500, w: 900, d: 2000, rot: 0, finish: finish('x-gone') } as never] },
+      { ...two, finish: finish('x-gone') },
+    ];
+    const s = store();
+    savePlan(s, p);
+    return s;
+  };
+
+  test('rooms laid with a tile the shop lacks wait for a tile again; the others keep theirs', () => {
+    const p = loadPlan(saved(), (id) => id !== 'x-gone')!;
+    expect(p.rooms[0].finish?.productId).toBe('kept');
+    expect(p.rooms[1].finish).toBeNull();
+  });
+
+  test('a stair with its own tile the shop lacks follows its room again', () => {
+    const p = loadPlan(saved(), (id) => id !== 'x-gone')!;
+    expect('finish' in p.rooms[0].obstacles[0]).toBe(false);
+  });
+
+  test('no shop check: the plan comes back as saved', () => {
+    const p = loadPlan(saved())!;
+    expect(p.rooms[1].finish?.productId).toBe('x-gone');
+  });
+});
