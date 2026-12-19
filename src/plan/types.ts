@@ -95,6 +95,11 @@ export const WINDOW_SASH_MM = 800;
 export const WINDOW_INSET_MM = 80;
 export const WINDOW_H_MM = 935;
 export const WINDOW_SILL_MM = 900;
+/**
+ * Pisa's door and window are put away for now (Tai 2026-12-19: the stair and the balcony first): a door is a plain
+ * doorway, windows are neither offered nor kept in a saved plan. On again: this alone.
+ */
+export const DOOR_WINDOW_MODELS: boolean = false;
 /** A room's height until the customer gives theirs, and the least and most it may be. */
 export const CEILING_MM = 2600;
 export const CEILING_RANGE_MM = { min: 2200, max: 4000 } as const;

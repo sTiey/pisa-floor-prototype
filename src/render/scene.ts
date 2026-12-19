@@ -19,7 +19,7 @@ import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, 
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
-import { CEILING_MM, ceilingOf, DOOR_H_MM, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
+import { CEILING_MM, ceilingOf, DOOR_H_MM, DOOR_WINDOW_MODELS, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
 import { wallFaces, type WallFace, type WallPart } from '../plan/walls';
 import { isSkin, wallKindOf } from '../catalog/wallKinds';
 import { cutPlanes, faceMatrix, piecesOf, ribsOf } from './wallTiles';
@@ -1126,7 +1126,8 @@ export class FloorScene {
     // (hidden with it, and while the wall is lowered below it)
     const fixtures: THREE.Object3D[] = [];
     for (const o of openings)
-      if (o.pisa) {
+      if (!DOOR_WINDOW_MODELS) break;
+      else if (o.pisa) {
         const d = pisaProductModel('door', () => (this.dirty = true));
         d.position.set((o.a + o.b) / 2000 - L / 2, -y0, o.pisa * (T / 2 - PISA_DOOR_FRONT_M));
         if (o.pisa < 0) d.rotation.y = Math.PI;

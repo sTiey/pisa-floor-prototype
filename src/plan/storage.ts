@@ -3,7 +3,7 @@ import { fromV1 } from './migrate';
 import { cleanOpenings } from './adjacency';
 import { tidyNames } from './names';
 import { isSimpleOrthogonal, validRoomShape } from './poly';
-import { CEILING_RANGE_MM, type Plan } from './types';
+import { CEILING_RANGE_MM, DOOR_WINDOW_MODELS, type Plan } from './types';
 
 const KEY = 'pisa-floor:v2';
 const FLOORS = ['flat', 'uneven', 'overlay', 'remove'];
@@ -66,7 +66,9 @@ function loadSaved(s: Pick<Storage, 'getItem'>): Plan | null {
     const p = JSON.parse(raw) as Plan;
     // a plan saved before rooms of a kind were numbered (two plain ห้องนอน) is numbered now
     // (openings brought up to today's rules: a door out of the house is Pisa's one size, 2026-12-11)
-    return validPlan(p) ? tidyNames(cleanOpenings(p)) : null;
+    // (and windows taken out while they are put away: DOOR_WINDOW_MODELS)
+    const q = !validPlan(p) || DOOR_WINDOW_MODELS ? p : { ...p, openings: p.openings.filter((o) => o.kind !== 'window') };
+    return validPlan(p) ? tidyNames(cleanOpenings(q)) : null;
   } catch {
     return null;
   }

@@ -94,6 +94,13 @@ describe('plan model and storage', () => {
   });
 });
 
+test('windows saved before they were put away are taken out, doors stay (Tai 2026-12-19)', () => {
+  const p = newPlan(), id = p.rooms[0].id;
+  const store = new Map<string, string>(), s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  savePlan(s, { ...p, openings: [{ id: 'w', kind: 'window', sashes: 2, roomA: id, edgeA: 0, offsetMm: 200, widthMm: 1600 }, { id: 'd', kind: 'door', roomA: id, edgeA: 2, offsetMm: 200, widthMm: 982 }] });
+  expect(loadPlan(s)!.openings.map((o) => o.id)).toEqual(['d']);
+});
+
 describe('a saved plan opened in a shop that does not sell its tiles (spec 2026-12-12: one plan, one shop)', () => {
   const finish = (productId: string) => ({ productId, pattern: 'straight' as const, dir: 'along' as const, start: 'auto' as const, jointMm: 2, groutId: 'white', sparePercent: 5 });
   const saved = () => {

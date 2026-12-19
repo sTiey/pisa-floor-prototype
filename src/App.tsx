@@ -24,7 +24,7 @@ import { edgeCount, edgeGeom, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm }
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
 import { anyTiled, canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms, unsetWalls, wallSets } from './plan/progress';
-import { box as rect, ceilingOf, defaultFinish, MAX_SPAN_MM, MIN_WIDTH_MM, newId, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
+import { box as rect, ceilingOf, defaultFinish, DOOR_WINDOW_MODELS, MAX_SPAN_MM, MIN_WIDTH_MM, newId, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
 import { setWalls, withWalls } from './plan/wallEdit';
 import { faceOfEdge, layWall, tileOnFace, wallFaces, wallGroups } from './plan/walls';
 import type { Insets } from './render/fit';
@@ -143,7 +143,7 @@ function joinArea(base: Plan | null, now: PlanRoom): Pt[][] {
 
 /** What the extras step puts on the plan. */
 type Extra = 'door' | 'window' | 'stair' | 'balcony';
-const EXTRAS: Extra[] = ['door', 'window', 'stair', 'balcony'];
+const EXTRAS: Extra[] = ['door', ...(DOOR_WINDOW_MODELS ? ['window' as const] : []), 'stair', 'balcony'];
 
 export default function App() {
   // tiles this shop does not sell come off a saved plan (one plan, one shop): those rooms wait for a tile again
