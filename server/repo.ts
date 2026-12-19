@@ -4,7 +4,7 @@ import type { FormulaPage, FormulaSave, LibraryRow, ListingPatch, ListingRow, Li
 import { resolveFormula, type FormulaOverrides, type FormulaSet, type MaterialType } from '../src/catalog/formula';
 import { productFromInput } from '../src/catalog/productInput';
 import type { Accessory, Brand, Catalog, GroutColor, Product, ShopInfo, ShopTerms, Supplies, TextureRecipe, UsedOn, WallSupply, WallSupplyKind } from '../src/catalog/types';
-import { validateProduct } from '../src/catalog/validate';
+import { validateInput } from '../src/catalog/validate';
 import { tx } from './tx';
 import { textureFor } from '../src/catalog/drawnLook';
 import { slug } from './library';
@@ -407,7 +407,7 @@ function saveOwnProductNow(db: DatabaseSync, who: Person, shopId: string, input:
   // no colour given: its photos' own, else the one its name says
   const texture = input.texture ?? (old && faceFilesOf(db, old.id, old.faces).some(Boolean) ? (JSON.parse(old.texture) as TextureRecipe) : textureFor(input.look, input.code, input.name));
   const product = productFromInput({ ...input, texture }, id, brandId);
-  const issues = validateProduct(product, { typeIds: typeIds(db) });
+  const issues = validateInput(input, { typeIds: typeIds(db) });
   const status = issues.length ? 'draft' : 'live';
   if (old) {
     logChanges(db, who, shopId, 'product', id, inputFields(toProduct(db, old, was), brandOfRow(db, old.brand_id).name), inputFields(product, input.brandName));

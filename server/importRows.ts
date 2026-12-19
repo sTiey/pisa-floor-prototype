@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Person, ProductInput } from '../src/catalog/backoffice';
 import type { ImportPreview } from '../src/catalog/importPreview';
-import { mapRow } from '../src/catalog/importMap';
+import { cellOf, mapRow } from '../src/catalog/importMap';
 import { formKindOf, settle } from '../src/catalog/kindForm';
-import { inputFromProduct, productFromInput } from '../src/catalog/productInput';
+import { inputFromProduct } from '../src/catalog/productInput';
 import type { Product } from '../src/catalog/types';
-import { validateProduct } from '../src/catalog/validate';
+import { validateInput } from '../src/catalog/validate';
 import { tx } from './tx';
 import { listListings, materialTypes, patchListing, pullFromLibrary, saveOwnProduct } from './repo';
 
@@ -28,11 +28,18 @@ type Plan =
 const low = (s: string) => s.trim().toLowerCase();
 const COMPARE: (keyof ProductInput)[] = ['name', 'brandName', 'materialType', 'usedOn', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'rectified', 'finish', 'faces', 'jointMm', 'pack', 'relief'];
 
-/** A row's figures over what the product is now: what a row leaves blank, or a sheet has no column for, stays. */
+/** What a sheet has no column for stays as the product has it: how thick a board's back is and its colour, a plaster's own grain. */
 function over(input: ProductInput, was: Product): ProductInput {
   if (input.materialType !== was.materialType || formKindOf(was) === 'tile') return input;
-  const relief = input.relief?.kind === 'ribs' && was.relief?.kind === 'ribs' ? { ...was.relief, ...input.relief, baseMm: was.relief.baseMm } : (input.relief ?? (formKindOf(was) === 'slat' ? was.relief : undefined));
-  return { ...input, pack: input.pack ?? was.pack, texture: input.texture ?? was.texture, ...(relief ? { relief } : {}) };
+  const relief = input.relief && was.relief && input.relief.kind === was.relief.kind ? ({ ...was.relief, ...input.relief, ...(was.relief.kind === 'ribs' ? { baseMm: was.relief.baseMm } : { softMm: was.relief.softMm }) } as ProductInput['relief']) : input.relief;
+  const { texture: t } = input, same = !t || (t.kind === 'cement' && was.texture.kind !== 'wood' && t.base === was.texture.base);
+  return { ...input, texture: same ? was.texture : t, ...(relief ? { relief } : {}) };
+}
+
+/** The row's price by the unit this product is sold by at the shop. */
+function priceFor(p: Product, i: ProductInput): number {
+  if (i.priceUnit === p.priceUnit) return i.priceThb;
+  return Math.round((p.priceUnit === 'box' ? i.priceThb * p.m2PerBox : i.priceThb / p.m2PerBox) * 100) / 100;
 }
 
 /** A figure as the preview shows it changed. */
@@ -50,14 +57,15 @@ function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]):
   const seen = new Set<string>();
   return rows.map((rec, i) => {
     const row = Number(rec._row) || i + 2;
-    const { input: read, issues } = mapRow(rec, types);
-    if (!read) return { kind: 'error', row, issues };
-    const code = low(read.code);
+    const code = low(cellOf(rec, 'code'));
     const mine = own.get(code);
+    const selling = mine ? undefined : sold.get(`${low(cellOf(rec, 'brandName'))}|${code}`);
+    const { input: read, issues } = mapRow(rec, types, mine ?? selling);
+    if (!read) return { kind: 'error', row, issues };
     const input = settle(mine ? over(read, mine.product) : read);
     if (seen.has(code)) return { kind: 'error', row, issues: ['duplicate-code'] };
     seen.add(code);
-    const check = validateProduct(productFromInput(input), { typeIds });
+    const check = validateInput(input, { typeIds });
     if (check.length) return { kind: 'error', row, issues: check };
     if (mine) {
       const was: Record<string, unknown> = { ...inputFromProduct(mine.product, mine.brandName) };
@@ -67,11 +75,12 @@ function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]):
       // the code stays as the shop wrote it first (matched case-blind, not renamed by the file)
       return changes.length ? { kind: 'update', row, input: { ...input, code: mine.product.code }, listingId: mine.listingId, changes } : { kind: 'same', row };
     }
-    const selling = sold.get(`${low(input.brandName)}|${code}`);
-    if (selling)
-      return selling.product.priceThb === input.priceThb
+    if (selling) {
+      const priceThb = priceFor(selling.product, input);
+      return selling.product.priceThb === priceThb
         ? { kind: 'same', row }
-        : { kind: 'price', row, input, listingId: selling.listingId, changes: [{ field: 'priceThb', from: String(selling.product.priceThb), to: String(input.priceThb) }] };
+        : { kind: 'price', row, input: { ...input, priceThb }, listingId: selling.listingId, changes: [{ field: 'priceThb', from: String(selling.product.priceThb), to: String(priceThb) }] };
+    }
     const lib = library.find((l) => low(l.code) === code && low(l.brand) === low(input.brandName) && !listed.has(l.id));
     if (lib) return { kind: 'library', row, input, productId: lib.id };
     return { kind: 'add', row, input };
@@ -81,7 +90,7 @@ function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]):
 export function previewImport(db: DatabaseSync, shopId: string, rows: Record<string, string>[]): ImportPreview {
   const out: ImportPreview = { add: [], update: [], library: [], errors: [], unchanged: 0 };
   for (const p of plan(db, shopId, rows)) {
-    if (p.kind === 'add') out.add.push({ row: p.row, code: p.input.code, name: p.input.name });
+    if (p.kind === 'add') out.add.push({ row: p.row, code: p.input.code, name: p.input.name, input: p.input });
     else if (p.kind === 'update' || p.kind === 'price') out.update.push({ row: p.row, code: p.input.code, listingId: p.listingId, changes: p.changes });
     else if (p.kind === 'library') out.library.push({ row: p.row, code: p.input.code, name: p.input.name, productId: p.productId });
     else if (p.kind === 'error') out.errors.push({ row: p.row, issues: p.issues });

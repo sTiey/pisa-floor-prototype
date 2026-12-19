@@ -97,6 +97,8 @@ export function ProductFields(props: {
   const finishChoice = choice('finish', FINISHES.map((f) => [f, T.finish[f]]), (v) => set({ finish: v as Finish }));
   const lookChoice = choice('look', LOOKS.map((l) => [l, T.looks[l]]), (v) => set({ look: v as Look, ...(isNew ? { texture: undefined } : {}) }));
   const packChoice = kind !== 'tile' && PACKS[kind].length > 1 && choice('pack', PACKS[kind].map((u) => [u, T.units[u]]), (v) => set({ pack: v as PackUnit }));
+  // sold one by one: nothing to count
+  const pieces = pack !== 'sheet' && num('pcsPerBox', { label: K.perPack(unit) });
   const ribs = ribsOfInput(input);
   const setRibs = (o: { count?: number; gapMm?: number }) => {
     const next = { kind: 'ribs' as const, baseMm: 0, ...ribs, count: ribs?.count ?? 0, gapMm: ribs?.gapMm ?? 0, ...o };
@@ -143,7 +145,7 @@ export function ProductFields(props: {
         </label>
         {num('thicknessMm', { step: 0.5 })}
         {packChoice}
-        {num('pcsPerBox', { label: K.perPack(unit) })}
+        {pieces}
         {!ribs && <p className="adm-span adm-holds">{K.ribsHint}</p>}
         {ribs && check(K.back, !!ribs.baseHex, (on) => set({ relief: { ...ribs, baseHex: on ? FELT : undefined } }))}
         {holds}
@@ -155,7 +157,7 @@ export function ProductFields(props: {
         {num('widthMm')}
         {num('thicknessMm', { step: 0.5 })}
         {packChoice}
-        {num('pcsPerBox', { label: K.perPack(unit) })}
+        {pieces}
         {num('faces', { label: K.facesOf })}
         {check(K.softHint, input.relief?.kind === 'soft', (on) => set({ relief: on ? { kind: 'soft', softMm: 0 } : undefined }))}
         {holds}
@@ -170,13 +172,13 @@ export function ProductFields(props: {
     ),
     paint: () => (
       <>
-        <Color value={hexOfInput(input)} onPick={(hex) => set({ texture: { kind: 'cement', base: hex, spread: 0 } })} />
+        <Color value={hexOfInput(input)} bad={props.bad('texture')} onPick={(hex) => set({ texture: { kind: 'cement', base: hex, spread: 0 } })} />
         {num('m2PerBox', { label: K.coverPaint(unit), wide: true })}
       </>
     ),
     plaster: () => (
       <>
-        <Color value={hexOfInput(input)} onPick={(hex) => set({ texture: { kind: 'cement', base: hex, spread: PLASTER_SPREAD } })} />
+        <Color value={hexOfInput(input)} bad={props.bad('texture')} onPick={(hex) => set({ texture: { kind: 'cement', base: hex, spread: PLASTER_SPREAD } })} />
         {packChoice}
         {num('m2PerBox', { label: K.coverPlaster(unit) })}
       </>
@@ -260,10 +262,10 @@ export function KindPicker(props: { value: MaterialTypeId; onPick: (type: Materi
 }
 
 /** A paint's or a plaster's colour: a common one, or any. */
-function Color(props: { value: string; onPick: (hex: string) => void }) {
+function Color(props: { value: string; bad?: string; onPick: (hex: string) => void }) {
   const hex = props.value || '#ffffff';
   return (
-    <div className="adm-span adm-color" role="group" aria-label={K.color}>
+    <div className={props.bad ? 'adm-span adm-color has-issue' : 'adm-span adm-color'} role="group" aria-label={K.color}>
       <span>{K.color}</span>
       <div className="adm-fx-presets">
         {COLORS.map((c) => (
@@ -276,6 +278,7 @@ function Color(props: { value: string; onPick: (hex: string) => void }) {
           </span>
         </label>
       </div>
+      {props.bad && <small className="adm-bad">{props.bad}</small>}
     </div>
   );
 }

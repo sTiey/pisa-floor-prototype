@@ -11,7 +11,7 @@ import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
 import { Art, type ArtName } from './FormulaArt';
-import { accessoryOf, coverChange, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, removeWallSupply, suppliesFor, supplyPriceChange, wallSupplyOf, workRowsFor, type RateRow } from './formulaForm';
+import { accessoryOf, coverChange, coverClash, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, removeWallSupply, suppliesFor, supplyPriceChange, wallSupplyOf, workRowsFor, type RateRow } from './formulaForm';
 import { priceText } from './PriceEdit';
 import { KindPicker } from './ProductFields';
 import { sampleProduct, sampleQuote, scenariosFor, type Scenario } from './sampleQuote';
@@ -190,7 +190,7 @@ export function FormulasPage() {
           })}
         </Section>
 
-        <Section title={F.supplies} note={onFloor ? F.suppliesNote : sells.tiles.length + sells.walls.length ? F.suppliesNoteOf(mt.name) : F.suppliesNone(mt.name)}>
+        <Section title={kind === 'tile' ? F.supplies : F.suppliesWall} note={onFloor ? F.suppliesNote : sells.tiles.length + sells.walls.length ? F.suppliesNoteOf(mt.name) : F.suppliesNone(mt.name)}>
           {sells.tiles.map((k) => {
             const a = accessoryOf(page.supplies, k);
             // a kind the shop does not sell is left out of the quote; a price puts it in
@@ -226,7 +226,7 @@ export function FormulasPage() {
                     <small className="adm-fx-when">{F.notSoldHint}</small>
                   )
                 }
-                when={sold ? F.supplyWhen[k] : undefined}
+                when={sold ? (!onFloor && F.supplyWhenWall[k]) || F.supplyWhen[k] : undefined}
               >
                 <ValueEdit
                   look="rate"
@@ -261,12 +261,13 @@ export function FormulasPage() {
                 art={<Art name={SUPPLY_ART[k]} />}
                 title={F.kinds[k]}
                 detail={
-                  sold ? (
+                  sold ? (<>
                     <span className="adm-fx-item">
                       <ValueEdit look="quiet" text start={a.name} change={nameChange} onSave={(name) => setA(F.kinds[k], { name })} label={F.edit(`${F.itemName} ${F.kinds[k]}`)} shown={a.name} bad={F.bad.name} />
                       <ValueEdit look="quiet" start={String(a.covers)} change={coverChange} onSave={(covers) => setA(F.kinds[k], { covers })} label={F.edit(`${F.covers} ${F.kinds[k]}`)} shown={goes} spoken={goes} unit={k === 'corner' ? T.units.m : T.units.m2} bad={F.bad.covers} />
                     </span>
-                  ) : (
+                    {coverClash(a) && <small className="adm-fx-warn">{F.clash(coverClash(a)!, `${fmt(a.covers, a.covers % 1 ? 1 : 0)} ${T.units.m}`)}</small>}
+                  </>) : (
                     <small className="adm-fx-when">{F.notSoldHint}</small>
                   )
                 }

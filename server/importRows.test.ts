@@ -124,4 +124,35 @@ describe('wall finishes in a sheet (2026-12-19)', () => {
     const errors = previewImport(fresh(), TK, [{ ...PAINT, color: '' }, { ...PAINT, code: 'C2', color: 'เขียว' }]).errors;
     expect(errors.map((e) => e.issues)).toEqual([['missing:hex'], ['bad:hex']]);
   });
+
+  test('a price by the board or by the m2 is kept by what it is sold in; a unit it is not sold in is said (review 2026-12-19)', () => {
+    const db = fresh();
+    const price = (row: Record<string, string>) => {
+      const p = previewImport(db, TK, [row]);
+      return p.errors[0]?.issues ?? p.add[0].input.priceThb;
+    };
+    expect(price({ ...SLAT, pack: 'แพ็ก', price: '200', price_unit: 'แผ่น' })).toBe(400);
+    expect(price({ ...SLAT, pack: 'แพ็ก', price: '200', price_unit: 'แพ็ก' })).toBe(200);
+    expect(price({ ...SLAT, pack: 'แพ็ก', price: '200', price_unit: 'กล่อง' })).toEqual(['bad:priceUnit']);
+    expect(price({ code: 'R2', name: 'ลินิน', brand: 'b', material_type: 'วอลเปเปอร์', length_mm: '10000', width_mm: '530', price: '250', price_unit: 'ตร.ม.' })).toBe(1325);
+    expect(price({ code: 'P2', name: 'แผ่น', brand: 'b', material_type: 'แผ่นผนัง', length_mm: '2440', width_mm: '1220', thickness_mm: '3', price: '350', price_unit: 'ตร.ม.' })).toBeCloseTo(1041.95, 1);
+  });
+
+  test('a sheet of codes and prices changes prices and nothing else, whatever the product', () => {
+    const db = fresh();
+    const panel = { code: 'P1', name: 'บุนุ่ม', brand: 'b', material_type: 'แผ่นผนัง', length_mm: '600', width_mm: '600', thickness_mm: '40', pcs_per_box: '4', price: '900', pack: 'แพ็ก', soft: 'ใช่' };
+    const tile = { code: 'T1', name: 'ไม้', brand: 'b', material_type: 'กระเบื้องพื้น', look: 'wood', length_mm: '1200', width_mm: '200', thickness_mm: '10', pcs_per_box: '5', m2_per_box: '1.2', price: '690', finish: 'structured', faces: '8' };
+    commitImport(db, owner, TK, [PAINT, SLAT, panel, tile], []);
+    const rows = ['C1', 'S1', 'P1', 'T1'].map((code) => ({ code, price: '1234' }));
+    const p = previewImport(db, TK, rows);
+    expect(p.errors).toEqual([]);
+    expect(p.update.map((u) => u.changes.map((c) => c.field))).toEqual([['priceThb'], ['priceThb'], ['priceThb'], ['priceThb']]);
+    // another size: the m2 of a box follows
+    expect(previewImport(db, TK, [{ code: 'T1', width_mm: '150' }]).update[0].changes.map((c) => [c.field, c.to])).toEqual([['widthMm', '150'], ['m2PerBox', '0.9']]);
+  });
+
+  test('sizes typed in centimetres, and a board with no thickness, do not go on sale', () => {
+    const roll = { code: 'R3', name: 'ลินิน', brand: 'b', material_type: 'วอลเปเปอร์', length_mm: '10', width_mm: '53', price: '900' };
+    expect(previewImport(fresh(), TK, [roll, { ...SLAT, thickness_mm: '' }]).errors.map((e) => e.issues)).toEqual([['odd-roll'], ['missing:thicknessMm']]);
+  });
 });

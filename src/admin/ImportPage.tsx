@@ -1,6 +1,8 @@
 import { ArrowLeft, Check, Download, FileSpreadsheet, FolderOpen, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ListingRow, Person } from '../catalog/backoffice';
+import type { ListingRow, Person, ProductInput } from '../catalog/backoffice';
+import { MATERIAL_TYPES } from '../catalog/formula';
+import { productFromInput } from '../catalog/productInput';
 import { cellOf } from '../catalog/importMap';
 import { photoShape } from '../catalog/kindForm';
 import type { ImportPreview } from '../catalog/importPreview';
@@ -13,6 +15,8 @@ import { cropToJpeg, fitCrop } from './crop';
 import { matchImages } from './images';
 import { rowIssueText, valueText } from './importText';
 import { hashOf } from './nav';
+import { priceText } from './PriceEdit';
+import { sizeText } from './Thumb';
 import { readSheet, templateCsv, toRecords } from './sheet';
 
 const I = T.admin.importPage;
@@ -25,6 +29,12 @@ function download(name: string, text: string) {
 }
 
 const cellCode = (rec: Record<string, string>) => cellOf(rec, 'code');
+
+/** A new row's kind, size and price as the shop's list will say them. */
+function soldAs(i: ProductInput): string {
+  const p = productFromInput(i);
+  return [MATERIAL_TYPES.find((t) => t.id === p.materialType)?.name, sizeText(p), `${priceText(p.priceThb)}${p.pack ? T.per[p.pack] : `/${P.units[p.priceUnit]}`}`].join(' · ');
+}
 
 type Done = { added: number; updated: number; pulled: number; skipped: ImportPreview['errors'] };
 
@@ -368,7 +378,11 @@ export function ImportPage(props: { me: Person }) {
                       {preview.add.map((a) => (
                         <li key={a.row}>
                           <span className="adm-rows-k">{a.code}</span>
-                          <span>{a.name}</span>
+                          <span>
+                            {a.name}
+                            {/* what it will be sold as: a price by another unit, or a size in another, shows here */}
+                            <small className="adm-rows-as">{soldAs(a.input)}</small>
+                          </span>
                         </li>
                       ))}
                     </ul>

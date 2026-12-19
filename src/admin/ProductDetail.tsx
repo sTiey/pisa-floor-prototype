@@ -1,5 +1,5 @@
 import { ArrowLeft, LoaderCircle, Lock } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormulaPage, ListingPatch, ListingRow, Person, ProductInput } from '../catalog/backoffice';
 import { textureFor } from '../catalog/drawnLook';
 import { MATERIAL_TYPES } from '../catalog/formula';
@@ -24,6 +24,12 @@ import { Toast, type ToastMsg } from './Toast';
 const P = T.admin.products;
 const typeName = (id: string) => MATERIAL_TYPES.find((t) => t.id === id)?.name ?? id;
 const mm = (v: number) => `${fmt(v, v % 1 ? 1 : 0)} มม.`;
+
+/** With no photo its colour is the one its name says, also once its name or its look is changed; a paint's is picked. */
+function colourByName(i: ProductInput, r: ListingRow | null | undefined): ProductInput {
+  const kind = formKindOf(i);
+  return kind === 'paint' || kind === 'plaster' || (r && hasPhoto(r.product, r.faceFiles)) ? i : { ...i, texture: undefined };
+}
 
 /** What a Library wall finish is, in rows: its pack, its face, its thickness, each where its kind has one. */
 function finishRows(p: Product): (readonly [string, string])[] {
@@ -54,6 +60,8 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState(() => JSON.stringify(r ? toInput(r.product, r.brandName) : emptyInput('ceramic')));
+  // the form as it was in each kind of material it has been turned to: going back finds its figures
+  const kept = useRef(new Map<string, ProductInput>());
   const [page, setPage] = useState<FormulaPage | null>(null);
   const [making, setMaking] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -84,7 +92,8 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
     return () => window.removeEventListener('keydown', esc);
   }, [asking]);
   // a product's picture is drawn from what is typed: its colour from its name, its look, its size, as it will be in the app
-  const preview = useMemo(() => productFromInput({ ...input, texture: input.texture ?? textureFor(input.look, input.code, input.name) }), [input]);
+  const named = useMemo(() => colourByName(input, r), [input, r]);
+  const preview = useMemo(() => productFromInput({ ...named, texture: named.texture ?? textureFor(input.look, input.code, input.name) }), [named, input]);
   if (r === undefined) return <p className="adm-msg">{T.admin.loading}</p>;
 
   const say = (t: Omit<ToastMsg, 'n'>) => setToast({ n: (toast?.n ?? 0) + 1, ...t });
@@ -121,7 +130,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
     if (!canSave(input)) return setMsg(P.needCodeName);
     setMsg(T.admin.saving);
     try {
-      const next = r ? await api.updateListing(r.listingId, { input }) : await api.createProduct(input);
+      const next = r ? await api.updateListing(r.listingId, { input: named }) : await api.createProduct(named);
       // nothing is left unsaved: said before going to the new product's own page, which would ask
       setSaved(JSON.stringify(input));
       setLeaveGuard(null);
@@ -154,7 +163,8 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
   const p = r?.product ?? preview;
   // a wall finish is seen as it is being changed (a paint's colour above all); a tile keeps its shot until it is saved
   const pic: Product = r && dirty && kind !== 'tile' ? { ...preview, id: p.id, ...(p.maps ? { maps: p.maps } : {}), ...(p.faceImages ? { faceImages: p.faceImages } : {}) } : p;
-  const waits = !r && kind !== 'paint' && kind !== 'plaster' && !(preview.tile.lengthMm > 0 && preview.tile.widthMm > 0);
+  const colored = kind === 'paint' || kind === 'plaster';
+  const waits = !r && (colored ? !input.texture : !(preview.tile.lengthMm > 0 && preview.tile.widthMm > 0));
   const drawn = !hasPhoto(pic, r?.faceFiles ?? []);
   const spare = shopSpare(page, p.materialType);
 
@@ -209,7 +219,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
         bad={(k) => (shown(k) ? P.issues[shown(k)!] : undefined)}
         onLeave={(k) => setTouched((t) => (t.has(k) ? t : new Set([...t, k])))}
         onChange={set}
-        onKind={(type) => (setInput(changeKind(input, type)), setTouched(new Set()), setTried(false), setMsg(''))}
+        onKind={(type) => (kept.current.set(input.materialType, input), setInput(changeKind(input, type, kept.current.get(type))), setTouched(new Set()), setTried(false), setMsg(''))}
         onCode={() => void checkLibrary()}
       />
       {/* the form's own save: shown while there is something to save (and always for a new product) */}
@@ -242,7 +252,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
         {/* a new product with no size yet: nothing to draw (a phone skips the empty picture) */}
         <figure className={waits ? 'adm-dt-media waiting' : 'adm-dt-media'}>
           <div className="adm-dt-pic">
-            <Thumb p={pic} big />
+            {waits ? <span className="adm-thumb big" /> : <Thumb p={pic} big />}
             {r && r.status !== 'live' && <span className={`adm-flag ${r.status}`}>{P.status[r.status]}</span>}
             {making && (
               <span className="adm-dt-making" role="status">
@@ -250,7 +260,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
               </span>
             )}
           </div>
-          <figcaption className="adm-dt-cap">{waits ? P.picWaits : drawn ? P.picDrawnShort : P.picCaption}</figcaption>
+          <figcaption className="adm-dt-cap">{waits ? (colored ? P.kinds.colorWaits : P.picWaits) : drawn ? P.picDrawnShort : P.picCaption}</figcaption>
         </figure>
 
         <div className="adm-dt-info">

@@ -1,8 +1,8 @@
 import { T } from '../text';
 import type { ProductInput } from './backoffice';
 import type { MaterialType } from './formula';
-import { formKindOf, PACKS } from './kindForm';
-import type { Finish, Look, PackUnit, Relief } from './types';
+import { formKindOf, PACKS, settle } from './kindForm';
+import type { Finish, Look, PackUnit, Product, Relief } from './types';
 
 /*
  * One row of a shop's sheet into a product (spec 2026-12-12 §8): the headers may be the back office's own
@@ -104,8 +104,45 @@ export function cellOf(rec: Record<string, string>, f: Field): string {
   return '';
 }
 
-/** The row as a product to save, or what is missing or unreadable (`missing:<field>`, `bad:<field>`). */
-export function mapRow(rec: Record<string, string>, types: MaterialType[]): { input?: ProductInput; issues: string[] } {
+/**
+ * A row for a product the shop has already, its blank cells filled with what the product is now: a sheet of codes and
+ * new prices changes prices and nothing else. A pack's count and m2 follow a new size unless the row gives them.
+ */
+function filled(rec: Record<string, string>, types: MaterialType[], { product: p, brandName }: { product: Product; brandName: string }): Record<string, string> {
+  const out = { ...rec }, typed = cellOf(rec, 'materialType');
+  const put = (f: Field, v: string | number | undefined) => v !== undefined && !cellOf(rec, f) && (out[COLUMNS[f][0]] = String(v));
+  put('name', p.name);
+  put('brandName', brandName);
+  put('materialType', p.materialType);
+  // turned into another kind of material: its old figures say nothing of it
+  if (typed && typeOf(typed, types)?.id !== p.materialType) return out;
+  const sized = (['lengthMm', 'widthMm'] as const).some((f) => cellOf(rec, f)), counted = !!cellOf(rec, 'pcsPerBox'), covers = !!cellOf(rec, 'm2PerBox');
+  put('usedOn', p.usedOn);
+  put('look', p.look);
+  put('lengthMm', p.tile.lengthMm);
+  put('widthMm', p.tile.widthMm);
+  put('thicknessMm', p.thicknessMm);
+  if (!covers || sized) put('pcsPerBox', p.pcsPerBox);
+  if (!sized && !counted) put('m2PerBox', p.m2PerBox);
+  put('priceThb', p.priceThb);
+  put('priceUnit', p.pack ?? p.priceUnit);
+  put('rectified', p.rectified ? 'yes' : 'no');
+  put('finish', p.finish);
+  put('faces', p.faces);
+  put('jointMm', p.recommendedJointMm);
+  put('pack', p.pack);
+  put('hex', p.texture.kind === 'wood' ? p.texture.light : p.texture.base);
+  if (p.relief?.kind === 'ribs') put('ribs', p.relief.count), put('gapMm', p.relief.gapMm);
+  if (p.relief?.kind === 'soft') put('soft', 'yes');
+  return out;
+}
+
+/**
+ * The row as a product to save, or what is missing or unreadable (`missing:<field>`, `bad:<field>`). `was`: the product
+ * it is a row for, when the shop has it already.
+ */
+export function mapRow(row: Record<string, string>, types: MaterialType[], was?: { product: Product; brandName: string }): { input?: ProductInput; issues: string[] } {
+  const rec = was ? filled(row, types, was) : row;
   const cell = (f: Field) => cellOf(rec, f);
   const issues: string[] = [];
   const need = (f: Field) => {
@@ -138,15 +175,18 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
   if (!m2PerBox && pcsPerBox && area) m2PerBox = Math.round(pcsPerBox * area * 100) / 100;
   if (kind !== 'tile' && kind !== 'roll' && !pcsPerBox) pcsPerBox = 1; // boards are sold one by one unless it says
   if (kind !== 'roll' && !byCover && !pcsPerBox && !m2PerBox && !issues.some((i) => i.endsWith('PerBox'))) issues.push('missing:pcsPerBox');
-  // a wall finish is priced by what it is sold in
-  const unit = kind === 'tile' ? unitOf(cell('priceUnit')) : 'box';
-  if (!unit) issues.push('bad:priceUnit');
-  // a price per piece is kept per box (spec 2026-12-12 §13.1): x pieces per box
-  const priceThb = (number('priceThb', true) ?? 0) * (unit === 'piece' ? pcsPerBox : 1);
+  const packRaw = cell('pack');
+  const pack = packRaw ? packOf(packRaw) : undefined;
+  if (kind !== 'tile' && packRaw && !(pack && PACKS[kind].includes(pack))) issues.push(`bad:pack:${kind}`);
+  // a wall finish is priced by what it is sold in, unless the row says by the m2 or by the board
+  const unitRaw = cell('priceUnit'), soldIn = kind === 'tile' ? undefined : (pack ?? PACKS[kind][0]);
+  const unit = soldIn && (!unitRaw || packOf(unitRaw) === soldIn) ? 'box' : soldIn && unitOf(unitRaw) === 'box' ? null : unitOf(unitRaw);
+  if (!unit || (unit === 'piece' && byCover)) issues.push('bad:priceUnit');
+  const typed = number('priceThb', true) ?? 0;
   // a price typed as 0 or less is said with the row's other problems, not only once they are fixed (UX review)
   const typedPrice = num(cell('priceThb'));
   if (typedPrice !== undefined && !(typedPrice > 0)) issues.push('bad-price');
-  const priceUnit: 'box' | 'm2' = unit === 'm2' ? 'm2' : 'box';
+  const priceUnit: 'box' | 'm2' = unit === 'm2' && !soldIn ? 'm2' : 'box';
   const lookRaw = cell('look');
   const look = lookRaw ? lookOf(lookRaw) : 'plain';
   if (!look) issues.push('bad:look');
@@ -155,22 +195,18 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
   if (!finish) issues.push('bad:finish');
   const rectified = yes(cell('rectified'));
   const usedRaw = key(cell('usedOn'));
-  const packRaw = cell('pack');
-  const pack = packRaw ? packOf(packRaw) : undefined;
-  if (kind !== 'tile' && packRaw && !(pack && PACKS[kind].includes(pack))) issues.push('bad:pack');
   const hexRaw = cell('hex'), hex = hexOf(hexRaw);
-  if (byCover && (hexRaw ? !hex : kind === 'paint')) issues.push(hexRaw ? 'bad:hex' : 'missing:hex');
+  if (byCover && !hex) issues.push(hexRaw ? 'bad:hex' : 'missing:hex');
   const ribs = kind === 'slat' ? (number('ribs', false) ?? 0) : 0;
   const gapMm = ribs > 0 ? (number('gapMm', true) ?? 0) : 0;
   const relief: Relief | undefined = ribs > 0 ? { kind: 'ribs', count: ribs, gapMm, baseMm: 0 } : kind === 'sheet' && yes(cell('soft')) ? { kind: 'soft', softMm: 0 } : undefined;
   const usedOn = usedRaw === 'wall' || usedRaw === 'ผนัง' ? 'wall' : usedRaw === 'floor' || usedRaw === 'พื้น' ? 'floor' : (type?.usedOn ?? 'floor');
   const faces = Math.max(1, Math.round(number('faces', false) ?? 1));
   const jointMm = number('jointMm', false) ?? (rectified ? 2 : 3);
-  const thicknessMm = number('thicknessMm', false) ?? 8;
+  // a board's thickness is seen on the wall; a tile's is near enough the usual
+  const thicknessMm = number('thicknessMm', kind === 'slat' || kind === 'sheet') ?? 8;
   if (issues.length) return { issues };
-  return {
-    issues,
-    input: {
+  const input: ProductInput = {
       code,
       name,
       brandName: cell('brandName'),
@@ -182,7 +218,7 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
       thicknessMm,
       pcsPerBox,
       m2PerBox,
-      priceThb,
+      priceThb: typed,
       priceUnit,
       rectified,
       finish: finish!,
@@ -191,8 +227,11 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
       ...(kind !== 'tile' && pack ? { pack } : {}),
       ...(relief ? { relief } : {}),
       ...(byCover && hex ? { texture: { kind: 'cement' as const, base: hex, spread: 0 } } : {}),
-    },
   };
+  // kept by what it is sold in: a price by the piece x the pieces in it (spec 2026-12-12 §13.1), one by the m2 x its m2
+  const { pcsPerBox: pieces, m2PerBox: m2 } = settle(input);
+  const times = unit === 'piece' ? pieces : unit === 'm2' && soldIn ? m2 : 1;
+  return { issues, input: { ...input, priceThb: times === 1 ? typed : Math.round(typed * times * 100) / 100 } };
 }
 
 /** The template's columns, in order. */

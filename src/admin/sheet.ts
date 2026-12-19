@@ -45,11 +45,11 @@ export function templateCsv(): string {
   const examples = [
     ['DEMO-6060', 'ตัวอย่าง ลายหิน 60x60', 'แบรนด์ตัวอย่าง', type('ceramic'), T.looks.stone, '600', '600', '9', '4', '1.44', '459', T.admin.products.units.box, T.finish.matte, 'ใช่', '4', '2'],
     ['DEMO-3060W', 'ตัวอย่าง กระเบื้องผนัง 30x60', 'แบรนด์ตัวอย่าง', type('wall-ceramic'), T.looks.plain, '600', '300', '8', '8', '1.44', '389', T.admin.products.units.box, T.finish.gloss, 'ไม่', '2', '2'],
-    finish('wall-slat', { code: 'DEMO-SLAT', name: 'ตัวอย่าง ระแนงโอ๊ค', look: T.looks.wood, lengthMm: '2800', widthMm: '160', thicknessMm: '21', pcsPerBox: '3', priceThb: '955', pack: units.pack, ribs: '5', gapMm: '12' }),
-    finish('wall-sheet', { code: 'DEMO-SHEET', name: 'ตัวอย่าง แผ่นหินอ่อน', look: T.looks.stone, lengthMm: '2440', widthMm: '1220', thicknessMm: '3', pcsPerBox: '1', priceThb: '999', pack: units.sheet }),
-    finish('wall-roll', { code: 'DEMO-ROLL', name: 'ตัวอย่าง วอลเปเปอร์ 0.53×10 ม.', lengthMm: '10000', widthMm: '530', priceThb: '1200', pack: units.roll }),
-    finish('wall-coat', { code: 'DEMO-PAINT', name: 'ตัวอย่าง สีเขียวเสจ', m2PerBox: '30', priceThb: '485', pack: units.can, hex: '#A7B19A' }),
-    finish('wall-plaster', { code: 'DEMO-LOFT', name: 'ตัวอย่าง ปูนลอฟต์', m2PerBox: '13', priceThb: '2290', pack: units.set, hex: '#A19D96' }),
+    finish('wall-slat', { code: 'DEMO-SLAT', name: 'ตัวอย่าง ระแนงโอ๊ค', look: T.looks.wood, priceUnit: units.pack, lengthMm: '2800', widthMm: '160', thicknessMm: '21', pcsPerBox: '3', priceThb: '955', pack: units.pack, ribs: '5', gapMm: '12' }),
+    finish('wall-sheet', { code: 'DEMO-SHEET', name: 'ตัวอย่าง แผ่นหินอ่อน', look: T.looks.stone, priceUnit: units.sheet, lengthMm: '2440', widthMm: '1220', thicknessMm: '3', pcsPerBox: '1', priceThb: '999', pack: units.sheet }),
+    finish('wall-roll', { code: 'DEMO-ROLL', name: 'ตัวอย่าง วอลเปเปอร์ 0.53×10 ม.', priceUnit: units.roll, lengthMm: '10000', widthMm: '530', priceThb: '1200', pack: units.roll }),
+    finish('wall-coat', { code: 'DEMO-PAINT', name: 'ตัวอย่าง สีเขียวเสจ', priceUnit: units.can, m2PerBox: '30', priceThb: '485', pack: units.can, hex: '#A7B19A' }),
+    finish('wall-plaster', { code: 'DEMO-LOFT', name: 'ตัวอย่าง ปูนลอฟต์', priceUnit: units.set, m2PerBox: '13', priceThb: '2290', pack: units.set, hex: '#A19D96' }),
   ];
   return '﻿' + [head, ...examples.map((r) => [...r, ...Array<string>(head.length - r.length).fill('')])].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

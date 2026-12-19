@@ -54,7 +54,8 @@ export function settle(i: ProductInput): ProductInput {
     // a pack goes by the m2 it covers: counted as pieces of a m2 each
     return { ...all, look: 'plain', faces: 1, lengthMm: 1000, widthMm: 1000, thicknessMm: kind === 'paint' ? 0.2 : 2, pcsPerBox: Math.max(1, Math.round(i.m2PerBox) || 1), jointMm: 0 };
   // a m2 figure the shop's own papers round is kept; one that is not the size's is worked out again
-  const pcsPerBox = kind === 'roll' ? 1 : i.pcsPerBox;
+  // sold by the board: one is one
+  const pcsPerBox = kind === 'roll' || pack === 'sheet' ? 1 : i.pcsPerBox;
   const m2 = (pcsPerBox * i.lengthMm * i.widthMm) / 1e6;
   const m2PerBox = m2 > 0 && Math.abs(i.m2PerBox - m2) <= 0.01 * m2 ? i.m2PerBox : round(m2, 3);
   if (kind === 'roll') return { ...all, look: 'plain', faces: 1, thicknessMm: 0.5, pcsPerBox, m2PerBox, jointMm: 0 };

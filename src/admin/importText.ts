@@ -26,10 +26,10 @@ export function valueText(field: string, v: string): string {
 
 /** A row's problem in words: what is missing or unreadable, by the field's own label (and what is allowed, where that helps). */
 export function issueText(issue: string): string {
-  const [kind, field] = issue.split(':');
+  const [kind, field, of] = issue.split(':');
   if (issue === 'bad:materialType') return `${I.bad(P.fields.materialType)} ${I.useOneOf(MATERIAL_TYPES.map((t) => t.name).join(', '))}`;
-  if (issue === 'bad:priceUnit') return `${I.bad(P.fields.priceUnit)} ${I.useOneOf(`${P.units.box}, ${P.units.m2}, แผ่น`)}`;
-  if (issue === 'bad:pack') return `${I.bad(P.fields.pack)} ${I.useOneOf([...new Set(Object.values(PACKS).flat())].map((u) => T.units[u]).join(', '))}`;
+  if (issue === 'bad:priceUnit') return `${I.bad(P.fields.priceUnit)} ${I.useOneOf(`${P.units.box}, ${P.units.m2}, แผ่น ${P.kinds.orSoldIn}`)}`;
+  if (kind === 'bad' && field === 'pack') return `${I.bad(P.fields.pack)} ${I.useOneOf(PACKS[of as keyof typeof PACKS].map((u) => T.units[u]).join(', '))}`;
   if (issue === 'bad:hex' || issue === 'missing:hex') return `${issue === 'bad:hex' ? I.bad(P.fields.hex) : I.missing(P.fields.hex)} ${P.kinds.hexHint}`;
   if (issue === 'bad:look') return `${I.bad(P.fields.look)} ${I.useOneOf(Object.values(T.looks).join(', '))}`;
   if (issue === 'bad:finish') return `${I.bad(P.fields.finish)} ${I.useOneOf(Object.values(T.finish).join(', '))}`;

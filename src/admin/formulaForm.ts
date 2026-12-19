@@ -182,6 +182,12 @@ export function setWallSupply(s: Supplies, kind: WallSupplyKind, patch: Partial<
 
 export const removeWallSupply = (s: Supplies, kind: WallSupplyKind): Supplies => ({ ...s, walls: (s.walls ?? []).filter((w) => w.kind !== kind) });
 
+/** The length a corner strip's name says when it is not the one it is set to (as sizeClash below); null when they agree. */
+export function coverClash(w: WallSupply): string | null {
+  const m = w.kind === 'corner' ? w.name.match(/(\d+(?:\.\d+)?)\s*ม\./) : null;
+  return m && Number(m[1]) !== w.covers ? `${m[1]} ม.` : null;
+}
+
 /** How far one strip, tube or can goes: above 0, up to 500 (m or m2). */
 export function coverChange(text: string, opened: string): Change<number> {
   if (text.trim() === opened.trim()) return { kind: 'none' };

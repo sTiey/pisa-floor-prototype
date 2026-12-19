@@ -1,9 +1,9 @@
 import type { ProductInput } from '../catalog/backoffice';
 import { MATERIAL_TYPES } from '../catalog/formula';
 import { formKindOf, PACKS, type FormKind } from '../catalog/kindForm';
-import { inputFromProduct, productFromInput } from '../catalog/productInput';
+import { inputFromProduct } from '../catalog/productInput';
 import type { MaterialTypeId, PackUnit } from '../catalog/types';
-import { validateProduct, type ProductIssue } from '../catalog/validate';
+import { validateInput, type ProductIssue } from '../catalog/validate';
 
 /**
  * A blank product of this kind: every figure empty (an example shows in each field), so a shop that types only a code,
@@ -30,17 +30,25 @@ export function emptyInput(type: MaterialTypeId): ProductInput {
     faces: 1,
     jointMm: 2,
     ...(kind !== 'tile' ? { pack: PACKS[kind][0] } : {}),
-    // a paint is its colour: one to start from, not a guess from its name
-    ...(kind === 'paint' || kind === 'plaster' ? { texture: { kind: 'cement' as const, base: kind === 'paint' ? '#f1efe9' : '#a19d96', spread: kind === 'paint' ? 0 : PLASTER_SPREAD } } : {}),
   };
 }
 
 /** How much a plaster's colour wanders over a wall when there is no photo of it. */
 export const PLASTER_SPREAD = 0.15;
 
-/** The form turned to another kind of material: what says what it is stays, the figures of the old kind go. */
-export function changeKind(i: ProductInput, type: MaterialTypeId): ProductInput {
-  return { ...emptyInput(type), code: i.code, name: i.name, brandName: i.brandName, priceThb: i.priceThb };
+const BOARDS: FormKind[] = ['tile', 'slat', 'sheet'];
+
+/**
+ * The form turned to another kind of material: what says what it is stays, and every figure the two kinds both have
+ * (a floor tile's and a wall tile's are the same). `before`: the form as it last was in that kind, if it has been in it.
+ */
+export function changeKind(i: ProductInput, type: MaterialTypeId, before?: ProductInput): ProductInput {
+  const from = formKindOf(i), to = formKindOf({ materialType: type }), empty = emptyInput(type);
+  const what = { code: i.code, name: i.name, brandName: i.brandName, priceThb: i.priceThb };
+  if (from === to) return { ...i, materialType: type, usedOn: empty.usedOn };
+  if (before) return { ...before, ...what };
+  const boards = BOARDS.includes(from) && BOARDS.includes(to);
+  return { ...empty, ...what, finish: i.finish, ...(boards ? { look: i.look, lengthMm: i.lengthMm, widthMm: i.widthMm, thicknessMm: i.thicknessMm, pcsPerBox: i.pcsPerBox, faces: i.faces } : {}) };
 }
 
 /** The product's colour, as the form's colour field has it. */
@@ -72,6 +80,12 @@ const FIELD: Partial<Record<ProductIssue, keyof ProductInput>> = {
   'bad-pieces': 'pcsPerBox',
   'bad-cover': 'm2PerBox',
   'bad-ribs': 'relief',
+  'no-ribs': 'relief',
+  'no-gap': 'relief',
+  'bad-thickness': 'thicknessMm',
+  'odd-size': 'lengthMm',
+  'odd-roll': 'widthMm',
+  'no-color': 'texture',
   'm2-per-box-mismatch': 'm2PerBox',
   'bad-price': 'priceThb',
   'bad-faces': 'faces',
@@ -80,7 +94,7 @@ const FIELD: Partial<Record<ProductIssue, keyof ProductInput>> = {
 /** The server's own check, shown at each field as it is typed (a product with any is saved as a draft). */
 export function fieldIssues(i: ProductInput): Partial<Record<keyof ProductInput, ProductIssue>> {
   const out: Partial<Record<keyof ProductInput, ProductIssue>> = {};
-  for (const issue of validateProduct(productFromInput(i), { typeIds: MATERIAL_TYPES.map((t) => t.id) })) {
+  for (const issue of validateInput(i, { typeIds: MATERIAL_TYPES.map((t) => t.id) })) {
     const f = FIELD[issue];
     if (f && !out[f]) out[f] = issue;
   }
