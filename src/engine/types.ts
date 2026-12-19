@@ -32,6 +32,8 @@ export interface LayoutParams {
   /** Rotation of the whole pattern against the room's x axis. */
   angleDeg: number;
   start: StartMode;
+  /** A joint corner to lay from (a wall's setting out, plan/walls.ts): given, `start` is not used. */
+  origin?: Pt;
   seed?: number;
 }
 

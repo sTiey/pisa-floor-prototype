@@ -9,19 +9,10 @@ import { Seg, Stepper } from './controls';
 import { Overlay } from './Overlay';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
 
-export type Dir = 'along' | 'across' | 'diagonal';
+import type { Dir } from '../project/model';
 
-/** Room-relative direction -> pattern angle. Herringbone's spine runs at 45 deg to its planks. */
-export function angleFor(pattern: PatternId, dir: Dir, roomWider: boolean): number {
-  if (pattern === 'herringbone') {
-    if (dir === 'diagonal') return 0;
-    const spineAlongX = (dir === 'along') === roomWider;
-    return spineAlongX ? -45 : 45;
-  }
-  if (dir === 'diagonal') return 45;
-  const alongX = (dir === 'along') === roomWider;
-  return alongX ? 0 : 90;
-}
+export type { Dir };
+export { angleFor } from '../plan/angle';
 
 export function dirOptions(product: Product, pattern: PatternId): Dir[] {
   const square = product.tile.lengthMm === product.tile.widthMm;

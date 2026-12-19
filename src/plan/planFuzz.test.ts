@@ -23,7 +23,9 @@ import { addRoom, adjacency, overlaps, removeRoom } from './adjacency';
 import { addHole, moveSplit, pushEdge, removeHole, splitEdge } from './edit';
 import { floorGroups, roomShares } from './floors';
 import { edgeCount, edgeGeom, validRoomShape } from './poly';
-import { defaultFinish, newId, newPlan, newRoom, type Plan } from './types';
+import { defaultFinish, newId, newPlan, newRoom, type Plan, type WallTile } from './types';
+import { setWalls } from './wallEdit';
+import { layWall, wallGroups } from './walls';
 
 const N = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FUZZ ?? 300);
 const N_LAYOUT = Math.max(30, Math.round(N / 8));
@@ -65,7 +67,19 @@ function check(p: Plan): string[] {
       if (!sh.some((s) => side(s).from <= o.offsetMm + 0.5 && side(s).to >= o.offsetMm + o.widthMm - 0.5)) bad.push('opening between rooms is not on their shared wall');
     }
   }
+  // each tiled wall on an edge the room has, one tile to an edge
+  for (const r of p.rooms) {
+    const at = (r.walls ?? []).map((w) => w.edge);
+    if (new Set(at).size !== at.length || at.some((e) => !(e >= 0 && e < r.poly.length))) bad.push('a wall tile is on no wall, or two on one');
+  }
   return bad;
+}
+
+/** A wall's tile: any height the app offers, the half-tile rule tried on each. */
+function wallLook(r: () => number): Omit<WallTile, 'edge'> {
+  const finish = { ...defaultFinish(), productId: r() < 0.5 ? FINISH_PRODUCTS[0] : FINISH_PRODUCTS[1] };
+  const k = r();
+  return k < 0.5 ? { fromMm: 0, toMm: null, finish } : k < 0.7 ? { fromMm: 0, toMm: null, band: 'half', finish } : k < 0.85 ? { fromMm: 0, toMm: null, band: 'counter', finish } : { fromMm: Math.round(r() * 1500), toMm: 1600 + Math.round(r() * 1000), finish };
 }
 
 /** A plan as a person could build it, with what each step broke. */
@@ -73,6 +87,7 @@ function randomPlan(seed: number): { plan: Plan; bad: string[] } {
   const r = rng(seed);
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
   const step = (lo: number, hi: number, s = 10) => lo + Math.round((r() * (hi - lo)) / s) * s;
+  const w2 = rng(seed + 1e6);
   let plan = newPlan();
   // some plans start from a hooked U, whose spur can be pushed shut onto the other arm
   if (r() < 0.25) plan = { ...plan, rooms: [newRoom(1, HOOK)] };
@@ -117,6 +132,11 @@ function randomPlan(seed: number): { plan: Plan; bad: string[] } {
       next = { ...plan, rooms: plan.rooms.map((x) => (x.id === room.id ? { ...x, finish } : x)) };
     } else next = removeRoom(plan, room.id);
     if (JSON.stringify(plan) !== before) bad.push(`seed ${seed}: an edit changed the plan it was given`);
+    // some walls tiled as the plan is drawn, by a generator of their own (the edits above stay as they were)
+    if (w2() < 0.3) {
+      const rm = next.rooms[Math.floor(w2() * next.rooms.length)];
+      next = setWalls(next, rm.id, rm.poly.map((_, i) => i).filter(() => w2() < 0.6), w2() < 0.15 ? null : wallLook(w2));
+    }
     plan = next;
     bad.push(...check(plan).map((b) => `seed ${seed}: ${b}`));
   }
@@ -172,6 +192,14 @@ describe(`random plans (${N} plans, ${N_LAYOUT} laid with tiles)`, () => {
         const total = layout.pieces.reduce((s, x) => s + x.areaMm2, 0);
         if (Math.abs(sum - total) > 1) bad.push(`seed ${seed}: room shares ${(sum / 1e6).toFixed(3)} vs pieces ${(total / 1e6).toFixed(3)} m2`);
       }
+      // a tiled wall: every bit of it tiled, no tile off it or over a door or window
+      for (const g of wallGroups(plan, (id) => products.find((p) => p.id === id)!.tile))
+        for (const part of g.parts) {
+          const layout = layWall(part, products.find((p) => p.id === g.finish.productId)!.tile, 2600);
+          const tiled = union(layout.pieces.flatMap(piecePaths), [], FillRule.NonZero);
+          if (area(difference(tiled, regionPaths(part.region), FillRule.NonZero)) > 2000) bad.push(`seed ${seed}: a tile off its wall`);
+          if (area(difference(regionPaths(part.region), inflatePaths(tiled, 300, JoinType.Miter, EndType.Polygon, 4), FillRule.NonZero)) > 2000) bad.push(`seed ${seed}: a wall not tiled all over`);
+        }
       // a tiled stair: every tread and landing covered, no tile off its step
       for (const sf of stairFloors(plan)) {
         const tile = tiles[Math.floor(r() * tiles.length)];

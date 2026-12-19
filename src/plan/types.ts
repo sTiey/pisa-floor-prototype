@@ -12,6 +12,19 @@ import { T } from '../text';
 /** balcony and hall are no longer offered (Tai 2026-12-09) but stay for plans saved with them. */
 export type RoomPreset = 'living' | 'bed' | 'kitchen' | 'bath' | 'multi' | 'garage' | 'balcony' | 'hall';
 
+/**
+ * A tiled wall (spec 2026-12-19): the wall on outline edge `edge`, from `fromMm` up the wall to `toMm` (null: the
+ * ceiling). An edge split in two has one for each half, the same. `band`: picked as a ready-made height, brought to
+ * whole rows of whatever tile is on it (plan/walls.ts).
+ */
+export interface WallTile {
+  edge: number;
+  fromMm: number;
+  toMm: number | null;
+  band?: 'half' | 'counter';
+  finish: Finish;
+}
+
 export interface PlanRoom {
   id: string;
   name: string;
@@ -23,6 +36,8 @@ export interface PlanRoom {
   obstacles: Obstacle[];
   /** null = no tile: "not tiled" with `noTile`, else not chosen yet (the tile step walks every room, Tai 2026-12-09). */
   finish: Finish | null;
+  /** Its tiled walls; a wall with none is painted. */
+  walls?: WallTile[];
   /** Chosen on the tile step: this room is not tiled (with no `finish`). See plan/progress.ts. */
   noTile?: boolean;
   /** floor overrides the plan's floorState for this room. */
@@ -56,6 +71,8 @@ export interface Plan {
   wallMm: { inner: number; outer: number };
   /** The existing floor, asked once for the whole unit. */
   floorState: FloorState;
+  /** The rooms' height, one for the whole plan (a wall between two rooms is one wall). Unset: CEILING_MM. */
+  ceilingMm?: number;
 }
 
 export const WALL_MM = { inner: 100, outer: 200 } as const;
@@ -78,6 +95,13 @@ export const WINDOW_SASH_MM = 800;
 export const WINDOW_INSET_MM = 80;
 export const WINDOW_H_MM = 935;
 export const WINDOW_SILL_MM = 900;
+/** A room's height until the customer gives theirs, and the least and most it may be. */
+export const CEILING_MM = 2600;
+export const CEILING_RANGE_MM = { min: 2200, max: 4000 } as const;
+export const ceilingOf = (p: Pick<Plan, 'ceilingMm'>) => p.ceilingMm ?? CEILING_MM;
+/** How high a doorway in the house is, and Pisa's door (its frame and all): what 3D draws and a tiled wall leaves out. */
+export const DOOR_H_MM = 2000;
+export const PISA_DOOR_H_MM = 2061;
 export const BOX_MM = { w: 4000, d: 3000 } as const;
 export const WET_PRESETS: RoomPreset[] = ['bath', 'balcony'];
 

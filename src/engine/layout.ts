@@ -260,6 +260,7 @@ export function layoutRoom(room: Polygon | FloorRegion, p: LayoutParams): Layout
   const region = Array.isArray(room) ? undefined : room;
   const outer = region ? region.outer : (room as Polygon);
   if (outer.length < 3) return { pieces: [], origin: { x: 0, y: 0 }, rowShifts: [] };
+  if (p.origin) return layoutAt(outer, p, p.origin, region);
   if (p.start === 'auto') {
     // search on the outline alone (fast), then lay the chosen start exactly, with the cut-outs
     const best = autoLayout(outer, p);

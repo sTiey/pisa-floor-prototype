@@ -4,6 +4,7 @@ import { fromClip, toClip } from '../engine/region';
 import type { Polygon, Pt } from '../engine/types';
 import { dropZeroEdges, edgeGeom, ringEdge, ringsOf, roomEdge, validRoomShape, type EdgeGeom } from './poly';
 import { cleanOpenings, overlaps, roomOpenings, sweepLimit } from './adjacency';
+import { carryWalls } from './wallEdit';
 import { box, MAX_SPAN_MM, MIN_WIDTH_MM, SNAP_MM, type Opening, type Plan, type PlanRoom } from './types';
 
 /*
@@ -238,7 +239,7 @@ function pushHoleEdge(plan: Plan, room: PlanRoom, ring: number, k: number, dMm: 
     const rooms = plan.rooms.map((x) => (x.id === room.id ? r : x));
     const next = { ...plan, rooms };
     if (overlaps(next)) return plan;
-    return cleanOpenings({ ...next, openings: remapOpenings(plan, rooms, []) });
+    return cleanOpenings({ ...next, rooms: carryWalls(plan, rooms), openings: remapOpenings(plan, rooms, []) });
   }
   if (join >= 0) {
     const other = room.holes![join];
@@ -439,7 +440,7 @@ function pushEdgeFree(plan: Plan, roomId: string, edge: number, dMm: number): Pl
     const rooms = plan.rooms.map((r) => (r.id === roomId ? shaped(r) : polys.has(r.id) ? { ...r, poly: polys.get(r.id)! } : r));
     const next = { ...plan, rooms };
     if (overlaps(next)) return null;
-    return cleanOpenings({ ...next, openings: remapOpenings(plan, rooms, moves) });
+    return cleanOpenings({ ...next, rooms: carryWalls(plan, rooms), openings: remapOpenings(plan, rooms, moves) });
   };
 
   const fits = others.every(({ edges }) => edges.every((f) => f.lo >= x0 - 0.5 && f.hi <= x1 + 0.5));
@@ -487,7 +488,7 @@ function splitEdgeFree(plan: Plan, roomId: string, edge: number, atMm?: number):
   const poly = [...P.slice(0, k + 1), pt, ...P.slice(k + 1)];
   if (ring > 0) return { ...plan, rooms: plan.rooms.map((r) => (r.id === roomId ? withRing(r, ring, poly) : r)) };
   const rooms = withRoom(plan, roomId, poly);
-  return cleanOpenings({ ...plan, rooms, openings: remapOpenings(plan, rooms, []) });
+  return cleanOpenings({ ...plan, rooms: carryWalls(plan, rooms), openings: remapOpenings(plan, rooms, []) });
 }
 
 /** Slides a split point along its edge to alongMm from the point before it; each side keeps 30 cm. */
@@ -512,7 +513,7 @@ function moveSplitFree(plan: Plan, roomId: string, vertex: number, alongMm: numb
   const poly = P.map((p, i) => (i === v ? pt : p));
   if (ring > 0) return { ...plan, rooms: plan.rooms.map((r) => (r.id === roomId ? withRing(r, ring, poly) : r)) };
   const rooms = withRoom(plan, roomId, poly);
-  return cleanOpenings({ ...plan, rooms, openings: remapOpenings(plan, rooms, []) });
+  return cleanOpenings({ ...plan, rooms: carryWalls(plan, rooms), openings: remapOpenings(plan, rooms, []) });
 }
 
 /** Takes a split point out, joining its two halves into one edge (only where they run in one line). */
@@ -526,7 +527,7 @@ export function unsplit(plan: Plan, roomId: string, vertex: number): Plan {
   const poly = P.filter((_, i) => i !== v);
   if (ring > 0) return { ...plan, rooms: plan.rooms.map((r) => (r.id === roomId ? withRing(r, ring, poly) : r)) };
   const rooms = withRoom(plan, roomId, poly);
-  return cleanOpenings({ ...plan, rooms, openings: remapOpenings(plan, rooms, []) });
+  return cleanOpenings({ ...plan, rooms: carryWalls(plan, rooms), openings: remapOpenings(plan, rooms, []) });
 }
 
 /**
