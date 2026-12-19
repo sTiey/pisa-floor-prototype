@@ -32,6 +32,16 @@ describe('mouldings', () => {
       }
     }
   });
+  test('either side of a door up to 10 cm off the middle: as many frames, near one size (Tai 2026-12-19)', () => {
+    for (let off = 1410; off <= 1610; off += 10) {
+      const p = plan([{ ...door, offsetMm: off }]), f = face(p), c = f.cuts[0];
+      const { frames } = mouldingOf('full', f, p);
+      const left = frames.filter((r) => r.x + r.w <= c.x0), right = frames.filter((r) => r.x >= c.x1);
+      expect(left.length, `door at ${off}`).toBe(right.length);
+      const w = frames.map((r) => r.w);
+      expect(Math.min(...w) / Math.max(...w), `door at ${off}`).toBeGreaterThan(0.6);
+    }
+  });
   test('a wall too narrow for a frame still has its rail; frames leave room inside for their own edges', () => {
     const p = plan([], 400), m = mouldingOf('full', face(p), p);
     expect(m.frames).toEqual([]);

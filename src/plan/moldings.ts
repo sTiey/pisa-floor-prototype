@@ -46,21 +46,38 @@ export function clearSpans(face: WallFace, y0: number, y1: number, clear: number
   return out;
 }
 
-/** Frames of one size side by side over a stretch, centred on it. */
-function framesOver([a, b]: [number, number], y: number, h: number, ends: { left: boolean; right: boolean }): Rect[] {
-  // a stretch that starts at a corner keeps off it; one that starts at a door already does
-  const x0 = a + (ends.left ? GAP : 0), x1 = b - (ends.right ? GAP : 0), room = x1 - x0;
-  if (room < LEAST_W || h < LEAST_W) return [];
-  const n = Math.max(1, Math.round((room + GAP) / (FRAME_W + GAP)));
-  const w = (room - (n - 1) * GAP) / n;
-  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + GAP), y, w, h }));
+/** A stretch frames may fill, kept off the corners (one that ends at a door or window already is). */
+const roomFor = (face: WallFace, [a, b]: [number, number]): [number, number] => [a + (a < 1 ? GAP : 0), b - (b > face.len - 1 ? GAP : 0)];
+const countIn = (room: number, w: number) => Math.max(1, Math.round((room + GAP) / (w + GAP)));
+const widthOf = (room: number, n: number) => (room - (n - 1) * GAP) / n;
+
+/**
+ * How wide the wall's frames aim to be: the width near FRAME_W that brings every stretch's frames closest to one
+ * size. Rounded stretch by stretch, two sides of a door a centimetre apart came out as two frames and one (Tai's
+ * picture, 2026-12-19).
+ */
+function aimFor(rooms: number[]): number {
+  let best = { w: FRAME_W, score: Infinity };
+  for (let w = 460; w <= 1000; w += 10) {
+    const all = rooms.map((r) => widthOf(r, countIn(r, w)));
+    const least = Math.min(...all), most = Math.max(...all);
+    const score = (most - least) / most + (0.5 * Math.abs((least + most) / 2 - FRAME_W)) / FRAME_W;
+    if (score < best.score - 1e-9) best = { w, score };
+  }
+  return best.w;
 }
 
 export function mouldingOf(style: MouldStyle, face: WallFace, plan: Pick<Plan, 'ceilingMm'>): Moulding {
   const H = ceilingOf(plan);
   const rail = (y: number, high: number): Rect[] => clearSpans(face, y, y + high, 0).filter(([a, b]) => b - a > 1).map(([a, b]) => ({ x: a, y, w: b - a, h: high }));
   if (style === 'cornice') return { frames: [], rails: rail(H - CORNICE_MM, CORNICE_MM) };
-  const band = (y0: number, y1: number) => clearSpans(face, y0, y1, GAP).flatMap((s) => framesOver(s, y0, y1 - y0, { left: s[0] < 1, right: s[1] > face.len - 1 }));
-  const lower = band(FOOT, RAIL.at - GAP), upper = style === 'full' ? band(RAIL.at + RAIL.high + GAP, H - GAP - 40) : [];
-  return { frames: [...lower, ...upper], rails: rail(RAIL.at, RAIL.high) };
+  const bands = [[FOOT, RAIL.at - GAP], ...(style === 'full' ? [[RAIL.at + RAIL.high + GAP, H - GAP - 40]] : [])].filter(([y0, y1]) => y1 - y0 >= LEAST_W);
+  const spans = bands.flatMap(([y0, y1]) => clearSpans(face, y0, y1, GAP).map((s) => ({ y: y0, h: y1 - y0, at: roomFor(face, s) }))).filter(({ at: [a, b] }) => b - a >= LEAST_W);
+  // one width to aim at for the whole wall, above the rail and below
+  const aim = spans.length ? aimFor(spans.map(({ at: [a, b] }) => b - a)) : FRAME_W;
+  const frames = spans.flatMap(({ y, h, at: [a, b] }) => {
+    const n = countIn(b - a, aim), w = widthOf(b - a, n);
+    return Array.from({ length: n }, (_, i): Rect => ({ x: a + i * (w + GAP), y, w, h }));
+  });
+  return { frames, rails: rail(RAIL.at, RAIL.high) };
 }
