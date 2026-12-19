@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { bbox } from '../engine/geometry';
-import { stairOf } from '../engine/stair';
-import { BALCONY_RAILS, STAIR_RAILS, STANDARD_LOOK, startLengths, type BalconyRailShape, type PlacedBalcony, type PlacedStair, type StairRailShape } from '../rail/design';
+import { defaultStair, stairOf } from '../engine/stair';
+import { BALCONY_RAILS, STAIR_RAILS, STANDARD_LOOK, startLengths, type BalconyRailShape, type PlacedBalcony, type PlacedStair, type StairRailShape, withDesign } from '../rail/design';
+import { SAMPLE_DESIGNS } from '../rail/samples';
+import { addBalcony } from './balcony';
 import { balconyFloor } from '../rail/balcony';
 import { pushEdge, pushFurthest } from './edit';
 import { removeRoom } from './adjacency';
-import { balconyFrame, changeBalcony, changeStair, dragBalcony, moveStair, placeBalcony, placeStair, setRailLength, stairFits } from './rails';
+import { balconyFrame, changeBalcony, changeStair, dragBalcony, moveStair, placeBalcony, placeStair, replaceRail, setRailLength, stairFits } from './rails';
 import { box, newPlan, type Plan } from './types';
 
 const plan = (w = 6000, d = 5000): Plan => ({ ...newPlan(), openings: [], rooms: [{ id: 'r', name: 'ห้อง 1', poly: box(0, 0, w, d), obstacles: [], finish: null, site: { wet: false } }] });
@@ -56,6 +58,39 @@ describe('a stair with a Pisa rail in a room', () => {
     expect(stairFits(f.rooms[0], o)).toBe(true);
     expect(size(f, 'r')[0]).toBeGreaterThanOrEqual(o.w - 1);
     expect(size(f, 'r')[0]).toBeLessThan(6000);
+  });
+});
+
+test('a stair is put down clear of a doorway while it can be', () => {
+  const p = plan(6000, 5000), open = { ...p, openings: [{ id: 'd', kind: 'door' as const, roomA: 'r', edgeA: 0, offsetMm: 600, widthMm: 900 }] };
+  const r = placeStair(open, 'r', { x: 1000, y: 600 }, stair('I_STAIR'))!, o = mine(r.plan, r.id);
+  expect(o.x >= 1500 || o.x + o.w <= 600 || o.y >= 700).toBe(true);
+});
+
+describe('a rail put in place of another', () => {
+  test('an old stair and an old balcony become ones with a rail, where they stood, tiles kept', () => {
+    const finish = { productId: 'x' } as never;
+    const old: Plan = { ...plan(7000, 7000) };
+    old.rooms[0].obstacles.push({ id: 's', kind: 'stair', x: 0, y: 0, w: 2000, d: 2500, tiledUnder: false, stair: defaultStair(), finish });
+    const a = replaceRail(old, 's', stair('I_STAIR'))!, o = mine(a.plan, a.id);
+    expect(o.rail!.shape).toBe('I_STAIR');
+    expect(o.finish).toBe(finish);
+    expect(a.plan.rooms[0].obstacles).toHaveLength(1);
+    const withOld = addBalcony(plan(), 'r', undefined, 0), id = withOld.rooms[1].id;
+    const b = replaceRail(withOld, id, balcony('U_SHAPE'))!;
+    expect(b.plan.rooms).toHaveLength(2);
+    expect(b.plan.rooms[1].rail!.shape).toBe('U_SHAPE');
+    expect(b.plan.rooms[1].name).toBe(withOld.rooms[1].name);
+    expect(b.plan.openings.filter((q) => q.roomB === b.id)).toHaveLength(1);
+  });
+  test('a design brought back keeps the place, width and way round; imported, the size too', () => {
+    const r = placeStair(plan(9000, 9000), 'r', { x: 1000, y: 8000 }, stair('L_STAIR', { widthMm: 1200, turn: 'LEFT' }))!;
+    const now = mine(r.plan, r.id).rail!, d = SAMPLE_DESIGNS.find((x) => x.shape === 'U_STAIR')!;
+    const looks = withDesign(now, d, true), whole = withDesign(now, d, false);
+    expect([looks.shape, looks.lengths, looks.look.handrail]).toEqual(['L_STAIR', [200, 200], d.handrail]);
+    expect([whole.shape, whole.lengths, whole.widthMm, whole.turn]).toEqual(['U_STAIR', d.lengths, 1200, 'LEFT']);
+    expect(mine(replaceRail(r.plan, r.id, whole)!.plan, r.id).rail).toEqual(whole);
+    expect(replaceRail(r.plan, r.id, { ...whole, lengths: [1800, 34, 1800] })).toBeNull();
   });
 });
 

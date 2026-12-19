@@ -44,6 +44,14 @@ test(`near the picked room's wall is its edge; ${EDGE_TAP_MM + 10} mm in is the 
   expect(tapTarget(fake({ floor: { x: 2000, y: EDGE_TAP_MM + 10 }, room: room.id }), at(0), 0, 0)).toEqual({ kind: 'room', key: room.id });
 });
 
+test('a stair belongs to its own step: on the plan step a tap on it is a tap on its room', () => {
+  const stair = { id: 's1', kind: 'stair' as const, x: 500, y: 500, w: 1000, d: 2000, tiledUnder: false, stair: defaultStair() };
+  const p: Plan = { ...plan, rooms: [{ ...room, obstacles: [stair] }] };
+  const f = fake({ obstacle: 's1', floor: middle, room: room.id });
+  expect(tapTarget(f, at(STEP.plan, { plan: p }), 0, 0)).toEqual({ kind: 'room', key: room.id });
+  expect(tapTarget(f, at(STEP.extras, { plan: p }), 0, 0)).toEqual({ kind: 'obstacle', key: 's1' });
+});
+
 test('inside a hole, away from its edges, is the hole', () => {
   const holed: PlanRoom = { ...room, poly: box(0, 0, 6000, 6000), holes: [box(2000, 2000, 2000, 2000).reverse()] };
   const p: Plan = { ...plan, rooms: [holed] };
@@ -87,10 +95,11 @@ test('the price step: the room', () => {
   expect(tapTarget(fake({ obstacle: 'o1', floor: middle, room: room.id }), at(STEP.price), 0, 0)).toEqual({ kind: 'room', key: room.id });
 });
 
-test('the extras step: a door or what stands in a room, else the room; no handles, edges or holes', () => {
-  expect(tapTarget(fake({ handle: 'e0', mark: { kind: 'opening', key: 'd1' }, floor: middle, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'opening', key: 'd1' });
+test("the stair and balcony step: the picked balcony's arrow, a door or what stands in a room, else the room; no edges or holes", () => {
+  expect(tapTarget(fake({ handle: 'e0', floor: middle, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'handle', key: 'e0' });
+  expect(tapTarget(fake({ mark: { kind: 'opening', key: 'd1' }, floor: middle, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'opening', key: 'd1' });
   expect(tapTarget(fake({ obstacle: 'o1', floor: middle, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'obstacle', key: 'o1' });
-  expect(tapTarget(fake({ handle: 'e0', floor: { x: 3000, y: 50 }, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'room', key: room.id });
+  expect(tapTarget(fake({ floor: { x: 3000, y: 50 }, room: room.id }), at(STEP.extras), 0, 0)).toEqual({ kind: 'room', key: room.id });
 });
 
 test('the first-run guide takes any touch, on the plan step', () => {
@@ -100,9 +109,10 @@ test('the first-run guide takes any touch, on the plan step', () => {
 
 test('tapKinds lists every kind tapTarget can give in a state, and only those', () => {
   const stair = { id: 's1', kind: 'stair' as const, x: 500, y: 500, w: 1000, d: 2000, tiledUnder: false, stair: defaultStair() };
-  const holed: PlanRoom = { ...room, poly: box(0, 0, 6000, 6000), holes: [box(2000, 2000, 2000, 2000).reverse()], obstacles: [stair] };
+  const holed: PlanRoom = { ...room, poly: box(0, 0, 6000, 6000), holes: [box(2000, 2000, 2000, 2000).reverse()], obstacles: [stair, { id: 'c1', kind: 'column' as const, x: 4500, y: 4500, w: 300, d: 300, tiledUnder: false }] };
   const p: Plan = { ...plan, rooms: [holed] };
   const answers = [
+    fake({ obstacle: 'c1', floor: middle, room: room.id }),
     fake({ handle: 'e0', floor: middle, room: room.id }),
     fake({ mark: { kind: 'dim', key: 'w0' }, floor: middle }),
     fake({ mark: { kind: 'opening', key: 'd1' }, floor: middle }),

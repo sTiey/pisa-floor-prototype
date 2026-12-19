@@ -201,3 +201,7 @@ export function railStairPlan(p: PlacedStair): RailStairPlan {
     heightMm,
   };
 }
+
+/** The runs of a placed stair's rail, for their numbers: which length, and its two ends (in the stair's box) with the top of the rail there (mm, 900 over its foot). */
+export const stairRuns = (s: Pick<StairPlan, 'rail'>): { run: number; a: Pt; b: Pt; za: number; zb: number }[] =>
+  s.rail.slice(1).map((b, i) => ({ run: i, a: { x: s.rail[i].x, y: s.rail[i].y }, b: { x: b.x, y: b.y }, za: s.rail[i].top, zb: b.top }));

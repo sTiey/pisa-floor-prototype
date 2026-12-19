@@ -127,3 +127,19 @@ export function validPlacedBalcony(v: unknown): v is PlacedBalcony {
   const p = v as PlacedBalcony;
   return !!p && BALCONY_RAILS.includes(p.shape) && validLengths(p.shape, p.lengths) && validLook(p.look) && p.depthMm >= BALCONY_DEPTH_RANGE_MM.min && p.depthMm <= BALCONY_DEPTH_RANGE_MM.max && typeof p.mirrored === 'boolean';
 }
+
+/** A shape as it starts, in the standard rail; or a design's own shape, lengths and look: what is put on the plan. */
+export const stairOfShape = (shape: StairRailShape, look: RailLook = STANDARD_LOOK): PlacedStair => ({ shape, lengths: startLengths(shape), look, widthMm: STAIR_WIDTH_MM.start, turn: 'RIGHT', rot: 0 });
+export const balconyOfShape = (shape: BalconyRailShape, look: RailLook = STANDARD_LOOK): PlacedBalcony => ({ shape, lengths: startLengths(shape), look, depthMm: BALCONY_DEPTH_RANGE_MM.start, mirrored: false });
+const named = (d: RailDesign) => ({ lengths: d.lengths, look: lookOf(d), designId: d.id, name: d.name, skipPicket: d.skipPicket });
+export const placedFrom = (d: RailDesign): PlacedStair | PlacedBalcony =>
+  d.itemType === 'stair' ? { ...stairOfShape(d.shape as StairRailShape), ...named(d) } : { ...balconyOfShape(d.shape as BalconyRailShape), ...named(d) };
+/** A placed rail as a design, for the designer to open: its shape and the lengths set here. */
+export const designFrom = (p: PlacedStair | PlacedBalcony, now: string, name: string): RailDesign => ({
+  ...p.look, id: p.designId ?? `d-${now}`, name: p.name ?? name, savedAt: now, itemType: 'rot' in p ? 'stair' : 'balcony', shape: p.shape, lengths: p.lengths, skipPicket: p.skipPicket,
+});
+/** A piece on the plan taking a design: its look alone (imported onto it), or its shape and lengths too (back from the designer). Its place, width and way round stay. */
+export function withDesign<P extends PlacedStair | PlacedBalcony>(p: P, d: RailDesign, lookOnly: boolean): P {
+  const { lengths, look, designId, name, skipPicket } = named(d);
+  return { ...p, look, designId, name, ...(lookOnly ? {} : { shape: d.shape, lengths, skipPicket }) };
+}

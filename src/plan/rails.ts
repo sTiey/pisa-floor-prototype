@@ -5,9 +5,9 @@ import { stairOf } from '../engine/stair';
 import type { Obstacle, Polygon, Pt } from '../engine/types';
 import { balconyFloor, type BalconyFloor } from '../rail/balcony';
 import { BALCONY_DEPTH_RANGE_MM, RUN_CM, STAIR_WIDTH_MM, type PlacedBalcony, type PlacedStair } from '../rail/design';
-import { adjacency, cleanOpenings, coordOnEdge, distOnEdge, freshName, overlaps, sideOf } from './adjacency';
+import { adjacency, cleanOpenings, coordOnEdge, distOnEdge, freshName, overlaps, roomOpenings, sideOf } from './adjacency';
 import { tidyNames } from './names';
-import { edgeGeom, validRoomPoly } from './poly';
+import { edgeGeom, roomEdge, validRoomPoly } from './poly';
 import { box, newId, newRoom, type Opening, type Plan, type PlanRoom } from './types';
 
 /*
@@ -45,8 +45,17 @@ export function stairFits(room: PlanRoom, o: Obstacle, things = true): boolean {
 /** Room to step onto the first tread. */
 const ENTRY_MM = 600;
 
-/** The spot for a stair nearest `at` (its box's middle), against a wall where it can be; none: null. */
-function spotFor(room: PlanRoom, id: string, rail: PlacedStair, at: Pt, was?: Obstacle): Obstacle | null {
+/** The floor just inside each doorway of a room: a stair is put there only when nowhere else will do. */
+const DOOR_CLEAR_MM = 700;
+export const doorways = (plan: Plan, room: PlanRoom): Polygon[] =>
+  roomOpenings(plan, room.id).filter((g) => g.opening.kind !== 'window').map((g) => {
+    const e = roomEdge(room, g.edge), at = (s: number, d: number) => ({ x: e.a.x + e.t.x * s - e.normal.x * d, y: e.a.y + e.t.y * s - e.normal.y * d });
+    return [at(g.offsetMm, 0), at(g.offsetMm + g.widthMm, 0), at(g.offsetMm + g.widthMm, DOOR_CLEAR_MM), at(g.offsetMm, DOOR_CLEAR_MM)];
+  });
+const blocks = (o: Obstacle, ways: Polygon[]) => ways.some((w) => areaOf(intersect([toClip(ccw(obstaclePath(o)))], [toClip(ccw(w))], FillRule.NonZero)) > 200);
+
+/** The spot for a stair nearest `at` (its box's middle), against a wall where it can be and clear of the doorways (`ways`); none: null. */
+function spotFor(room: PlanRoom, id: string, rail: PlacedStair, at: Pt, was?: Obstacle, ways: Polygon[] = []): Obstacle | null {
   const s = stairOf({ kind: 'stair', rail })!;
   const b = bbox(room.poly);
   const lim = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
@@ -67,11 +76,14 @@ function spotFor(room: PlanRoom, id: string, rail: PlacedStair, at: Pt, was?: Ob
   }
   for (const x of xs) for (const y of ys) add(x, y, true);
   add(fx, fy, false);
+  let inWay: Obstacle | null = null;
   for (const q of spots.sort((p, r) => p.c - r.c)) {
     const o = asObstacle(id, rail, q.x, q.y, was);
-    if (stairFits(room, o)) return o;
+    if (!stairFits(room, o)) continue;
+    if (!blocks(o, ways)) return o;
+    inWay ??= o;
   }
-  return null;
+  return inWay;
 }
 
 const withObstacle = (plan: Plan, roomId: string, o: Obstacle): Plan => ({
@@ -84,10 +96,10 @@ const ROTS = [0, 1, 2, 3] as const;
 export function placeStair(plan: Plan, roomId: string, at: Pt, rail: PlacedStair): { plan: Plan; id: string } | null {
   const room = plan.rooms.find((r) => r.id === roomId);
   if (!room || room.preset === 'balcony') return null;
-  const id = newId();
+  const id = newId(), ways = doorways(plan, room);
   const tries = ROTS.map((k) => ((rail.rot + k) % 4) as PlacedStair['rot']).flatMap((rot, k) => {
-    const o = spotFor(room, id, { ...rail, rot }, at);
-    return o ? [{ o, c: Math.hypot(o.x + o.w / 2 - at.x, o.y + o.d / 2 - at.y) + k }] : [];
+    const o = spotFor(room, id, { ...rail, rot }, at, undefined, ways);
+    return o ? [{ o, c: Math.hypot(o.x + o.w / 2 - at.x, o.y + o.d / 2 - at.y) + k + (blocks(o, ways) ? 1e5 : 0) }] : [];
   });
   const best = tries.sort((p, q) => p.c - q.c)[0];
   return best ? { plan: withObstacle(plan, roomId, best.o), id } : null;
@@ -114,7 +126,7 @@ export function changeStair(plan: Plan, id: string, patch: Partial<PlacedStair>)
   const x = on('y', o.x) ? o.x : on('y', o.x + o.w) ? o.x + o.w - s.w : o.x + (o.w - s.w) / 2;
   const y = on('x', o.y) ? o.y : on('x', o.y + o.d) ? o.y + o.d - s.d : o.y + (o.d - s.d) / 2;
   const same = asObstacle(id, rail, Math.round(x), Math.round(y), o);
-  const next = stairFits(room, same) ? same : spotFor(room, id, rail, { x: o.x + o.w / 2, y: o.y + o.d / 2 }, o);
+  const next = stairFits(room, same) ? same : spotFor(room, id, rail, { x: o.x + o.w / 2, y: o.y + o.d / 2 }, o, doorways(plan, room));
   return next ? withObstacle(plan, room.id, next) : null;
 }
 
@@ -248,6 +260,33 @@ function setBalcony(plan: Plan, id: string, host: { roomId: string; edge: number
   const door = plan.openings.find((q) => q.roomA === host.roomId && q.roomB === id);
   const next = { ...plan, rooms, openings: plan.openings.filter((q) => q !== door) };
   return cleanOpenings(door ? { ...next, openings: [...next.openings, wayOut(next, host.roomId, host.edge, id, o.poly, door.id)] } : next);
+}
+
+/**
+ * What stands there given another rail whole: its shape, lengths and look. One put down before rails had shapes of
+ * their own (no `rail`) becomes one that has, where it stood. No room for it: null.
+ */
+export function replaceRail(plan: Plan, id: string, rail: PlacedStair | PlacedBalcony): { plan: Plan; id: string } | null {
+  const now = railOf(plan, id);
+  if (now) {
+    const next = 'rot' in rail ? ('rot' in now ? changeStair(plan, id, rail) : null) : 'rot' in now ? null : changeBalcony(plan, id, rail);
+    return next && { plan: next, id };
+  }
+  const room = plan.rooms.find((r) => r.obstacles.some((o) => o.id === id));
+  if (room && 'rot' in rail) {
+    const o = room.obstacles.find((x) => x.id === id)!;
+    const bare = { ...plan, rooms: plan.rooms.map((r) => (r.id === room.id ? { ...r, obstacles: r.obstacles.filter((x) => x.id !== id) } : r)) };
+    const put = placeStair(bare, room.id, { x: o.x + o.w / 2, y: o.y + o.d / 2 }, rail);
+    // its own tile stays on its steps
+    return put && { id: put.id, plan: { ...put.plan, rooms: put.plan.rooms.map((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === put.id && o.finish ? { ...x, finish: o.finish } : x)) })) } };
+  }
+  const was = plan.rooms.find((r) => r.id === id);
+  const h = was?.preset === 'balcony' ? houseSide(plan, was) : null;
+  if (!was || !h?.host || 'rot' in rail) return null;
+  const b = bbox(was.poly), e = edgeGeom(plan.rooms.find((r) => r.id === h.host!.roomId)!.poly, h.host.edge);
+  const bare = { ...plan, rooms: plan.rooms.filter((r) => r.id !== id), openings: plan.openings.filter((o) => o.roomA !== id && o.roomB !== id) };
+  const put = placeBalcony(bare, h.host.roomId, h.host.edge, distOnEdge(e, e.axis === 'x' ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2), rail);
+  return put && { id: put.id, plan: { ...put.plan, rooms: put.plan.rooms.map((r) => (r.id === put.id ? { ...r, name: was.name, finish: was.finish, site: was.site } : r)) } };
 }
 
 /** The floor a balcony wants along the house (mm). */
@@ -392,7 +431,7 @@ export function settleRails(before: Plan, next: Plan, lifted: ReturnType<typeof 
     for (const o of r.obstacles.filter(railStair)) {
       const now = p.rooms.find((x) => x.id === r.id)!;
       if (stairFits(now, o, false)) continue;
-      const s = spotFor(now, o.id, o.rail!, { x: o.x + o.w / 2, y: o.y + o.d / 2 }, o);
+      const s = spotFor(now, o.id, o.rail!, { x: o.x + o.w / 2, y: o.y + o.d / 2 }, o, doorways(p, now));
       if (!s) return null;
       p = withObstacle(p, r.id, s);
     }

@@ -828,6 +828,48 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .extras-tray { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 6px; background: var(--c-surface); border-radius: var(--r-13); box-shadow: 0 8px 24px -10px rgb(var(--ink-rgb) / 0.28); }
 .extras-tray button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; border: 0; border-radius: var(--r-10); background: transparent; color: var(--c-navy); font: inherit; font-size: var(--fs-4); font-weight: var(--fw-semibold); }
 .extras-tray button[aria-pressed='true'] { background: var(--c-amber-75); color: var(--c-amber-700); box-shadow: inset 0 0 0 2px var(--c-amber-500); }
+.extras-tray button.danger { color: var(--c-red-700); }
+.extras-tray button:active { background: var(--c-bg); }
+.extras-tray button:focus-visible { outline: 2px solid var(--c-navy); outline-offset: -2px; }
+.extras-tray button span { white-space: nowrap; }
+.extras-note { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 4px 6px 2px; font-size: var(--fs-xs); color: var(--c-muted); text-align: center; }
+/* the note takes a row of its own over the tools, however many there are */
+.extras-tray:has(.extras-note) { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); }
+
+/* the sheet of shapes and designs to put down (RailSheet): two rows of cards that slide */
+.rail-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: 2px 0 var(--sp-4); }
+.rail-pick section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.rail-pick h3 { margin: 0; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--c-ink); }
+.rail-hint { margin: 0; padding: 0 var(--sp-4); font-size: var(--fs-xs); color: var(--c-muted); }
+.rail-strip { display: flex; gap: var(--sp-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 2px var(--sp-4); scroll-padding-inline: var(--sp-4); scroll-snap-type: x proximity; }
+.rail-strip::-webkit-scrollbar { display: none; }
+.rail-shape, .rail-design { flex: none; scroll-snap-align: start; display: grid; border: 0; background: none; padding: 0; color: var(--c-ink); font: inherit; border-radius: var(--r-10); transition: transform var(--dur-press) var(--ease-out); }
+.rail-shape:active, .rail-design:active { transform: scale(0.95); }
+.rail-shape { width: 72px; justify-items: center; gap: 4px; font-size: var(--fs-xs); white-space: nowrap; }
+.rail-shape > span { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--r-10); background: var(--c-gray-100); }
+.shape-plan { width: 56px; height: 56px; }
+.shape-plan polygon, .shape-plan rect { fill: var(--c-surface); stroke: var(--c-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.shape-plan polyline, .shape-plan .rail { fill: none; stroke: var(--c-navy); stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.shape-plan .wall { stroke: var(--c-muted); stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.rail-design { width: 150px; justify-items: start; align-content: start; text-align: left; }
+.rail-design > span { width: 150px; height: 96px; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-10); background: var(--c-gray-200); color: var(--c-navy); margin-bottom: 6px; }
+.rail-design > span img { width: 100%; height: 100%; object-fit: cover; }
+.rail-side { width: 100%; height: 100%; }
+.rail-design.rail-out { width: 112px; }
+.rail-design.rail-out > span { width: 112px; background: var(--c-gray-100); }
+.rail-design b { max-width: 100%; font-size: var(--fs-xs); font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-design small { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; }
+.rail-shape[aria-pressed='true'] > span, .rail-design[aria-pressed='true'] > span { box-shadow: inset 0 0 0 2px var(--c-navy); }
+.rail-shape:focus-visible, .rail-design:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
+
+/* the lengths of the stair or balcony picked, each on its run of the rail (RailSizes) */
+.rail-sizes { position: absolute; inset: 0; z-index: var(--z-view-card); overflow: hidden; pointer-events: none; }
+.rail-size { position: absolute; left: 0; top: 0; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--c-navy); color: var(--c-on-navy); box-shadow: 0 2px 8px rgb(var(--ink-rgb) / 0.28); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; pointer-events: auto; will-change: transform; }
+.rail-size::before { content: ''; position: absolute; inset: -8px -6px; }
+.rail-size.active { background: var(--c-amber-500); color: var(--c-amber-950); }
+.rail-size.over { background: var(--c-red-700); color: var(--c-white); }
+.rail-size.away { visibility: hidden; }
+.rail-size:focus-visible { outline: 2px solid var(--c-white); outline-offset: 1px; }
 .plan-bar-note { cursor: default; }
 .plan-bar-note small { color: var(--c-muted); }
 
@@ -1155,3 +1197,16 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .cat-body.pt { display: block; padding: 0 0 4px; }
 .cat-body.pt .pt-row:first-child { border-top: 0; }
 
+
+/* the stand-in for Pisa's designer (rail-mock.html) */
+.mock { height: 100%; overflow-y: auto; max-width: 640px; margin: 0 auto; padding: 0 var(--sp-4) calc(96px + env(safe-area-inset-bottom)); background: var(--c-surface); }
+.mock-banner { margin: 0 calc(-1 * var(--sp-4)); padding: 10px var(--sp-4); background: var(--c-amber-75); color: var(--c-amber-800); font-size: var(--fs-xs); line-height: 1.5; }
+.mock-banner b { display: block; font-size: var(--fs-sm); }
+.mock h1 { margin: var(--sp-4) 0 0; font-size: var(--fs-9); }
+.mock h2 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-sm); }
+.mock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.mock-lengths { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.mock-lengths label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--c-muted); }
+.mock-lengths input { width: 72px; min-height: 44px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: var(--r-8); font: inherit; font-size: var(--fs-7); color: var(--c-ink); }
+.mock-go { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); background: var(--c-surface); border-top: 1px solid var(--c-line); }
+.mock-go button { min-height: 48px; padding: 0 18px; border-radius: var(--r-pill); }

@@ -10,7 +10,7 @@ export const T = {
   viewRoom: 'ภาพ 3D',
   // Tai 2026-12-10: five steps (his words)
   // (Tai 2026-12-19: the walls in two steps of their own, like the floor's; the floor's named as the floor's)
-  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้องพื้น', 'แพทเทิร์นพื้น', 'วัสดุผนัง', 'แพทเทิร์นผนัง', 'สรุปราคา'],
+  steps: ['วางแปลน', 'บันได·ระเบียง', 'กระเบื้องพื้น', 'แพทเทิร์นพื้น', 'วัสดุผนัง', 'แพทเทิร์นผนัง', 'สรุปราคา'],
   // ---- the walls (2026-12-19, not yet through the Gemini word round)
   walls: {
     tap: 'แตะผนังที่อยากปู',
@@ -112,7 +112,6 @@ export const T = {
   // frame: 3D fills the screen, bars and sheets float over it
   stageLabel: 'ภาพห้อง 3 มิติ',
   next: 'ถัดไป',
-  toTiles: 'เลือกกระเบื้อง',
   // the tile step walks every room before the price (Tai 2026-12-09)
   left: (n: number) => `เหลือ ${n} ห้อง`,
   nextRoom: 'เลือกลายต่อ',
@@ -164,24 +163,54 @@ export const T = {
   restart: 'เริ่มแปลนใหม่',
   restarted: 'เริ่มแปลนใหม่แล้ว · กด ↶ เพื่อเอาแปลนเดิมกลับ',
   obstacleKinds: { column: 'เสาเหลี่ยม', 'column-round': 'เสากลม', cabinet: 'ตู้ / เคาน์เตอร์', stair: 'บันได', bathtub: 'อ่างอาบน้ำก่อปูน' },
-  // stairs and balconies from stair_project (2026-12-09; words not yet picked by Gemini)
-  stair: {
+  // the stair and balcony step (spec 2026-12-19 stair-balcony §4; words not yet picked by Gemini)
+  rail: {
     shape: 'ทรง',
-    shapes: { STRAIGHT: 'ตรง', L: 'หักฉาก', U: 'หักกลับ' },
+    shapes: { I_STAIR: 'ตรง', L_STAIR: 'ตัว L', U_STAIR: 'ตัว U', U_STEP: 'U ต่างระดับ', OPEN_WELL: 'Open well', STRAIGHT: 'ตรง', L_SHAPE: 'ตัว L', U_SHAPE: 'ตัว U' },
+    mine: 'แบบของฉัน',
+    designer: 'ออกแบบใน Pisa',
+    designerSub: 'เลือกราว ลาย สี',
+    lookOnly: 'เปลี่ยนเฉพาะราว ขนาดเท่าเดิม',
+    sizes: (cm: number[]) => `${cm.join(' · ')} ซม.`,
+    cm: (n: number) => `${n} ซม.`,
+    pick: 'วางบันไดหรือระเบียง',
+    pickSub: 'ไม่มีก็ข้ามได้',
+    pickMore: 'แตะของที่วางแล้วเพื่อปรับ',
+    tapStair: 'แตะห้องที่จะวาง',
+    tapBalcony: 'แตะผนังที่จะวาง',
+    miss: 'แตะตรงที่เป็นสีส้ม',
+    edit: 'แก้ราว',
+    import: 'นำเข้าแบบ',
+    reshape: 'เปลี่ยนทรง',
     turn: 'หมุน',
     mirror: 'กลับด้าน',
-    height: 'ความสูง',
-    heightTitle: 'สูงจากพื้นถึงพื้นชั้นบน',
-    width: 'กว้างบันได',
-    title: (steps: number, h: string) => `${steps} ขั้น · สูง ${h} ม.`,
+    run: (n: number, of: number) => (of === 1 ? 'ความยาวราว' : `ความยาวราว ช่วงที่ ${n}`),
+    width: 'ความกว้างบันได',
+    depth: 'ความลึกระเบียง',
+    stairSub: (steps: number, h: string) => `${steps} ขั้น · สูง ${h} ม.`,
+    floorSub: (w: string, d: string) => `พื้น ${w} × ${d} ม.`,
+    most: (cm: number) => `ตรงนี้ได้มากสุด ${cm} ซม.`,
+    needRoom: (a: string, b: string) => `ต้องใช้พื้นที่ ${a} × ${b} ม. ยังไม่มีห้องไหนพอ`,
+    needWall: (a: string) => `ต้องใช้ผนังนอกว่างยาว ${a} ม.`,
+    noFit: 'ตรงนี้ที่ไม่พอ',
+    movedOn: 'แบบใหม่ใหญ่กว่าที่เดิม แตะที่จะวางใหม่',
+    standsIn: 'ภาพใช้ชิ้นมาตรฐานแทนบางส่วน ของจริงตามแบบ',
+    skip: 'ข้าม',
+    untitled: 'แบบจากห้องของฉัน',
+  },
+  // the stand-in for Pisa's designer (rail-mock.html), until this page is part of that app
+  railMock: {
+    banner: 'จำลองหน้าออกแบบ Pisa',
+    about: 'ใช้ลองขั้นตอนไปกลับเท่านั้น ของจริงจะเป็นหน้าออกแบบในแอป Pisa',
+    editing: 'แก้ราวที่วางไว้ในห้อง',
+    fresh: { stair: 'ออกแบบราวบันได', balcony: 'ออกแบบราวระเบียง' },
+    pickOne: 'เลือกแบบราว',
+    lengths: 'ความยาวแต่ละช่วง (ซม.)',
+    use: 'ใช้กับห้องของฉัน',
+    back: 'กลับโดยไม่เปลี่ยน',
   },
   balcony: 'ระเบียง',
-  // the extras step (Tai 2026-12-10): pick a thing, then tap where it goes
-  extrasPick: 'เลือกของเสริม',
-  extrasThen: 'แล้วแตะที่จะวาง',
-  placeOn: { door: 'แตะผนังที่จะใส่', window: 'แตะผนังด้านนอก', stair: 'แตะห้องที่จะวาง', balcony: 'แตะผนังด้านนอก' },
   placeMiss: 'แตะตรงที่เป็นสีส้ม',
-  noBalconySpace: 'ห้องนี้ไม่มีด้านว่างพอต่อระเบียง',
   // a stair's treads and landings tiled, in the quote and its shop (2026-12-09; not yet picked by Gemini)
   stairIn: (room: string) => `บันได (${room})`,
   noTileStair: 'ไม่ปูบันได',

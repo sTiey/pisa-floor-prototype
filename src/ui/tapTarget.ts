@@ -46,6 +46,8 @@ export interface TapState {
   coach: boolean;
 }
 
+const isStair = (plan: Plan, id: string) => plan.rooms.some((r) => r.obstacles.some((o) => o.id === id && stairOf(o)));
+
 /** The picked room's edge nearest a floor point, and how far it is (mm). */
 export function nearestEdge(room: PlanRoom, q: Pt): { edge: number; dist: number } {
   let best = { edge: 0, dist: Infinity };
@@ -61,8 +63,9 @@ export function nearestEdge(room: PlanRoom, q: Pt): { edge: number; dist: number
 /**
  * What a tap at (x, y) on the 3D view lands on: the one place this is decided, for the app's taps and for
  * the tap audit alike. In order, the first that answers: on the plan step a grab arrow (taken as the finger
- * goes down, so even with the number pad up), a length label or door, a column, cabinet or stair, the picked
- * room's edge near its wall, a hole, a room; on the extras step a door or what stands in a room, then a room;
+ * goes down, so even with the number pad up), a length label or door, a column or cabinet, the picked
+ * room's edge near its wall, a hole, a room; on the stair and
+ * balcony step a picked balcony's arrow, a door or what stands in a room (a stair), then a room;
  * on the tile step a stair, then a room; on the wall steps the wall that stands there, then a room; on the
  * other steps a room.
  */
@@ -73,12 +76,18 @@ export function tapTarget(p: Pickers, s: TapState, x: number, y: number): TapTar
     if (hk) return { kind: 'handle', key: hk };
   }
   if (s.pad) return { kind: 'none' };
+  // a balcony picked: its edges' arrows, as on the plan step
+  if (s.step === STEP.extras) {
+    const hk = p.pickHandle(x, y);
+    if (hk) return { kind: 'handle', key: hk };
+  }
   if (s.step === STEP.plan || s.step === STEP.extras) {
     // a door, a stair or a column: the extras step picks what was put on the plan, not edges or holes
     const mark = p.pickAnnotation(x, y);
     if (mark) return mark;
     const oid = p.pickObstacle(x, y);
-    if (oid) return { kind: 'obstacle', key: oid };
+    // a stair belongs to the stair and balcony step: on the plan step a tap on it is a tap on its room
+    if (oid && (s.step === STEP.extras || !isStair(s.plan, oid))) return { kind: 'obstacle', key: oid };
   }
   if (s.step === STEP.plan) {
     const q = p.floorPoint(x, y);
@@ -89,7 +98,7 @@ export function tapTarget(p: Pickers, s: TapState, x: number, y: number): TapTar
   }
   if (s.step === STEP.tile) {
     const oid = p.pickObstacle(x, y);
-    if (oid && s.plan.rooms.some((r) => r.obstacles.some((o) => o.id === oid && stairOf(o)))) return { kind: 'stair', key: oid };
+    if (oid && isStair(s.plan, oid)) return { kind: 'stair', key: oid };
   }
   if (onWalls(s.step)) {
     const w = p.pickWall(x, y);
@@ -104,7 +113,7 @@ export function tapKinds(s: Pick<TapState, 'step' | 'pad' | 'coach'>): TapTarget
   if (s.step === STEP.plan && s.coach) return ['coach'];
   if (s.pad) return s.step === STEP.plan ? ['handle', 'none'] : ['none'];
   if (s.step === STEP.plan) return ['handle', 'dim', 'opening', 'obstacle', 'edge', 'hole', 'room', 'none'];
-  if (s.step === STEP.extras) return ['dim', 'opening', 'obstacle', 'room', 'none'];
+  if (s.step === STEP.extras) return ['handle', 'dim', 'opening', 'obstacle', 'room', 'none'];
   if (onWalls(s.step)) return ['wall', 'room', 'none'];
   return s.step === STEP.tile ? ['stair', 'room', 'none'] : ['room', 'none'];
 }

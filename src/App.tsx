@@ -2,17 +2,23 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { catalog, rulesOf } from './catalog/active';
 import type { Product } from './catalog/types';
 import { FillRule, xor } from 'clipper2-ts';
-import { AlignHorizontalSpaceAround, AppWindow, Ban, Boxes, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, Minus, MoveVertical, Plus, Redo2, RotateCw, SeparatorVertical, SquarePlus, SquareSquare, Trash2, Undo2 } from 'lucide-react';
+import { AlignHorizontalSpaceAround, AppWindow, Ban, Boxes, DoorOpen, Ellipsis, Fence, FlipHorizontal2, Grid2x2, Import, Minus, PencilRuler, Plus, Redo2, RotateCw, Shapes, SeparatorVertical, SquarePlus, SquareSquare, Trash2, Undo2 } from 'lucide-react';
 import { bbox, signedArea } from './engine/geometry';
 import { fromClip, toClip } from './engine/region';
 import type { FloorState } from './engine/labor';
 import { layoutRoom } from './engine/layout';
 import { buildRegion } from './engine/region';
 import type { Layout, Obstacle, PatternId, Pt } from './engine/types';
-import { defaultStair, STAIR_SHAPES, stairOf, stairPlan, type StairSpec } from './engine/stair';
-import { addBalcony, balconyWalls, isBalcony } from './plan/balcony';
+import { stairOf } from './engine/stair';
+import { isBalcony } from './plan/balcony';
 import { DEFAULT_GROUT, firstPattern, wallGrout } from './catalog/shopShot';
-import { doorWalls, openingOn, resizeWindow, wallNear, windowOn, windowWalls } from './plan/place';
+import { resizeWindow } from './plan/place';
+import { balconyFrame, balconyNeeds, changeBalcony, changeStair, moveStair, placeBalcony, placeStair, railOf, replaceRail, roomsFor, setRailLength, stairNeeds, wallsFor, type RailPart } from './plan/rails';
+import { balconyFloor, balconyRuns } from './rail/balcony';
+import { BALCONY_DEPTH_RANGE_MM, balconyOfShape, designFrom, placedFrom, RUN_CM, STAIR_WIDTH_MM, stairOfShape, startLengths, withDesign, type BalconyRailShape, type PlacedBalcony, type PlacedStair, type RailDesign, type RailKind, type RailShape, type StairRailShape } from './rail/design';
+import { standsIn } from './rail/parts';
+import { listDesigns, openDesigner, takeReturned } from './rail/source';
+import { stairRuns } from './rail/stairBody';
 import { layStairSteps, stairFinish, stairFloors, stairStatus } from './plan/stairs';
 import type { Finish } from './project/model';
 import { addRoom, adjacency, cleanOpenings, removeRoom, roomOpenings } from './plan/adjacency';
@@ -24,7 +30,7 @@ import { edgeCount, edgeGeom, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm }
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
 import { anyTiled, canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms, unsetWalls, wallSets } from './plan/progress';
-import { box as rect, ceilingOf, defaultFinish, DOOR_WINDOW_MODELS, MAX_SPAN_MM, MIN_WIDTH_MM, newId, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
+import { box as rect, ceilingOf, defaultFinish, MAX_SPAN_MM, MIN_WIDTH_MM, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
 import { setWalls, withWalls } from './plan/wallEdit';
 import { faceOfEdge, layWall, tileOnFace, wallFaces, wallGroups } from './plan/walls';
 import { eyeOnBalcony, eyeOnStair } from './render/eyeShot';
@@ -38,7 +44,6 @@ import { moveWithin } from './ui/move';
 import { angleFor, dirOptions, PatternDeck, PatternFine, WallPatternDeck } from './ui/PatternStep';
 import { QuotePage, type QuoteShots } from './ui/QuotePage';
 import { doorSpecOf } from './ui/doors';
-import { roomAnchor } from './ui/cardPlace';
 import { FloatCard, type CardTool } from './ui/FloatCard';
 import { EdgeGrip, type GripPress } from './ui/EdgeGrip';
 import { Coach } from './ui/Coach';
@@ -60,6 +65,8 @@ import { NOT_THE_VIEW, tapTarget } from './ui/tapTarget';
 import type { TapProbeState } from './dev/tapProbe';
 import { materialsName, productOf, SummaryStep } from './ui/SummaryStep';
 import { Doorway, Stairs } from './ui/icons';
+import { RailSheet } from './ui/RailSheet';
+import { RailSizes, type RailSize } from './ui/RailSizes';
 import { ShopSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
 import { cardsOf } from './ui/wallCards';
@@ -72,7 +79,7 @@ const groutOf = (id?: string) => catalog().supplies.groutColors.find((g) => g.id
 /** Taps on these are theirs, not the 3D view's under them. */
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile' | 'wallTile' | 'wallPattern';
+type SheetKind = 'rail' | 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile' | 'wallTile' | 'wallPattern';
 
 /** The wall pattern step shows this much of a wall's width (m): a whole 4 m wall on a phone is too small to tell the patterns apart. */
 const PATTERN_SPAN_M = 2.6;
@@ -95,7 +102,24 @@ const ICON = {
   stair: Stairs,
   balcony: Fence,
   rotate: RotateCw,
-  height: MoveVertical,
+  editRail: PencilRuler,
+  importRail: Import,
+  shape: Shapes,
+};
+
+const kindName = (k: RailKind) => (k === 'stair' ? T.obstacleKinds.stair : T.balcony);
+/** A balcony's floor in metres: along the house, and out from it. */
+const floorOf = (room: PlanRoom, rail?: PlacedStair | PlacedBalcony): [string, string] => {
+  const b = bbox(room.poly), f = rail && !('rot' in rail) ? balconyFloor(rail) : { w: b.maxX - b.minX, d: b.maxY - b.minY };
+  return [fmt(f.w / 1000), fmt(f.d / 1000)];
+};
+/** A quarter turn, or the next one round that fits. */
+const turnStair = (plan: Plan, id: string, rail: PlacedStair): Plan | null => {
+  for (const k of [1, 2, 3]) {
+    const next = changeStair(plan, id, { rot: ((rail.rot + k) % 4) as PlacedStair['rot'] });
+    if (next) return next;
+  }
+  return null;
 };
 
 /** The drag joins two parts of a room: holes come or go, or (a split point) the edge becomes one again. */
@@ -142,9 +166,13 @@ function joinArea(base: Plan | null, now: PlanRoom): Pt[][] {
     .filter((q) => Math.abs(signedArea(q)) > 100);
 }
 
-/** What the extras step puts on the plan. */
-type Extra = 'door' | 'window' | 'stair' | 'balcony';
-const EXTRAS: Extra[] = ['door', ...(DOOR_WINDOW_MODELS ? ['window' as const] : []), 'stair', 'balcony'];
+/** What the stair and balcony step holds, to put where the finger taps next: a stair or a balcony with its rail. */
+type Held = { kind: 'stair'; rail: PlacedStair } | { kind: 'balcony'; rail: PlacedBalcony };
+const held = (kind: RailKind, rail: PlacedStair | PlacedBalcony): Held => ({ kind, rail }) as Held;
+/** Back from Pisa's designer (rail/source.ts): read once for the page, however often the app renders. */
+let returned: ReturnType<typeof takeReturned> | undefined;
+const broughtBack = () => (returned === undefined ? (returned = takeReturned()) : returned);
+const RAIL_KINDS: RailKind[] = ['stair', 'balcony'];
 
 export default function App() {
   // tiles this shop does not sell come off a saved plan (one plan, one shop): those rooms wait for a tile again
@@ -165,7 +193,7 @@ export default function App() {
   const shown = live ?? plan;
 
   const [roomId, setRoomId] = useState(() => plan.rooms[0].id);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number>(() => (broughtBack() ? STEP.extras : STEP.plan));
   // the plan step looks nearly straight down (reads like a drawing); the other steps look into the rooms
   const [view, setView] = useState<ViewMode>('plan');
   const stepView = (s: number): ViewMode => (editsPlan(s) ? 'plan' : 'room');
@@ -186,9 +214,20 @@ export default function App() {
   const [naming, setNaming] = useState(false);
   // the pattern deck's fine settings, in the catalog's panel (a swipe up on the deck's middle card)
   const [fine, setFine] = useState(false);
-  /** The extras step: what the finger holds, to put where it taps next (Tai 2026-12-10: no room picked first). */
-  const [arm, setArm] = useState<Extra | null>(null);
-  useEffect(() => setArm(null), [step]);
+  /** The stair and balcony step: what the finger holds, what its sheet is for, and the view gone in to look at what was put down. */
+  const [arm, setArm] = useState<Held | null>(null);
+  const [railPick, setRailPick] = useState<{ kind: RailKind; mode: 'new' | 'shape' | 'look'; id?: string } | null>(null);
+  const [railView, setRailView] = useState(false);
+  /** A length that could go no further: its number red until what was said goes. */
+  const [railOver, setRailOver] = useState<string | null>(null);
+  const stepWas = useRef(step);
+  useEffect(() => {
+    if (stepWas.current === step) return;
+    stepWas.current = step;
+    setArm(null);
+    setRailPick(null);
+    setRailView(false);
+  }, [step]);
   /** The wall steps: the wall picked in the room (its first edge), and whether the whole room goes with it. */
   const [wallSel, setWallSel] = useState<number | null>(null);
   /** The whole room is being tiled as one: its walls as they were before, given back if it is switched off with nothing chosen since. */
@@ -234,7 +273,10 @@ export default function App() {
   useEffect(() => savePlan(localStorage, plan), [plan]);
   useEffect(() => {
     if (!flash) return;
-    const t = setTimeout(() => setFlash(null), 2600);
+    const t = setTimeout(() => {
+      setFlash(null);
+      setRailOver(null);
+    }, 2600);
     return () => clearTimeout(t);
   }, [flash]);
 
@@ -519,6 +561,8 @@ export default function App() {
   // in the middle with a fifth of the band free round it, fitted again each time a room changes shape or another is
   // picked (scene.setPlanFit); an arrow tapped or let go turns it to look from above (Tai 2026-12-10), the room in the middle
   const tapHandle = (h: PlanHandle) => {
+    // a balcony's arrow is for pulling: a tap leaves things as they are
+    if (step !== STEP.plan) return cancelDrag();
     sceneRef.current?.setView('top');
     pickHandle(h);
   };
@@ -559,11 +603,11 @@ export default function App() {
       return r ? ringsOf(r).map((q) => q.length).join(',') : '';
     };
     // after an arrow drag: from above, the room fitted again (with its new shape: setPlanFit)
-    if (fromArrow) sceneRef.current?.setView('top');
+    if (fromArrow && step === STEP.plan) sceneRef.current?.setView('top');
     if (next && count(next) !== count(plan)) setEdgeSel(null);
     if (next) commit(next);
-    else if (blocked.current) setFlash(T.tooNarrow);
-    if (fromArrow && atLimit.current) setFlash(T.tooBig);
+    else if (blocked.current) setFlash(step === STEP.plan ? T.tooNarrow : T.rail.noFit);
+    if (fromArrow && step === STEP.plan && atLimit.current) setFlash(T.tooBig);
     blocked.current = false;
     atLimit.current = false;
   };
@@ -582,24 +626,26 @@ export default function App() {
     return { key: `edge${i}`, label: T.edgeN(i + 1), a: e.a, b: e.b, valueMm: e.len, inside: true };
   });
   const selStair = selObstacle ? stairOf(selObstacle) : null;
-  /** A selected stair: its width across the first riser (typed: the stair is worked out again), and how far it stands from the walls. */
-  const stairDims = (o: Obstacle): DimDef[] => {
-    const f = selStair!.steps[0];
-    const edge = f.front.x > 0 ? f.x1 : f.front.x < 0 ? f.x0 : f.front.y > 0 ? f.y1 : f.y0;
-    const ends: Pt[] = f.front.y !== 0 ? [{ x: f.x0, y: edge }, { x: f.x1, y: edge }] : [{ x: edge, y: f.y0 }, { x: edge, y: f.y1 }];
-    // run so that its left (where the label goes) is the floor in front of the stair
-    const [a, b] = (ends[1].x - ends[0].x) * f.front.y - (ends[1].y - ends[0].y) * f.front.x > 0 ? ends : [ends[1], ends[0]];
-    const at = (p: Pt) => ({ x: o.x + p.x, y: o.y + p.y });
-    return [{ key: 'sw', label: T.stair.width, a: at(a), b: at(b), valueMm: selStair!.sol.W, inside: true, offsetMm: 250 }, ...obstacleDims(o, box).filter((d) => d.key === 'ox' || d.key === 'oy')];
-  };
   const selDims: DimDef[] = selObstacle
     ? selStair
-      ? stairDims(selObstacle)
+      ? []
       : obstacleDims(selObstacle, box)
     : selOpening && openingRoom
       ? doorDims({ id: selOpening.id, edge: selOpening.edgeA, offsetMm: selOpening.offsetMm, widthMm: selOpening.widthMm, otherFloor: false }, openingRoom.poly)
       : [];
+  /** The stair or balcony picked on its step; one put down before rails had shapes of their own has no `rail`. */
+  const piece: { kind: RailKind; id: string; rail?: PlacedStair | PlacedBalcony } | null =
+    step !== STEP.extras ? null : selObstacle && selStair ? { kind: 'stair', id: selObstacle.id, rail: selObstacle.rail } : !sel && roomCard && isBalcony(room) ? { kind: 'balcony', id: room.id, rail: room.rail } : null;
   const focus = dragEdge ?? edgeSel;
+  /** A rail's length to type: the view comes in on the piece and keeps it over the number pad, from the side it is seen from now. */
+  const openRailPad = (key: string) => {
+    setRailView(true);
+    sceneRef.current?.setView();
+    openPad(key);
+  };
+  /** Where what is held can go: rooms for a stair, outside walls for a balcony. */
+  const heldRooms = useMemo(() => (arm?.kind === 'stair' ? roomsFor(plan, arm.rail) : []), [arm, plan]);
+  const heldWalls = useMemo(() => (arm?.kind === 'balcony' ? wallsFor(plan, arm.rail) : []), [arm, plan]);
 
   /*
    * The drawing on the floor, in fixed slots out from every edge: inside, the edge's length; then the
@@ -655,19 +701,16 @@ export default function App() {
     const top = Math.max(0.002, ...shown.rooms.map((r) => floorTop(r.id)));
     const spots =
       step === STEP.extras && arm
-        ? arm === 'stair'
-          ? { lines: [], areas: shown.rooms.filter((r) => !isBalcony(r)).map((r) => r.poly), y: top }
-          : { lines: arm === 'door' ? doorWalls(shown) : arm === 'window' ? windowWalls(shown) : balconyWalls(shown), areas: [], y: top }
+        ? { lines: heldWalls, areas: heldRooms.map((r) => r.poly), y: top }
         : null;
     return { dims, doors, outline, spots };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, shown, room, sel, focus, pad, selObstacle, selOpening, laid, shaping, live, guide, merging, arm, over]);
+  }, [step, shown, room, sel, focus, pad, selObstacle, selOpening, laid, shaping, live, guide, merging, arm, heldRooms, heldWalls, over]);
 
   // ---- the number pad
   const rangeOf = (key: string): [number, number] => {
     if (key === 'ow' || key === 'od') return [50, 20000];
     if (key === 'dw') return [400, 6000];
-    if (key === 'sw') return [800, 3000];
     return [0, 30000];
   };
   /** A stretch of wall beside a door (key seg<edge>_<the gap after it, or end>): where it runs and how long it is. */
@@ -682,6 +725,30 @@ export default function App() {
     const to = k === gaps.length ? e.len : gaps[k].offsetMm;
     return { i, k, gaps, e, len: to - from };
   };
+  /** The number pad's key for one of a rail's lengths. */
+  const railPart = (key: string): RailPart | null => (key === 'rw' ? 'width' : key === 'rd' ? 'depth' : /^run\d$/.test(key) ? { run: Number(key[3]) } : null);
+  /** Every length of the piece picked, on its own run of the rail. */
+  const railSizes = ((): RailSize[] => {
+    const p = piece?.rail;
+    if (!piece || !p) return [];
+    const text = (n: number) => T.rail.cm(Math.round(n));
+    const mark = (key: string) => ({ key, active: pad === key, over: railOver === key });
+    if ('rot' in p) {
+      const o = selObstacle!, s = selStair!, at = (q: Pt) => ({ x: o.x + q.x, y: o.y + q.y });
+      const f = s.steps[0], alongX = f.front.x !== 0;
+      const edgeAt = alongX ? (f.front.x > 0 ? f.x1 : f.x0) : f.front.y > 0 ? f.y1 : f.y0;
+      return [
+        ...stairRuns(s).map((r) => ({ ...mark(`run${r.run}`), label: T.rail.run(r.run + 1, p.lengths.length), text: text(p.lengths[r.run]), a: at(r.a), b: at(r.b), za: r.za - 900, zb: r.zb - 900 })),
+        { ...mark('rw'), label: T.rail.width, text: text(p.widthMm / 10), a: at(alongX ? { x: edgeAt, y: f.y0 } : { x: f.x0, y: edgeAt }), b: at(alongX ? { x: edgeAt, y: f.y1 } : { x: f.x1, y: edgeAt }), za: 0, zb: 0 },
+      ];
+    }
+    const fr = balconyFrame(shown, piece.id);
+    if (!fr) return [];
+    return [
+      ...balconyRuns(p).map((r) => ({ ...mark(`run${r.run}`), label: T.rail.run(r.run + 1, p.lengths.length), text: text(p.lengths[r.run]), a: fr.at(r.a), b: fr.at(r.b), za: 0, zb: 0 })),
+      ...(p.shape === 'STRAIGHT' ? [{ ...mark('rd'), label: T.rail.depth, text: text(p.depthMm / 10), a: fr.at({ x: fr.floor.w, y: 0 }), b: fr.at({ x: fr.floor.w, y: fr.floor.d }), za: 0, zb: 0 }] : []),
+    ];
+  })();
   const padSpec = (key: string): KeypadSpec | null => {
     const seg = segInfo(key);
     if (seg) return { id: key, title: T.edgeN(seg.i + 1), unit: T.cmUnit, value: Math.round(seg.len / 10), min: 0, max: MAX_SPAN_MM / 10, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
@@ -704,9 +771,13 @@ export default function App() {
         : undefined;
       return { id: key, title: `${T.splitPoint} · ${T.fromCorner}`, unit: T.cmUnit, value: Math.round(before.len / 10), min: 30, max: Math.floor((before.len + after.len) / 10) - 30, note: (x) => `= ${fmt(x / 100)} ${T.metre}`, extra };
     }
-    // a stair's height: floor to the floor above (no line on the floor to tap: the card's button)
-    if (key === 'sh' && selObstacle?.stair)
-      return { id: key, title: T.stair.heightTitle, unit: T.cmUnit, value: Math.round(selObstacle.stair.heightMm / 10), min: 50, max: 600, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
+    const part = railPart(key);
+    if (part !== null && piece?.rail) {
+      const p = piece.rail, z = railSizes.find((x) => x.key === key);
+      const [lo, hi] = part === 'width' ? [STAIR_WIDTH_MM.min / 10, STAIR_WIDTH_MM.max / 10] : part === 'depth' ? [BALCONY_DEPTH_RANGE_MM.min / 10, BALCONY_DEPTH_RANGE_MM.max / 10] : [RUN_CM.min, RUN_CM.max];
+      const value = part === 'width' ? (p as PlacedStair).widthMm / 10 : part === 'depth' ? (p as PlacedBalcony).depthMm / 10 : p.lengths[part.run];
+      return { id: key, title: z?.label ?? '', unit: T.cmUnit, value: Math.round(value), min: lo, max: hi, note: (x) => `= ${fmt(x / 100)} ${T.metre}` };
+    }
     const d = (key.startsWith('edge') ? edgeDims : selDims).find((x) => x.key === key);
     if (!d) return null;
     const [min, max] = key.startsWith('edge') ? [300, MAX_SPAN_MM] : rangeOf(key);
@@ -754,7 +825,16 @@ export default function App() {
       const same = Math.abs(roomEdge(room, Number(em[1])).len - mm) < 5;
       if (!same && !commit(setEdgeLength(plan, room.id, Number(em[1]), mm))) return T.tooNarrow;
     } else if (sm) commit(moveSplit(plan, room.id, Number(sm[1]), mm));
-    else if (selObstacle?.stair && (key === 'sw' || key === 'sh')) setStair(selObstacle, key === 'sw' ? { widthMm: mm } : { heightMm: mm });
+    else if (piece?.rail && railPart(key) !== null) {
+      // too long for where it stands: as long as it goes there, and how long that is (spec 2026-12-19 §4)
+      const part = railPart(key)!, inMm = part === 'width' || part === 'depth';
+      const r = setRailLength(plan, piece.id, part, inMm ? mm : Math.round(v));
+      commit(r.plan);
+      if (r.limited) {
+        setRailOver(key);
+        setFlash(T.rail.most(Math.round(inMm ? r.value / 10 : r.value)));
+      }
+    }
     else if (selObstacle && ['ow', 'od', 'ox', 'oy'].includes(key)) {
       const o = selObstacle;
       const next = key === 'ow' ? { ...o, w: mm, ...(o.kind === 'column-round' ? { d: mm } : {}) } : key === 'od' ? { ...o, d: mm } : key === 'ox' ? { ...o, x: box.minX + mm } : { ...o, y: box.minY + mm };
@@ -844,7 +924,8 @@ export default function App() {
       } else if (holeSel !== null && room.holes?.[holeSel]) {
         commit(removeHole(plan, room.id, edgeCount({ poly: room.poly, holes: room.holes.slice(0, holeSel) })));
         setHoleSel(null);
-      } else if (roomCard && !sheet && edgeSel === null && !sel && holeSel === null && plan.rooms.length > 1) {
+      } else if (piece) removePiece();
+      else if (roomCard && !sheet && edgeSel === null && !sel && holeSel === null && plan.rooms.length > 1) {
         const next = removeRoom(plan, room.id);
         if (commit(next)) {
           setRoomId(next.rooms[0].id);
@@ -925,77 +1006,126 @@ export default function App() {
   };
 
   // ---- edits from the bars
-  /** A stair changed (shape, turn, side, width, height): worked out again, its middle kept where it was, kept in the room's box. */
-  const setStair = (o: Obstacle, patch: Partial<StairSpec>) => {
-    if (!o.stair) return;
-    const spec = { ...o.stair, ...patch };
-    const p = stairPlan(spec);
-    const next = { ...o, stair: spec, w: p.w, d: p.d };
-    updateRoom((r) => ({ ...r, obstacles: r.obstacles.map((x) => (x.id === o.id ? moveWithin(next, o.x + (o.w - p.w) / 2, o.y + (o.d - p.d) / 2, box) : x)) }));
-  };
-  // the stair card turned to its shapes
-  const [stairShapes, setStairShapes] = useState(false);
-  useEffect(() => setStairShapes(false), [sel?.id]);
-  /** A balcony off the picked room, on its side facing the view (balcony.ts). */
-
   // ---- taps and drags on the 3D view (latest state read through refs: listeners are set once)
-  /**
-   * The extras step: the thing in hand goes where the tap lands, in whichever room that is (Tai 2026-12-10):
-   * a door on the wall nearest the tap, centred there; a stair on the floor, centred there; a balcony off
-   * the outside wall tapped. Picked once it is in (its card, to change it); a tap off any amber spot
-   * keeps it in hand and says where to tap.
-   */
-  const placeExtra = (what: Extra, x: number, y: number) => {
-    const scene = sceneRef.current;
-    const p = scene?.floorPoint(x, y);
-    if (!scene || !p) return setFlash(T.placeMiss);
-    const reach = Math.max(250, 28 * scene.mmPerPx());
-    if (what === 'window') {
-      // Pisa's window (Tai 2026-12-11): the outer wall nearest the tap, two sashes where they fit
-      const hit = wallNear(plan, p, reach);
-      const r = hit && windowOn(plan, hit.roomId, hit.edge, hit.at);
-      if (!hit || !r || !commit(r.plan)) return setFlash(T.placeMiss);
-      setRoomId(hit.roomId);
-      setSel({ kind: 'opening', id: r.id });
-    } else if (what === 'door') {
-      const hit = wallNear(plan, p, reach);
-      const r = hit && openingOn(plan, hit.roomId, hit.edge, 'door', hit.at);
-      if (!hit || !r) return setFlash(T.placeMiss);
-      if (!commit(r.plan)) return setFlash(T.placeMiss);
-      setRoomId(hit.roomId);
-      setSel({ kind: 'opening', id: r.id });
-    } else if (what === 'stair') {
-      const rid = scene.pickRoom(x, y);
-      const r = rid && plan.rooms.find((q) => q.id === rid);
-      if (!r || isBalcony(r)) return setFlash(T.placeMiss);
-      const spec = defaultStair();
-      const s = stairPlan(spec);
-      const b = bbox(r.poly);
-      const o: Obstacle = { id: newId(), kind: 'stair', w: s.w, d: s.d, x: Math.round(p.x - s.w / 2), y: Math.round(p.y - s.d / 2), tiledUnder: false, stair: spec };
-      const placed = moveWithin(o, o.x, o.y, b);
-      if (!commit({ ...plan, rooms: plan.rooms.map((q) => (q.id === r.id ? { ...q, obstacles: [...q.obstacles, placed] } : q)) })) return setFlash(T.placeMiss);
-      setRoomId(r.id);
-      setSel({ kind: 'obstacle', id: placed.id });
-    } else {
-      // the outside wall nearest the tap that can take one
-      const near = (w: { a: Pt; b: Pt }) => {
-        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
-        const t = Math.max(0, Math.min(L, ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.y - w.a.y) * (w.b.y - w.a.y)) / L));
-        return Math.hypot(w.a.x + ((w.b.x - w.a.x) * t) / L - p.x, w.a.y + ((w.b.y - w.a.y) * t) / L - p.y);
-      };
-      const w = balconyWalls(plan)
-        .map((x) => ({ ...x, d: near(x) }))
-        .filter((x) => x.d <= reach * 2)
-        .sort((a, b) => a.d - b.d)[0];
-      if (!w) return setFlash(T.placeMiss);
-      const next = addBalcony(plan, w.roomId, undefined, w.edge);
-      if (next === plan || !commit(next)) return setFlash(T.noBalconySpace);
-      setRoomId(next.rooms[next.rooms.length - 1].id);
-      setSel(null);
+  // ---- the stair and balcony step (spec 2026-12-19 stair-balcony §4)
+  /** Something taken in hand: the spots it can go to come up, or, where none can take it, what it needs is said. */
+  const take = (kind: RailKind, rail: PlacedStair | PlacedBalcony, from = plan): boolean => {
+    const h = held(kind, rail);
+    const ok = h.kind === 'stair' ? roomsFor(from, h.rail).length : wallsFor(from, h.rail).length;
+    if (!ok) {
+      const m = (mm: number) => fmt(Math.ceil(mm / 100) / 10, 1);
+      if (h.kind === 'stair') {
+        const n = stairNeeds(h.rail);
+        setFlash(T.rail.needRoom(m(n.a), m(n.b)));
+      } else setFlash(T.rail.needWall(m(balconyNeeds(h.rail))));
+      return false;
     }
-    setArm(null);
+    setSheet(null);
+    setRailPick(null);
+    setSel(null);
     setRoomCard(false);
+    setRailView(false);
+    // from above, where the spots are plain to see
+    setView('plan');
+    setArm(h);
+    return true;
   };
+  /** The piece picked, and the view in to look at its rail. */
+  const showPiece = (p: Plan, kind: RailKind, id: string) => {
+    if (kind === 'stair') {
+      setRoomId(p.rooms.find((r) => r.obstacles.some((o) => o.id === id))?.id ?? roomId);
+      setSel({ kind: 'obstacle', id });
+      setRoomCard(false);
+    } else {
+      setRoomId(id);
+      setSel(null);
+      setRoomCard(true);
+    }
+    setEdgeSel(null);
+    setRailView(true);
+    setView('room');
+  };
+  /** What is held goes where the tap lands, in whichever room or on whichever wall; off the amber it stays in hand. */
+  const putDown = (h: Held, x: number, y: number) => {
+    const scene = sceneRef.current, p = scene?.floorPoint(x, y);
+    if (!scene || !p) return setFlash(T.rail.miss);
+    let put: { plan: Plan; id: string } | null = null;
+    if (h.kind === 'stair') {
+      const rid = scene.pickRoom(x, y);
+      if (rid && heldRooms.some((r) => r.id === rid)) put = placeStair(plan, rid, p, h.rail);
+    } else {
+      const reach = 2 * Math.max(250, 28 * scene.mmPerPx());
+      const near = heldWalls
+        .map((w) => {
+          const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+          const at = Math.max(0, Math.min(L, ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.y - w.a.y) * (w.b.y - w.a.y)) / L));
+          return { w, at, d: Math.hypot(w.a.x + ((w.b.x - w.a.x) * at) / L - p.x, w.a.y + ((w.b.y - w.a.y) * at) / L - p.y) };
+        })
+        .filter((q) => q.d <= reach)
+        .sort((a, b) => a.d - b.d)[0];
+      if (near) put = placeBalcony(plan, near.w.roomId, near.w.edge, near.at, h.rail);
+    }
+    if (!put || !commit(put.plan)) return setFlash(T.rail.miss);
+    setArm(null);
+    showPiece(put.plan, h.kind, put.id);
+  };
+  /** The piece picked, changed; where it would not fit, it stays as it is and says so. */
+  const changePiece = (next: Plan | null) => {
+    if (!next) return setFlash(T.rail.noFit);
+    commit(next);
+  };
+  const pickRail = (kind: RailKind, mode: 'new' | 'shape' | 'look', id?: string) => {
+    setArm(null);
+    setPad(null);
+    if (mode === 'new') {
+      setSel(null);
+      setRoomCard(false);
+    }
+    setRailPick({ kind, mode, id });
+    setSheet('rail');
+  };
+  const onRailShape = (shape: RailShape) => {
+    const pick = railPick!, kind = pick.kind;
+    const fresh = kind === 'stair' ? stairOfShape(shape as StairRailShape) : balconyOfShape(shape as BalconyRailShape);
+    if (!pick.id) return void take(kind, fresh);
+    const now = railOf(plan, pick.id);
+    // its look, width and way round stay; the lengths start again (another shape has other runs)
+    const r = replaceRail(plan, pick.id, now ? { ...now, shape, lengths: startLengths(shape), skipPicket: undefined } as PlacedStair | PlacedBalcony : fresh);
+    if (!r) return setFlash(T.rail.noFit);
+    setSheet(null);
+    commit(r.plan);
+    showPiece(r.plan, kind, r.id);
+  };
+  const onRailDesign = (d: RailDesign) => {
+    const pick = railPick!;
+    if (!pick.id) return void take(pick.kind, placedFrom(d));
+    const now = railOf(plan, pick.id);
+    setSheet(null);
+    if (now) changePiece(replaceRail(plan, pick.id, withDesign(now, d, true))?.plan ?? null);
+  };
+  /** Out to Pisa's designer: the plan is saved first (the page goes), and what comes back knows which piece it is for. */
+  const toDesigner = (kind: RailKind, id?: string) => {
+    savePlan(localStorage, plan);
+    const now = id ? railOf(plan, id) : null;
+    openDesigner({ kind, pieceId: id }, now ? designFrom(now, new Date().toISOString(), T.rail.untitled) : undefined);
+  };
+  // back from the designer: the piece it was for changed at once, or the new design in hand to put down
+  useEffect(() => {
+    const b = broughtBack();
+    if (!b) return;
+    returned = null;
+    const { trip, design } = b, now = trip.pieceId ? railOf(plan, trip.pieceId) : null;
+    if (!design) return now && trip.pieceId ? showPiece(plan, trip.kind, trip.pieceId) : undefined;
+    if (!now || !trip.pieceId) return void take(trip.kind, placedFrom(design));
+    const r = replaceRail(plan, trip.pieceId, withDesign(now, design, false));
+    if (r) {
+      commit(r.plan);
+      return showPiece(r.plan, trip.kind, r.id);
+    }
+    // it has outgrown its place: what was there stays, the new one in hand for another spot
+    if (take(trip.kind, withDesign(now, design, false))) setFlash(T.rail.movedOn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const tapRef = useRef<(x: number, y: number) => void>(() => {});
   tapRef.current = (x, y) => {
     const scene = sceneRef.current;
@@ -1011,7 +1141,7 @@ export default function App() {
       return;
     }
     if (pad) return;
-    if (step === STEP.extras && arm) return placeExtra(arm, x, y);
+    if (step === STEP.extras && arm) return putDown(arm, x, y);
     if (editsPlan(step)) {
       // a length on the floor opens the number pad; a door swing picks the door
       if (t.kind === 'dim') {
@@ -1106,16 +1236,25 @@ export default function App() {
     }
   };
   const ringShown = edgeSel !== null && edgeSel < edgeCount(room) ? ringEdge(room, edgeSel).ring : holeSel !== null && holeSel < (room.holes ?? []).length ? holeSel + 1 : 0;
-  const allHandles = useMemo(() => (step === STEP.plan && !sel ? roomHandles(room, edgeSel, ringShown) : []), [step, sel, room, edgeSel, ringShown]);
+  // a balcony picked on its step has arrows on its open edges (the house's wall has none)
+  const balconyOut = piece?.kind === 'balcony' && piece.rail ? balconyFrame(shown, piece.id)?.out : undefined;
+  const allHandles = useMemo(
+    () =>
+      step === STEP.plan && !sel ? roomHandles(room, edgeSel, ringShown)
+      : balconyOut ? roomHandles(room, null).filter((h) => h.kind === 'edge' && h.dir.x * balconyOut.x + h.dir.y * balconyOut.y > -0.5)
+      : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [step, sel, room, edgeSel, ringShown, balconyOut?.x, balconyOut?.y],
+  );
   // the picked edge has its joystick (EdgeGrip) in place of its arrow and card, while nothing covers the view
-  const gripHandle = !pad && !sheet ? allHandles.find((h) => h.kind === 'edge' && h.active) : undefined;
+  const gripHandle = step === STEP.plan && !pad && !sheet ? allHandles.find((h) => h.kind === 'edge' && h.active) : undefined;
   const handles = useMemo(() => (gripHandle ? allHandles.filter((h) => h !== gripHandle) : allHandles), [allHandles, gripHandle]);
   const closeCoach = () => {
     setCoach(false);
     markCoachSeen(localStorage);
   };
-  const latest = useRef({ step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach, closeCoach });
-  latest.current = { step, sel, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach: coach && step === STEP.plan, closeCoach };
+  const latest = useRef({ step, sel, piece, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach, closeCoach });
+  latest.current = { step, sel, piece, plan, room, box, commit, handles, startDrag, onEdgeDrag, onSplitDrag, onDragEnd, cancelDrag, tapHandle, pickHandle, setGripPress, coach: coach && step === STEP.plan, closeCoach };
   // dev only: the tap audit reads what this screen shows (src/dev/tapProbe.ts, scripts/tap-audit.mjs)
   const probe = useRef<TapProbeState | null>(null);
   probe.current = { scene: sceneRef.current, step, plan, room, pad: !!pad, coach: coach && step === STEP.plan, sel, edgeSel, roomCard, sheet, menu };
@@ -1139,7 +1278,7 @@ export default function App() {
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    let down: { id: number; x: number; y: number; t: number; grip?: boolean; drag?: { id: string; dx: number; dy: number; base: Plan }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
+    let down: { id: number; x: number; y: number; t: number; grip?: boolean; drag?: { id: string; dx: number; dy: number; base: Plan }; slide?: { id: string; p0: Pt; right: Pt; base: Plan; moved: boolean }; handle?: { h: PlanHandle; p0: Pt; moved: boolean }; door?: { id: string; p0: Pt; t: Pt; offset0: number; width: number; base: Plan; moved: boolean } } | null = null;
     let pending: { x: number; y: number } | null = null;
     let frame = 0;
     // fingers down on the view (each until it lifts, anywhere); two or more: the view's pinch and turn and
@@ -1159,7 +1298,7 @@ export default function App() {
         // a second finger: what the first one held (an arrow, a door, a thing) is given up, the plan as it was;
         // the camera's controls have followed the first finger all along, so the two make a pinch
         many = true;
-        if (down?.handle || down?.door || down?.drag) {
+        if (down?.handle || down?.door || down?.drag || down?.slide) {
           if (frame) cancelAnimationFrame(frame);
           frame = 0;
           pending = null;
@@ -1186,10 +1325,10 @@ export default function App() {
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
       // a grab handle under the finger: the camera does not turn (a second finger still pinches); the drag starts
       // once the finger moves
-      const hk = L.step === STEP.plan ? scene.pickHandle(e.clientX, e.clientY) : null;
+      const hk = editsPlan(L.step) ? scene.pickHandle(e.clientX, e.clientY) : null;
       const h = hk ? L.handles.find((x) => x.key === hk) : undefined;
       const p0 = h ? scene.floorPoint(e.clientX, e.clientY) : null;
-      if (h && p0 && h.kind === 'edge') {
+      if (h && p0 && h.kind === 'edge' && L.step === STEP.plan) {
         // an edge's arrow: its joystick comes up under the finger at once, and this finger drives it from here
         // (EdgeGrip reads it on the window); the camera holds still meanwhile (a second finger still pinches)
         down.grip = true;
@@ -1229,6 +1368,14 @@ export default function App() {
           } catch {
             // not a live pointer (some browsers): moves still arrive while the finger is over the view
           }
+        }
+      }
+      // a balcony picked: its floor dragged slides it along the wall it hangs on
+      if (L.piece?.kind === 'balcony' && L.piece.rail && scene.pickRoom(e.clientX, e.clientY) === L.piece.id) {
+        const p = scene.floorPoint(e.clientX, e.clientY), f = balconyFrame(L.plan, L.piece.id);
+        if (p && f) {
+          down.slide = { id: L.piece.id, p0: p, right: { x: f.out.y, y: -f.out.x }, base: L.plan, moved: false };
+          scene.setOrbit(false);
         }
       }
     };
@@ -1284,11 +1431,26 @@ export default function App() {
         if (next.openings.find((o) => o.id === g.id)?.widthMm === g.width) setLive(next);
         return;
       }
+      if (down?.slide && scene) {
+        const g = down.slide;
+        if (!g.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) return;
+        g.moved = true;
+        const p = scene.floorPoint(e.clientX, e.clientY);
+        const next = p && changeBalcony(g.base, g.id, {}, snap((p.x - g.p0.x) * g.right.x + (p.y - g.p0.y) * g.right.y));
+        if (next) setLive(next);
+        return;
+      }
       if (!down?.drag || !scene) return;
       const p = scene.floorPoint(e.clientX, e.clientY);
       if (!p) return;
       const { id, dx, dy, base } = down.drag;
       const { room: r, box: bx } = latest.current;
+      // a stair on its rail goes only where it can stand (plan/rails.ts)
+      if (railOf(base, id)) {
+        const next = moveStair(base, id, p.x + dx, p.y + dy);
+        if (next !== base) setLive(next);
+        return;
+      }
       setLive({ ...base, rooms: base.rooms.map((x) => (x.id === r.id ? { ...x, obstacles: x.obstacles.map((o) => (o.id === id ? moveWithin(o, p.x + dx, p.y + dy, bx) : o)) } : x)) });
     };
     const onUp = (e: PointerEvent) => {
@@ -1320,7 +1482,8 @@ export default function App() {
         sceneRef.current?.setOrbit(true);
         if (d.door.moved) return latest.current.onDragEnd(false);
       }
-      if (d.drag) {
+      if (d.slide) sceneRef.current?.setOrbit(true);
+      if (d.drag || d.slide?.moved) {
         sceneRef.current?.setOrbit(true);
         const next = liveRef.current;
         setLive(null);
@@ -1408,13 +1571,6 @@ export default function App() {
               ]),
         ];
 
-  // a room card's pin: the point deepest inside its floor, worked out on the plan (steady as the view moves)
-  const pin = useMemo(() => roomAnchor(room.poly, room.holes ?? []), [room.poly, room.holes]);
-  /** The room card rides above its pin, tail down onto it, like the other cards (Tai 2026-12-08). */
-  const pinOn = (scene: FloorScene) => () => {
-    const a = scene.pointOnScreen(pin);
-    return a && { ...a, dy: -1 };
-  };
   // ---- the cards of the plan step, by what was tapped
   const doorTools = (o: Opening): CardTool[] => [
     { key: 'center', label: T.centerDoor, icon: ICON.center, onClick: centerDoor },
@@ -1541,57 +1697,8 @@ export default function App() {
         />
       );
     }
-    if (selObstacle && selObstacle.stair && selStair) {
-      // a stair (stair.ts): its shape (the card turns to the three), turned, mirrored, its height, removed
-      const o = selObstacle, spec = selObstacle.stair;
-      return (
-        <FloatCard
-          scene={scene}
-          anchor={() => scene.pointOnScreen({ x: o.x + o.w / 2, y: o.y + o.d / 2 }, 0.3)}
-          caption={T.obstacleKinds.stair}
-          title={T.stair.title(selStair.sol.n, fmt(spec.heightMm / 1000))}
-          row={
-            stairShapes ? (
-              <div className="float-card-row">
-                {STAIR_SHAPES.map((sh) => (
-                  <button
-                    key={sh}
-                    type="button"
-                    aria-pressed={spec.shape === sh}
-                    onClick={() => {
-                      setStair(o, { shape: sh });
-                      setStairShapes(false);
-                    }}
-                  >
-                    <span className="float-card-icon">
-                      <ICON.stair size={20} aria-hidden="true" />
-                    </span>
-                    {T.stair.shapes[sh]}
-                  </button>
-                ))}
-              </div>
-            ) : undefined
-          }
-          tools={[
-            { key: 'shape', label: T.stair.shapes[spec.shape], icon: ICON.stair, onClick: () => setStairShapes(true) },
-            { key: 'turn', label: T.stair.turn, icon: ICON.rotate, onClick: () => setStair(o, { rot: ((spec.rot + 1) % 4) as StairSpec['rot'] }) },
-            { key: 'mirror', label: T.stair.mirror, icon: ICON.flip, onClick: () => setStair(o, { turn: spec.turn === 'RIGHT' ? 'LEFT' : 'RIGHT' }) },
-            { key: 'height', label: T.stair.height, icon: ICON.height, onClick: () => openPad('sh') },
-            {
-              key: 'del',
-              label: T.remove,
-              icon: ICON.trash,
-              danger: true,
-              onClick: () => {
-                updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== o.id) }));
-                setSel(null);
-              },
-            },
-          ]}
-          insets={insets}
-        />
-      );
-    }
+    // a stair or a balcony on its step: its tools are over the bar, its lengths on it (RailSizes), no card in its way
+    if (selObstacle && selStair) return null;
     if (selObstacle) {
       const o = selObstacle;
       return (
@@ -1641,18 +1748,28 @@ export default function App() {
         />
       );
     }
-    if (!roomCard) return null;
     // the plan step's room tools and its name live in the bar (Tai 2026-12-10): no card
-    if (step === STEP.plan) return null;
-    // a balcony's card on the extras step (to take it away); other rooms have none: the plan step's tools and
-    // name are in the bar, and the extras step puts things where the finger taps (Tai 2026-12-10)
-    if (step !== STEP.extras || !isBalcony(room)) return null;
-    return <FloatCard scene={scene} anchor={pinOn(scene)} pin caption={room.name} title={`${fmt(areaM2)} ${T.units.m2}`} tools={[{ ...removeRoomTool, label: T.remove }]} insets={insets} />;
+    return null;
   };
 
   // ---- the bar above the buttons: what is chosen, and how to change it
 
   const sheetBody = (k: SheetKind) => {
+    if (k === 'rail' && railPick) {
+      const now = railPick.id ? railOf(plan, railPick.id) : null;
+      return (
+        <RailSheet
+          kind={railPick.kind}
+          mode={railPick.mode}
+          designs={listDesigns(railPick.kind)}
+          shape={now?.shape}
+          designId={now?.designId}
+          onShape={onRailShape}
+          onDesign={onRailDesign}
+          onDesigner={() => toDesigner(railPick.kind)}
+        />
+      );
+    }
     if (k === 'apply')
       return (
         <div className="choices name-grid">
@@ -1754,8 +1871,36 @@ export default function App() {
       );
     return null;
   };
-  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[STEP.price], stairTile: T.pickTile, wallTile: T.pickTile, wallPattern: T.steps[STEP.wallPattern] };
+  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[STEP.price], stairTile: T.pickTile, rail: railPick ? (railPick.mode === 'shape' ? T.rail.reshape : railPick.mode === 'look' ? T.rail.import : kindName(railPick.kind)) : '', wallTile: T.pickTile, wallPattern: T.steps[STEP.wallPattern] };
   const spec = pad ? padSpec(pad) : null;
+  // ---- the stair and balcony step's tools and note for the piece picked
+  const anyPiece = plan.rooms.some((r) => isBalcony(r) || r.obstacles.some((o) => stairOf(o)));
+  const pieceNote = !piece ? null : {
+    title: piece.rail ? `${kindName(piece.kind)} ${T.rail.shapes[piece.rail.shape]}` : kindName(piece.kind),
+    sub: selStair && piece.kind === 'stair' ? T.rail.stairSub(selStair.steps.length, fmt(selStair.steps[selStair.steps.length - 1].top / 1000)) : T.rail.floorSub(...floorOf(room, piece.rail)),
+  };
+  const removePiece = () => {
+    if (piece!.kind === 'stair') updateRoom((r) => ({ ...r, obstacles: r.obstacles.filter((x) => x.id !== piece!.id) }));
+    else removeRoomTool.onClick();
+    setSel(null);
+    setRoomCard(false);
+    setRailView(false);
+    setView(stepView(step));
+  };
+  const pieceTools: CardTool[] = !piece ? [] : [
+    ...(piece.rail
+      ? [
+          { key: 'edit', label: T.rail.edit, icon: ICON.editRail, onClick: () => toDesigner(piece.kind, piece.id) },
+          { key: 'import', label: T.rail.import, icon: ICON.importRail, onClick: () => pickRail(piece.kind, 'look', piece.id) },
+        ]
+      : []),
+    { key: 'shape', label: T.rail.reshape, icon: ICON.shape, onClick: () => pickRail(piece.kind, 'shape', piece.id) },
+    ...(piece.rail && 'rot' in piece.rail ? [{ key: 'turn', label: T.rail.turn, icon: ICON.rotate, onClick: () => changePiece(turnStair(plan, piece.id, piece.rail as PlacedStair)) }] : []),
+    ...(piece.rail && piece.rail.shape !== 'STRAIGHT'
+      ? [{ key: 'mirror', label: T.rail.mirror, icon: ICON.flip, onClick: () => changePiece('rot' in piece.rail! ? changeStair(plan, piece.id, { turn: (piece.rail as PlacedStair).turn === 'RIGHT' ? 'LEFT' : 'RIGHT' }) : changeBalcony(plan, piece.id, { mirrored: !(piece.rail as PlacedBalcony).mirrored })) }]
+      : []),
+    { key: 'del', label: T.remove, icon: ICON.trash, danger: true, onClick: removePiece },
+  ];
   const walls = onWalls(step) || (wallsByStep[step] ?? (step === STEP.price && wallsTiled));
   const last = T.steps.length - 1;
 
@@ -1774,7 +1919,8 @@ export default function App() {
           stairs={laidStairs}
           showCuts={showCuts}
           walls={walls}
-          selected={selObstacle?.id ?? null}
+          // a stair picked keeps its own look (its lengths on it say it is picked): it is here to be looked at
+          selected={selStair ? null : (selObstacle?.id ?? null)}
           // the extras step picks no room: no room outlined (the amber spots are what a tap can hit)
           selectedRoom={step === STEP.extras || onWalls(step) ? null : room.id}
           handles={handles}
@@ -1784,7 +1930,7 @@ export default function App() {
           wallTiles={laidWalls}
           wallPick={wallPick}
           tall={onWalls(step)}
-          focusRoom={step === STEP.tile || step === STEP.pattern || onWalls(step) ? room.id : null}
+          focusRoom={step === STEP.tile || step === STEP.pattern || onWalls(step) || (step === STEP.extras && railView) ? room.id : null}
           // the pattern step: no close-up, the view the tile step had; a pattern tapped does not move it (meeting 2026-12-11)
           steady={step === STEP.pattern}
           fitKey={dFitKey}
@@ -1804,6 +1950,7 @@ export default function App() {
                   />
                 )}
                 {planCard(scene)}
+                {piece?.rail && !sheet && !arm && <RailSizes scene={scene} sizes={railSizes} onPick={openRailPad} />}
                 {step === STEP.plan && gripHandle && edge && edgeSel !== null && !sel && (
                   <EdgeGrip
                     scene={scene}
@@ -1912,7 +2059,7 @@ export default function App() {
             coach={step === STEP.plan}
             onView={(m) => {
               // the step's own slant, or from above: the whole plan fitted, even if already in that view
-              const mode = m === 'top' ? 'top' : stepView(step);
+              const mode = m === 'top' ? 'top' : step === STEP.extras ? 'room' : stepView(step);
               if (view === mode) sceneRef.current?.setView(mode);
               else setView(mode);
             }}
@@ -1934,27 +2081,19 @@ export default function App() {
       {/* the tile shop floats over the view on its own, off the bar (meeting 2026-12-11: a pop-up, not tied to the
           bottom edge); every other sheet grows out of the bar */}
       <div className="dock" ref={dockRef}>
-        {/* the extras step: what can go on the plan (Tai 2026-12-10); tap one, then tap where it goes */}
+        {/* the stair and balcony step: the two to choose from; one picked, what can be done to it in their place */}
         {step === STEP.extras && !spec && !sheet && !naming && (
-          <div className="extras-tray" role="toolbar" aria-label={T.steps[STEP.extras]}>
-            {EXTRAS.map((k) => {
-              const Icon = ICON[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={arm === k}
-                  onClick={() => {
-                    setArm(arm === k ? null : k);
-                    setSel(null);
-                    setRoomCard(false);
-                  }}
-                >
-                  <Icon size={22} aria-hidden="true" />
-                  <span>{k === 'stair' ? T.obstacleKinds.stair : T[k]}</span>
-                </button>
-              );
-            })}
+          <div className="extras-tray" role="toolbar" aria-label={pieceNote?.title ?? T.steps[STEP.extras]}>
+            {piece?.rail && standsIn(piece.rail.look, piece.kind) && <p className="extras-note">{T.rail.standsIn}</p>}
+            {(piece
+              ? pieceTools
+              : RAIL_KINDS.map((k): CardTool => ({ key: k, label: kindName(k), icon: ICON[k], pressed: arm?.kind === k, onClick: () => (arm?.kind === k ? setArm(null) : pickRail(k, 'new')) }))
+            ).map((t) => (
+              <button key={t.key} type="button" className={t.danger ? 'danger' : undefined} aria-pressed={t.pressed} onClick={t.onClick}>
+                <t.icon size={22} aria-hidden="true" />
+                <span>{t.label}</span>
+              </button>
+            ))}
           </div>
         )}
         {/* undo and redo, just above the bar, on the plan step once there is something to take back
@@ -2105,7 +2244,7 @@ export default function App() {
             onWalls(step)
               ? { title: room.name, sub: step === STEP.wallPattern ? (wallsLeft.length ? T.walls.left(wallsLeft.length) : wallNow ? productOf(wallNow.finish.productId).name : T.walls.tapPattern) : !wallFace ? T.walls.tap : wallNow ? productOf(wallNow.finish.productId).name : T.walls.painted }
               : step === STEP.extras
-              ? arm ? { title: arm === 'stair' ? T.obstacleKinds.stair : T[arm], sub: T.placeOn[arm] } : { title: T.extrasPick, sub: T.extrasThen }
+              ? arm ? { title: `${kindName(arm.kind)} ${T.rail.shapes[arm.rail.shape]}`, sub: arm.kind === 'stair' ? T.rail.tapStair : T.rail.tapBalcony } : pieceNote ?? { title: T.rail.pick, sub: anyPiece ? T.rail.pickMore : T.rail.pickSub }
               : step === STEP.tile || step === STEP.pattern
                 ? // what this step needs (Tai 2026-12-11): the room being chosen for, and how many are left (all done: its
                   // size; both on one line were cut short beside the buttons)
@@ -2113,7 +2252,7 @@ export default function App() {
                 : undefined
           }
           tools={step === STEP.plan ? planRoomTools : step === STEP.tile ? noTileTools : step === STEP.wallTile && wallNow ? offWallTools : undefined}
-          nextLabel={step === STEP.plan ? T.steps[stepAfter(step)] : step === STEP.extras ? T.toTiles : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[stepAfter(step)]) : step === STEP.wallTile ? (choiceSets.length ? T.walls.toPattern : wallsTiled ? T.steps[STEP.price] : T.walls.skip) : step === STEP.wallPattern ? (wallsLeft.length ? T.nextPattern : T.steps[STEP.price]) : T.next}
+          nextLabel={step === STEP.plan ? T.steps[stepAfter(step)] : step === STEP.extras ? (anyPiece ? T.steps[stepAfter(step)] : T.rail.skip) : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[stepAfter(step)]) : step === STEP.wallTile ? (choiceSets.length ? T.walls.toPattern : wallsTiled ? T.steps[STEP.price] : T.walls.skip) : step === STEP.wallPattern ? (wallsLeft.length ? T.nextPattern : T.steps[STEP.price]) : T.next}
           // the room's patterns are up and none chosen: next would only open them again (Tai 2026-12-10)
           nextBlocked={(step === STEP.pattern && sheet === 'pattern' && roomStatus(room) === 'unset') || (step === STEP.wallPattern && sheet === 'wallPattern' && !!wallSet && !wallSet.set)}
           first={step === STEP.plan}
