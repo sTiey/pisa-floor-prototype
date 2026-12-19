@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { brandOf, catalog as shopCatalog, pricePerBox, rulesOf } from '../catalog/active';
 import type { Brand, Look, Product, UsedOn } from '../catalog/types';
 import { isSkin, wallKindOf } from '../catalog/wallKinds';
+import { mouldingOf, type MouldStyle } from '../plan/moldings';
 import { T } from '../text';
 import { boxesFor, brandLine, lookOf, lookRows, NO_FILTER, shopList, shopLooks, type ShopFilter, type ShopLook } from './shop';
 import { useSwatch } from './swatch';
@@ -47,8 +48,26 @@ function Pic(props: { p: Product; className: string; badge?: boolean; children?:
 
 function FinishPic({ p, className, children }: { p: Product; className: string; children?: ReactNode }) {
   const kind = wallKindOf(p);
+  if (p.mould) return <MouldPic style={p.mould} className={className}>{children}</MouldPic>;
   return (
     <span className={`${className} finish-pic ${kind}${p.relief?.kind === 'soft' ? ' soft' : ''}`} style={{ backgroundColor: p.texture.kind === 'wood' ? p.texture.light : p.texture.base, backgroundImage: p.maps ? `url(${p.maps.color})` : undefined, '--back': p.relief?.kind === 'ribs' ? (p.relief.baseHex ?? 'rgb(var(--black-rgb) / 0.22)') : undefined } as CSSProperties}>
+      {children}
+    </span>
+  );
+}
+
+/** A moulding's card: how it goes on a plain wall, drawn from what the 3D puts up (plan/moldings.ts). */
+function MouldPic({ style, className, children }: { style: MouldStyle; className: string; children?: ReactNode }) {
+  const W = 2080, H = 2600;
+  const face = { id: '', roomId: '', edges: [], a: { x: 0, y: 0 }, b: { x: W, y: 0 }, t: { x: 1, y: 0 }, normal: { x: 0, y: -1 }, len: W, cuts: [] };
+  const m = mouldingOf(style, face, {});
+  return (
+    <span className={`${className} finish-pic mould-pic`}>
+      {/* the half frames sit low on the wall: the picture moved down to them, or the card's words covered them */}
+      <svg viewBox={`0 ${style === 'half' ? 1000 : 0} ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        {m.frames.map((r, i) => <rect key={`f${i}`} className="mould-line" x={r.x + 14} y={H - r.y - r.h + 14} width={r.w - 28} height={r.h - 28} />)}
+        {m.rails.map((r, i) => <rect key={`r${i}`} className="mould-rail" x={r.x} y={H - r.y - r.h} width={r.w} height={r.h} />)}
+      </svg>
       {children}
     </span>
   );
@@ -175,6 +194,8 @@ export function ShopSheet(props: {
   on?: UsedOn;
   /** The group it opens on with nothing chosen yet (a bathroom its tiles, a living room its slats). */
   startLook?: ShopLook;
+  /** The moulding on this wall: on over its finish, so its card is lit beside the finish's; picked again, it comes off. */
+  trim?: Product | null;
   /** Goes before the groups in the row over a wall's strip. */
   lead?: ReactNode;
   /** Going (its leaving look, a moment before it is gone; ui/Presence.tsx): the cards drop away, nothing answers. */
@@ -319,17 +340,18 @@ export function ShopSheet(props: {
       window.removeEventListener('mouseup', end);
     };
   }, [full]);
+  const isOn = (p: Product) => current?.id === p.id || props.trim?.id === p.id;
   const pageKey = view.at === 'tiles' ? 'tiles' : `${view.at}:${view.id}`;
   // a new page of the catalog starts at its top: the swipe-down may hold the finger again
   useLayoutEffect(() => atTopRef.current(), [pageKey, full]);
   const card = (p: Product, i: number) => (
-    <TileCard key={p.id} p={p} i={i} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
+    <TileCard key={p.id} p={p} i={i} on={isOn(p)} onPick={() => props.onChoose(p)} onInfo={() => (p.mould ? props.onChoose(p) : info(p))} />
   );
   const lookbook = (items: Product[]) =>
     lookRows(items).map((row) => (
       <div key={row[0].id} className={row.length === 1 ? 'lb-row' : 'lb-row pair'}>
         {row.map((p) => (
-          <LookItem key={p.id} p={p} big={row.length === 1} on={current?.id === p.id} onPick={() => props.onChoose(p)} onInfo={() => info(p)} />
+          <LookItem key={p.id} p={p} big={row.length === 1} on={isOn(p)} onPick={() => props.onChoose(p)} onInfo={() => (p.mould ? props.onChoose(p) : info(p))} />
         ))}
       </div>
     ));

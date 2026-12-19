@@ -61,7 +61,7 @@ export const unsetWalls = (plan: Plan): WallSet[] => wallSets(plan).filter((s) =
 export const tilesDone = (plan: Plan): boolean => openRooms(plan).length === 0;
 
 /** Something in the plan is tiled, a floor or a wall: there is a price to show. */
-export const anyTiled = (plan: Plan): boolean => plan.rooms.some((r) => !!r.finish || !!r.walls?.length);
+export const anyTiled = (plan: Plan): boolean => plan.rooms.some((r) => !!r.finish || !!r.walls?.length || !!r.trims?.length);
 
 /** The price may be shown: no room and no tiled wall left to choose for, and something tiled (all bare and painted: nothing to price). */
 export const canPrice = (plan: Plan): boolean => leftRooms(plan).length === 0 && unsetWalls(plan).length === 0 && anyTiled(plan);

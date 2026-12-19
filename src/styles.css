@@ -970,12 +970,17 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .wall-groups button[aria-selected='true'] { color: var(--c-navy); }
 .wall-groups button[aria-selected='true']::after { opacity: 1; }
 .shop-float > .wall-tools { margin: 0; padding-bottom: 0; }
+@media (min-width: 700px) { .wall-tools { overflow: visible; } } /* a computer has the room beside the bar: nothing cut off */
 /* a wall finish on its card: the material itself; slats with their grooves, a soft panel with its seams */
 .finish-pic { background-size: cover; background-position: center; }
 .finish-pic.slat::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, var(--back) 0 2px, transparent 2px 11px); }
 .finish-pic.slat { background-size: 220% 220%; }
 .finish-pic.soft::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 50% 0 / 2px 100% no-repeat, linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 0 50% / 100% 2px no-repeat; }
 .finish-pic.coat { background-size: 60%; }
+.mould-pic { background-color: var(--c-gray-150); }
+.mould-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mould-line { fill: none; stroke: var(--c-muted); stroke-width: 34; }
+.mould-rail { fill: var(--c-muted); }
 .shop-float { position: relative; min-width: 0; margin: -10px calc(-1 * var(--sp-3)) -12px; pointer-events: auto; }
 .shop-float > .shop-strip { min-width: 0; }
 /* the left gutter: edge 12 · dots 4 · 12 · first card (the dots on the bar's left edge); top and bottom alike, so

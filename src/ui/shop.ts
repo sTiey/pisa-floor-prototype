@@ -13,11 +13,11 @@ export interface ShopFilter {
 }
 
 /** A wall's groups are what it can be finished with (catalog/wallKinds.ts): 'tile' the wall tiles, 'floor' the floor tiles, which may go on a wall too. */
-export type WallLook = 'slat' | 'sheet' | 'roll' | 'coat' | 'tile' | 'floor';
+export type WallLook = 'slat' | 'sheet' | 'roll' | 'coat' | 'trim' | 'tile' | 'floor';
 export type ShopLook = Look | WallLook;
 
 const FLOOR_LOOKS: Look[] = ['wood', 'stone', 'plain'];
-const WALL_LOOKS: WallLook[] = ['slat', 'sheet', 'roll', 'coat', 'tile', 'floor'];
+const WALL_LOOKS: WallLook[] = ['slat', 'sheet', 'roll', 'coat', 'trim', 'tile', 'floor'];
 
 /** The group a product is in, shopping for a floor (by its look) or for a wall (by what it is). */
 export const lookOf = (p: Product, on: UsedOn): ShopLook => (on === 'floor' ? p.look : p.usedOn === 'floor' ? 'floor' : wallKindOf(p));

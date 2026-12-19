@@ -271,10 +271,10 @@ const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
     texture: { kind: 'wood', light: '#c9a57a', dark: '#8c623d', rings: 9 }, maps: realMaps('wood/oak', WOOD_MM),
   },
   {
-    id: 'b-slat-walnut', materialType: 'wall-slat', brandId: 'b', name: 'ระแนงวอลนัท', look: 'wood', relief: { kind: 'ribs', count: 5, gapMm: 12, baseMm: 4, baseHex: FELT },
+    id: 'b-slat-teak', materialType: 'wall-slat', brandId: 'b', name: 'ระแนงสัก', look: 'wood', relief: { kind: 'ribs', count: 5, gapMm: 12, baseMm: 4, baseHex: FELT },
     tile: { lengthMm: 2800, widthMm: 159 }, thicknessMm: 21, pcsPerBox: 3, m2PerBox: 1.34, pack: 'pack',
     priceThb: 1350, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 0,
-    texture: { kind: 'wood', light: '#8a6446', dark: '#4e3423', rings: 11 }, maps: realMaps('wood/walnut', WOOD_MM),
+    texture: { kind: 'wood', light: '#b8834f', dark: '#7a4e2a', rings: 8 }, maps: realMaps('wood/teak', WOOD_MM),
   },
   {
     id: 'c-slat-white', materialType: 'wall-slat', brandId: 'c', name: 'แผ่นร่องขาว', look: 'plain', relief: { kind: 'ribs', count: 4, gapMm: 10, baseMm: 5 },
@@ -321,6 +321,13 @@ const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
     priceThb: 500, priceUnit: 'm2', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
     texture: { kind: 'cement', base: '#a19d96', spread: 0.2 }, maps: realMaps('plain/warm-cement', 2400),
   },
+  // ---- mouldings (a 2.4 m stick; no price row for wall mouldings in the reference: the skirting stick's of this demo)
+  ...([['half', 'กรอบครึ่ง'], ['full', 'กรอบเต็ม'], ['cornice', 'บัวเพดาน']] as const).map(([mould, name]): Omit<Product, 'code' | 'usedOn'> => ({
+    id: `a-trim-${mould}`, materialType: 'wall-trim', brandId: 'a', name, look: 'plain', mould,
+    tile: { lengthMm: 2400, widthMm: 30 }, thicknessMm: 16, pcsPerBox: 1, m2PerBox: 0.072, pack: 'stick',
+    priceThb: 149, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
+    texture: { kind: 'cement', base: '#e9e6df', spread: 0 }, maps: wallMaps('paint-fog', 700),
+  })),
 ];
 
 /** The demo's floor tiles, ceramic or porcelain, then its wall tiles and what else goes on inside walls; a product's code is its id. */

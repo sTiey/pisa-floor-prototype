@@ -223,7 +223,7 @@ export const T = {
   sizeCm: (l: number, w: number) => `${w / 10} × ${l / 10} ซม.`,
   perM2: '/ตร.ม.',
   perBox: '/กล่อง',
-  per: { box: '/กล่อง', pack: '/แพ็ก', sheet: '/แผ่น', roll: '/ม้วน', can: '/ถัง' } satisfies Record<PackUnit, string>,
+  per: { box: '/กล่อง', pack: '/แพ็ก', sheet: '/แผ่น', roll: '/ม้วน', can: '/ถัง', stick: '/เส้น' } satisfies Record<PackUnit, string>,
   finish: { polished: 'ขัดเงา', gloss: 'ผิวมัน', matte: 'ผิวด้าน', structured: 'ผิวหยาบ' },
 
   // the tile shop (Tai 2026-12-08): look at the tiles; a brand is one filter, and has its own page
@@ -231,7 +231,7 @@ export const T = {
     /** Days to order a tile in (not yet through the Gemini word round). */
     orderIn: (n: number) => `สั่งได้ใน ${n} วัน`,
     byTile: 'ลาย',
-    looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ', slat: 'ระแนง', sheet: 'แผ่น', roll: 'วอลเปเปอร์', coat: 'สี·ปูน', tile: 'กระเบื้อง', floor: 'กระเบื้องพื้น' } satisfies Record<ShopLook, string>,
+    looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ', slat: 'ระแนง', sheet: 'แผ่น', roll: 'วอลเปเปอร์', coat: 'สี·ปูน', trim: 'บัว', tile: 'กระเบื้อง', floor: 'กระเบื้องพื้น' } satisfies Record<ShopLook, string>,
     all: 'ทั้งหมด',
     filter: 'ตัวกรอง',
     seeAll: 'ดูทั้งหมด',

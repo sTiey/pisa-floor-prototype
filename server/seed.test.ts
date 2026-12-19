@@ -13,9 +13,9 @@ const count = (db: ReturnType<typeof fresh>, sql: string, ...a: string[]) => (db
 const TABLES = ['persons', 'shops', 'shop_supplies', 'shop_grout', 'brands', 'material_types', 'products', 'listings'];
 
 describe('a new back office', () => {
-  test('the sample shop sells every demo tile at its demo price', () => {
+  test('the sample shop sells every demo tile at its demo price (not the wall finishes with no formula yet)', () => {
     const db = fresh();
-    expect(count(db, "SELECT count(*) AS n FROM listings WHERE shop_id = 'sample' AND status = 'live'")).toBe(demoCatalog.products.length);
+    expect(count(db, "SELECT count(*) AS n FROM listings WHERE shop_id = 'sample' AND status = 'live'")).toBe(demoCatalog.products.filter((p) => ['ceramic', 'wall-ceramic'].includes(p.materialType)).length);
     const walnut = db.prepare("SELECT price_thb FROM listings WHERE shop_id = 'sample' AND product_id = 'b-walnut-20120'").get() as { price_thb: number };
     expect(walnut.price_thb).toBe(demoCatalog.products.find((p) => p.id === 'b-walnut-20120')!.priceThb);
   });
