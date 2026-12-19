@@ -5,6 +5,7 @@ import { box } from '../plan/types';
 import { angleFor } from '../ui/PatternStep';
 import type { EffectiveRules } from './rules';
 import type { GroutColor, Look, Product } from './types';
+import { wallKindOf } from './wallKinds';
 
 /** The shop card's picture: upright, 4 wide to 5 high. */
 export const SHOP_ASPECT = 4 / 5;
@@ -25,6 +26,8 @@ const lightness = (hex: string) => {
  */
 export function wallGrout(p: Product, colors: GroutColor[]): string {
   const base = lightness(p.texture.kind === 'wood' ? p.texture.light : p.texture.base);
+  // a board's joint is filled in its own colour
+  if (wallKindOf(p) !== 'tile') return colors.reduce((a, b) => (Math.abs(lightness(b.hex) - base) < Math.abs(lightness(a.hex) - base) ? b : a)).id;
   const usual = colors.find((g) => g.id === DEFAULT_GROUT[p.look]);
   if (usual && Math.abs(lightness(usual.hex) - base) >= 30) return usual.id;
   const want = base > 90 ? base - 65 : base + 65;

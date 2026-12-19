@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { allowedPatterns, patternWarnings } from '../engine/layout';
 import type { TileSize } from '../engine/types';
-import { WALL_HALF_OFFSET_MM, wallCards } from './wallCards';
+import { products } from '../catalog/demo';
+import { cardsOf, WALL_HALF_OFFSET_MM, wallCards } from './wallCards';
 
 const cards = (lengthMm: number, widthMm: number) => {
   const t: TileSize = { lengthMm, widthMm };
@@ -29,4 +30,17 @@ test('half offset is warned of over 38 cm on a wall; the floor keeps its 45.7 cm
   expect(patternWarnings(t, 'offset-half', WALL_HALF_OFFSET_MM)).toEqual(['offset-over-third']);
   expect(patternWarnings(t, 'offset-half')).toEqual([]);
   expect(patternWarnings(t, 'offset-third', WALL_HALF_OFFSET_MM)).toEqual([]);
+});
+
+test('each kind of wall finish has the ways it goes up: slats and boards two, a skin one, tiles theirs', () => {
+  const of = (id: string) => {
+    const p = products.find((x) => x.id === id)!;
+    return cardsOf(p, allowedPatterns(p.tile)).map((c) => c.id);
+  };
+  expect(of('a-slat-oak')).toEqual(['straight:across', 'offset-half:along']);
+  expect(of('a-sheet-marble')).toEqual(['straight:across', 'straight:along']);
+  expect(of('d-sheet-soft')).toEqual(['straight:along', 'offset-half:along', 'offset-half:across', 'straight:diagonal']);
+  expect(of('e-roll-leaf')).toHaveLength(1);
+  expect(of('c-coat-sage')).toHaveLength(1);
+  expect(of('a-wall-beige-3060')).toHaveLength(9);
 });

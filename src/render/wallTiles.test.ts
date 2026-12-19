@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { describe, expect, test } from 'vitest';
 import { box, newPlan, type Plan } from '../plan/types';
 import { wallFaces } from '../plan/walls';
-import { cutPlanes, faceMatrix, piecesOf } from './wallTiles';
+import { polygonArea } from '../engine/geometry';
+import { layoutRoom } from '../engine/layout';
+import { buildRegion } from '../engine/region';
+import { cutPlanes, faceMatrix, piecesOf, ribsOf } from './wallTiles';
 
 const plan: Plan = { ...newPlan(), rooms: [{ id: 'r', name: 'r', poly: box(0, 0, 4000, 3000), obstacles: [], finish: null, site: { wet: false } }] };
 const faces = wallFaces(plan, plan.rooms[0]);
@@ -48,4 +51,15 @@ describe('the solid pieces behind a wall', () => {
     expect(end.distanceToPoint(new THREE.Vector3(2, 1, 0))).toBeCloseTo(0.5);
     expect(end.distanceToPoint(new THREE.Vector3(1, 1, 0))).toBeCloseTo(-0.5);
   });
+});
+
+test('a slatted board: its ribs evenly spaced over the boards, cut with the board at the ceiling', () => {
+  const tile = { lengthMm: 2800, widthMm: 160 };
+  const l = layoutRoom(buildRegion(box(0, 0, 480, 2600), [], []), { tile, jointMm: 0, pattern: 'straight', angleDeg: 90, start: 'corner' });
+  expect(l.pieces).toHaveLength(3);
+  const ribs = l.pieces.flatMap((p) => ribsOf(p, tile, 4, 10));
+  expect(ribs).toHaveLength(12);
+  const left = ribs.map((r) => Math.min(...r.outer.map((q) => q.x))).sort((a, b) => a - b);
+  left.slice(1).forEach((x, i) => expect(x - left[i]).toBeCloseTo(40, 1));
+  for (const r of ribs) expect(polygonArea(r.outer)).toBeCloseTo(30 * 2600, -1);
 });

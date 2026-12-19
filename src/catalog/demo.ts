@@ -252,10 +252,82 @@ const wallTiles: DemoTile[] = [
   },
 ];
 
-/** The demo's floor tiles, ceramic or porcelain, then its wall tiles; a tile's code is its id. */
+// the wallpapers and paints are drawn from scratch (scripts/wall-textures.mjs); one wallpaper image is a roll's width
+const ROLL_MM = 520;
+const wallMaps = (name: string, sizeMm: number) => realMaps(`walls/${name}`, sizeMm);
+const FELT = '#1d1c1b';
+
+/**
+ * What else goes on inside walls (Tai 2026-12-19): made-up names; sizes, packing and prices from the fluted_panel,
+ * marble_sheet, acoustic_panel, wallpaper and paint rows of data/reference_catalog.csv (the stucco's price a m² from
+ * a 2019 baanlaesuan article, docs/research/2026-12-19-wall-tile-patterns.md §7).
+ */
+const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
+  // ---- slats and grooved boards
+  {
+    id: 'a-slat-oak', materialType: 'wall-slat', brandId: 'a', name: 'ระแนงโอ๊ค', look: 'wood', relief: { kind: 'ribs', count: 5, gapMm: 12, baseMm: 4, baseHex: FELT },
+    tile: { lengthMm: 2800, widthMm: 159 }, thicknessMm: 21, pcsPerBox: 3, m2PerBox: 1.34, pack: 'pack',
+    priceThb: 955, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 0,
+    texture: { kind: 'wood', light: '#c9a57a', dark: '#8c623d', rings: 9 }, maps: realMaps('wood/oak', WOOD_MM),
+  },
+  {
+    id: 'b-slat-walnut', materialType: 'wall-slat', brandId: 'b', name: 'ระแนงวอลนัท', look: 'wood', relief: { kind: 'ribs', count: 5, gapMm: 12, baseMm: 4, baseHex: FELT },
+    tile: { lengthMm: 2800, widthMm: 159 }, thicknessMm: 21, pcsPerBox: 3, m2PerBox: 1.34, pack: 'pack',
+    priceThb: 1350, priceUnit: 'box', rectified: true, finish: 'matte', faces: 6, recommendedJointMm: 0,
+    texture: { kind: 'wood', light: '#8a6446', dark: '#4e3423', rings: 11 }, maps: realMaps('wood/walnut', WOOD_MM),
+  },
+  {
+    id: 'c-slat-white', materialType: 'wall-slat', brandId: 'c', name: 'แผ่นร่องขาว', look: 'plain', relief: { kind: 'ribs', count: 4, gapMm: 10, baseMm: 5 },
+    tile: { lengthMm: 2400, widthMm: 158 }, thicknessMm: 15, pcsPerBox: 1, m2PerBox: 0.379, pack: 'sheet',
+    priceThb: 269, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 0,
+    texture: { kind: 'cement', base: '#ece9e2', spread: 0.02 }, maps: realMaps('plain/white-cream', STONE_MM),
+  },
+  // ---- boards and panels
+  {
+    id: 'a-sheet-marble', materialType: 'wall-sheet', brandId: 'a', name: 'แผ่นหินอ่อนขาว', look: 'stone',
+    tile: { lengthMm: 2440, widthMm: 1220 }, thicknessMm: 3, pcsPerBox: 1, m2PerBox: 2.98, pack: 'sheet',
+    priceThb: 999, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#eceae6', vein: '#9a9ea3', veins: 4 }, maps: realMaps('stone/white-grey-vein', 2440),
+  },
+  {
+    id: 'b-sheet-black', materialType: 'wall-sheet', brandId: 'b', name: 'แผ่นหินอ่อนดำ', look: 'stone',
+    tile: { lengthMm: 2440, widthMm: 1220 }, thicknessMm: 3, pcsPerBox: 1, m2PerBox: 2.98, pack: 'sheet',
+    priceThb: 999, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 4, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#2b2b2d', vein: '#d9d7d2', veins: 4 }, maps: realMaps('stone/black-vein', 2440),
+  },
+  {
+    id: 'd-sheet-soft', materialType: 'wall-sheet', brandId: 'd', name: 'แผ่นบุนุ่ม', look: 'plain', relief: { kind: 'soft', softMm: 16 },
+    tile: { lengthMm: 600, widthMm: 600 }, thicknessMm: 40, pcsPerBox: 4, m2PerBox: 1.44, pack: 'pack',
+    priceThb: 1099, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 0,
+    texture: { kind: 'cement', base: '#d5c9b4', spread: 0.03 }, maps: wallMaps('linen', 400),
+  },
+  // ---- wallpaper
+  ...([['linen', 'ลายผ้าลินิน', '#d8cbb5'], ['stripe', 'ลายทางเขียวหม่น', '#d9dcd2'], ['leaf', 'ใบไม้เลื้อย', '#324a40'], ['fan', 'เกล็ดทอง', '#2d3d4c']] as const).map(([m, name, base], i): Omit<Product, 'code' | 'usedOn'> => ({
+    id: `e-roll-${m}`, materialType: 'wall-roll', brandId: 'e', name, look: 'plain',
+    tile: { lengthMm: 10000, widthMm: ROLL_MM }, thicknessMm: 0.5, pcsPerBox: 1, m2PerBox: 5.2, pack: 'roll',
+    priceThb: i < 2 ? 1659 : 1900, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
+    texture: { kind: 'cement', base, spread: 0.02 }, maps: wallMaps(m, ROLL_MM),
+  })),
+  // ---- paint and plaster
+  ...([['sage', 'เขียวเสจ', '#a7b19a'], ['clay', 'ดินเผา', '#c28a6c'], ['fog', 'เทาหมอก', '#c4c6c5'], ['ink', 'น้ำเงินหมึก', '#3d4a57']] as const).map(([m, name, base]): Omit<Product, 'code' | 'usedOn'> => ({
+    id: `c-coat-${m}`, materialType: 'wall-coat', brandId: 'c', name, look: 'plain',
+    tile: { lengthMm: 1000, widthMm: 1000 }, thicknessMm: 0.2, pcsPerBox: 30, m2PerBox: 30, pack: 'can',
+    priceThb: 485, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
+    texture: { kind: 'cement', base, spread: 0 }, maps: wallMaps(`paint-${m}`, 700),
+  })),
+  {
+    id: 'd-coat-loft', materialType: 'wall-coat', brandId: 'd', name: 'ปูนลอฟต์', look: 'plain',
+    tile: { lengthMm: 1000, widthMm: 1000 }, thicknessMm: 2, pcsPerBox: 1, m2PerBox: 1, pack: 'can',
+    priceThb: 500, priceUnit: 'm2', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
+    texture: { kind: 'cement', base: '#a19d96', spread: 0.2 }, maps: realMaps('plain/warm-cement', 2400),
+  },
+];
+
+/** The demo's floor tiles, ceramic or porcelain, then its wall tiles and what else goes on inside walls; a product's code is its id. */
 export const products: Product[] = [
   ...tiles.map((t): Product => ({ ...t, code: t.id, materialType: 'ceramic', usedOn: 'floor' })),
   ...wallTiles.map((t): Product => ({ ...t, code: t.id, materialType: 'wall-ceramic', usedOn: 'wall' })),
+  ...wallFinishes.map((t): Product => ({ ...t, code: t.id, usedOn: 'wall' })),
 ];
 
 /**

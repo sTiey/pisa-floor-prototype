@@ -8,7 +8,9 @@ import { T } from '../text';
 import { Seg, Stepper } from './controls';
 import { Overlay } from './Overlay';
 import { PatternThumb } from './PatternThumb';
-import { WALL_HALF_OFFSET_MM, wallCards } from './wallCards';
+import { wallKindOf } from '../catalog/wallKinds';
+import { BOARD_MM } from '../plan/walls';
+import { cardsOf, WALL_HALF_OFFSET_MM } from './wallCards';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
 
 import { angleFor } from '../plan/angle';
@@ -138,7 +140,7 @@ export function WallPatternDeck(props: {
   away?: boolean;
 }) {
   const { product: p } = props;
-  const cards = wallCards(p.tile, rulesOf(p).patterns);
+  const cards = cardsOf(p, rulesOf(p).patterns), kind = wallKindOf(p);
   const fill = p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
   return (
     <CardDeck
@@ -147,13 +149,18 @@ export function WallPatternDeck(props: {
         label: c.label,
         pic: (
           <span className="deck-pic deck-drawn">
-            <PatternThumb tile={p.tile} pattern={c.pattern} angleDeg={angleFor(c.pattern, c.dir, true)} fill={fill} material={p.maps} />
+            {p.tile.lengthMm > BOARD_MM ? (
+              // boards: the material with its joints (a slat's grooves), standing up or lying down
+              <span className={`finish-pic ${kind}${c.dir === 'along' ? ' flat' : ''}`} style={{ backgroundColor: fill, backgroundImage: p.maps ? `url(${p.maps.color})` : undefined, '--back': p.relief?.kind === 'ribs' ? (p.relief.baseHex ?? 'rgb(var(--black-rgb) / 0.22)') : undefined } as React.CSSProperties} />
+            ) : (
+              <PatternThumb tile={p.tile} pattern={c.pattern} angleDeg={angleFor(c.pattern, c.dir, true)} fill={fill} material={p.maps} />
+            )}
           </span>
         ),
       }))}
       at={cards.findIndex((c) => c.pattern === props.pattern && c.dir === props.dir)}
       chosen={props.patternSet}
-      warn={patternWarnings(p.tile, props.pattern, WALL_HALF_OFFSET_MM).length ? T.walls.warnHalf : null}
+      warn={kind === 'tile' && patternWarnings(p.tile, props.pattern, WALL_HALF_OFFSET_MM).length ? T.walls.warnHalf : null}
       onPick={(j) => props.onPattern(cards[j].pattern, cards[j].dir)}
       onFine={props.onFine}
       away={props.away}
@@ -324,6 +331,7 @@ export function PatternFine(props: FineProps & { sub: string; onClose: () => voi
             <Seg label={T.start} value={props.start} onChange={props.onStart} options={(['auto', 'center', 'corner'] as StartMode[]).map((s) => ({ value: s, label: (props.wall ? T.walls.starts : T.starts)[s] }))} />
             <p className="pt-hint">{(props.wall ? T.walls.startHint : T.startHint)[props.start]}</p>
           </div>
+          {(!props.wall || wallKindOf(p) === 'tile') && (<>
           <div className="pt-row pt-inline">
             <span className="pt-label">
               {T.joint}
@@ -344,6 +352,7 @@ export function PatternFine(props: FineProps & { sub: string; onClose: () => voi
               ))}
             </div>
           </div>
+          </>)}
         </div>
       </div>
     </div>

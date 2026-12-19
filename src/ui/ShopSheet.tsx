@@ -1,7 +1,8 @@
 import { BadgeCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, LayoutGrid } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { brandOf, catalog as shopCatalog, pricePerBox, rulesOf } from '../catalog/active';
-import type { Brand, Product, UsedOn } from '../catalog/types';
+import type { Brand, Look, Product, UsedOn } from '../catalog/types';
+import { isSkin, wallKindOf } from '../catalog/wallKinds';
 import { T } from '../text';
 import { boxesFor, brandLine, lookOf, lookRows, NO_FILTER, shopList, shopLooks, type ShopFilter, type ShopLook } from './shop';
 import { useSwatch } from './swatch';
@@ -39,6 +40,21 @@ const productById = (id: string) => shopCatalog().products.find((p) => p.id === 
 const shotUrl = (p: Product) => p.cardImage ?? `${import.meta.env.BASE_URL}shop/${p.id}.jpg`;
 
 function Pic(props: { p: Product; className: string; badge?: boolean; children?: ReactNode }) {
+  // a wall finish that is not tiles: its own material, not a floor of it (slats show their grooves)
+  if (wallKindOf(props.p) !== 'tile') return <FinishPic {...props} />;
+  return <TilePic {...props} />;
+}
+
+function FinishPic({ p, className, children }: { p: Product; className: string; children?: ReactNode }) {
+  const kind = wallKindOf(p);
+  return (
+    <span className={`${className} finish-pic ${kind}${p.relief?.kind === 'soft' ? ' soft' : ''}`} style={{ backgroundColor: p.texture.kind === 'wood' ? p.texture.light : p.texture.base, backgroundImage: p.maps ? `url(${p.maps.color})` : undefined, '--back': p.relief?.kind === 'ribs' ? (p.relief.baseHex ?? 'rgb(var(--black-rgb) / 0.22)') : undefined } as CSSProperties}>
+      {children}
+    </span>
+  );
+}
+
+function TilePic(props: { p: Product; className: string; badge?: boolean; children?: ReactNode }) {
   const url = useSwatch(props.p);
   const [shot, setShot] = useState(true);
   const b = brandOf(props.p);
@@ -72,7 +88,7 @@ function TileCard(props: { p: Product; i: number; on: boolean; onPick: () => voi
         type="button"
         className="shop-pick"
         aria-pressed={props.on}
-        aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`}
+        aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.per[p.pack ?? 'box']}${props.on ? ` · ${T.shop.details}` : ''}`}
         // pressed it sinks (a moment late: a finger about to slide the strip must not press it), let go it springs;
         // what it does waits a frame so the spring is under way first (laying a tile is heavy work)
         {...CARD_PRESS}
@@ -87,7 +103,7 @@ function TileCard(props: { p: Product; i: number; on: boolean; onPick: () => voi
           </b>
           <span className="shop-sub num">
             {T.baht(pricePerBox(p))}
-            <small>{T.perBox}</small>
+            <small>{T.per[p.pack ?? 'box']}</small>
           </span>
         </span>
       </button>
@@ -114,7 +130,7 @@ function LookItem(props: { p: Product; big: boolean; on: boolean; onPick: () => 
       type="button"
       className={`lb-item${props.big ? ' big' : ''}${props.on ? ' on' : ''}`}
       aria-pressed={props.on}
-      aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.perBox}${props.on ? ` · ${T.shop.details}` : ''}`}
+      aria-label={`${p.name} ${T.baht(pricePerBox(p))}${T.per[p.pack ?? 'box']}${props.on ? ` · ${T.shop.details}` : ''}`}
       onClick={props.on ? props.onInfo : props.onPick}
     >
       <Pic p={p} className="lb-pic" badge={false} />
@@ -125,10 +141,10 @@ function LookItem(props: { p: Product; big: boolean; on: boolean; onPick: () => 
         </b>
         <span className="lb-price num">
           {T.baht(pricePerBox(p))}
-          <small>{T.perBox}</small>
+          <small>{T.per[p.pack ?? 'box']}</small>
         </span>
         <span className="lb-meta">
-          {T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}&ensp;{T.finish[p.finish]}
+          {wallKindOf(p) !== 'coat' && <>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}&ensp;</>}{T.finish[p.finish]}
         </span>
       </span>
     </button>
@@ -157,6 +173,10 @@ export function ShopSheet(props: {
   onClose: () => void;
   /** What is being tiled: a wall's shop has the wall tiles first (Tai 2026-12-19), and no words over the strip (its tools are there). */
   on?: UsedOn;
+  /** The group it opens on with nothing chosen yet (a bathroom its tiles, a living room its slats). */
+  startLook?: ShopLook;
+  /** Goes before the groups in the row over a wall's strip. */
+  lead?: ReactNode;
   /** Going (its leaving look, a moment before it is gone; ui/Presence.tsx): the cards drop away, nothing answers. */
   leaving?: boolean;
 }) {
@@ -165,7 +185,7 @@ export function ShopSheet(props: {
   const LOOKS = shopLooks(shopCatalog().products, on);
   const [view, setView] = useState<View>({ at: 'tiles' });
   // always one look (a swipe goes from it to the next): the room's tile's, else wood
-  const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, on, look: current ? lookOf(current) : LOOKS[0] }));
+  const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, on, look: current ? lookOf(current, on) : props.startLook && LOOKS.includes(props.startLook) ? props.startLook : LOOKS[0] }));
   // which way the last look change went, for the strip's slide in
   const [went, setWent] = useState<'up' | 'down' | null>(null);
   // the whole catalog, in the middle of the screen (Tai 2026-12-11): what a pull past the strip's start opens
@@ -339,6 +359,14 @@ export function ShopSheet(props: {
   // the filter, "not tiled") is a slide to the left away
   const stripRef = useRef<HTMLDivElement>(null);
   const onStrip = !full;
+  // the wall group shown, in sight in its row
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = tabsRef.current, tab = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!row || !tab) return;
+    const r = row.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    if (t.left < r.left + 12 || t.right > r.right - 12) row.scrollTo({ left: row.scrollLeft + t.left - r.left - (r.width - t.width) / 2, behavior: 'smooth' });
+  }, [f.look]);
   useLayoutEffect(() => {
     const s = stripRef.current;
     if (!s) return;
@@ -466,14 +494,14 @@ export function ShopSheet(props: {
           <div className="shop-detail-text">
             <b className="shop-price-big num">
               {T.baht(pricePerBox(p))}
-              <small>{T.perBox}</small>
+              <small>{T.per[p.pack ?? 'box']}</small>
             </b>
-            {boxes > 0 && <span className="shop-room">{T.shop.forRoom(boxes, T.baht(boxes * pricePerBox(p)))}</span>}
+            {boxes > 0 && on === 'floor' && <span className="shop-room">{T.shop.forRoom(boxes, T.baht(boxes * pricePerBox(p)))}</span>}
             <div className="shop-facts">
-              <span>{T.shop.boxHolds(p.pcsPerBox, p.m2PerBox)}</span>
-              <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>
+              <span>{wallKindOf(p) === 'tile' ? T.shop.boxHolds(p.pcsPerBox, p.m2PerBox) : T.walls.covers(String(p.m2PerBox))}</span>
+              {wallKindOf(p) !== 'coat' && <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>}
               <span>{T.finish[p.finish]}</span>
-              <span>{T.shop.thick(p.thicknessMm)}</span>
+              {!isSkin(wallKindOf(p)) && <span>{T.shop.thick(p.thicknessMm)}</span>}
               {!!p.leadDays && <span>{T.shop.orderIn(p.leadDays)}</span>}
             </div>
             <button type="button" className="shop-link" onClick={() => setView({ at: 'brand', id: b.id })}>
@@ -510,9 +538,9 @@ export function ShopSheet(props: {
       body = LOOKS.map((v) => {
         const items = shopList(shopCatalog().products, { ...NO_FILTER, on, look: v });
         return items.length ? (
-          <section key={v} className="cat-sec" aria-label={v === 'wall' ? T.walls.tiles : T.looks[v]}>
+          <section key={v} className="cat-sec" aria-label={on === 'wall' ? T.shop.looks[v] : T.looks[v as Look]}>
             <header className="lb-head">
-              <h3>{v === 'wall' ? T.walls.tiles : T.looks[v]}</h3>
+              <h3>{on === 'wall' ? T.shop.looks[v] : T.looks[v as Look]}</h3>
               <span>{T.shop.count(items.length)}</span>
             </header>
             {lookbook(items)}
@@ -568,9 +596,24 @@ export function ShopSheet(props: {
         {/* the looks, quietly (Tai 2026-12-11: the capsule was clutter): a few words for two seconds when the strip
             opens or the look changes, then only three dots at the left edge, the look shown the long one, in the
             order a swipe goes (up: the one below) */}
-        <span key={`hint-${f.look}`} className={on === 'wall' ? 'sr-only' : 'shop-hint'} aria-live="polite">
-          {T.shop.swipeLooks(T.shop.looks[f.look as ShopLook])}
-        </span>
+        {on === 'wall' ? (
+          // a wall's groups by name (Tai 2026-12-19: wallpaper, slats and the rest): six kinds of thing, not three looks
+          // of one, so they are read and tapped, not found by swiping (a swipe up or down still goes through them)
+          <div className="wall-tools" ref={tabsRef}>
+            {props.lead}
+            <div className="wall-groups" role="tablist" aria-label={T.walls.tiles}>
+              {LOOKS.map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={v === f.look} onClick={() => look(v, LOOKS.indexOf(v) > LOOKS.indexOf(f.look as ShopLook) ? 'up' : 'down')}>
+                  {T.shop.looks[v]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <span key={`hint-${f.look}`} className="shop-hint" aria-live="polite">
+            {T.shop.swipeLooks(T.shop.looks[f.look as ShopLook])}
+          </span>
+        )}
         <span className="shop-dots" aria-hidden="true" style={pull ? { opacity: Math.max(0, 1 - 3 * pull) } : undefined}>
           {LOOKS.map((v) => (
             <i key={v} className={v === f.look ? 'on' : undefined} />

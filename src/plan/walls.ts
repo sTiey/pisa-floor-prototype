@@ -69,6 +69,9 @@ export const HALF_WALL_MM = 1200;
 export const COUNTER_MM = { from: 850, high: 600 } as const;
 /** The least height worth tiling. */
 export const MIN_BAND_MM = 100;
+/** A tile this long is a board or a roll: it stands on the floor and is laid from a corner, cut where it ends, never shifted to share the cut out. */
+export const BOARD_MM = 2000;
+const isBoard = (t: TileSize) => t.lengthMm > BOARD_MM;
 /** How close to a wall a column or a fitted cabinet stands to cover it. */
 const FLUSH_MM = 10;
 /** What stands against a wall covers it this high (as drawn); a stair is left out (its wall is counted whole). */
@@ -172,7 +175,7 @@ export function bandOf(w: WallTile, ceiling: number, tile: TileSize): Band | nul
   if (w.band) {
     from = w.band === 'half' ? 0 : COUNTER_MM.from;
     const want = w.band === 'half' ? HALF_WALL_MM : COUNTER_MM.high;
-    const c = courses(w.finish, tile), J = w.finish.jointMm;
+    const c = isBoard(tile) ? null : courses(w.finish, tile), J = w.finish.jointMm;
     const high = c ? Math.max(1, Math.round((want + J) / (c.high + J))) * (c.high + J) - J : want;
     to = Math.min(from + high, ceiling);
   }
@@ -194,13 +197,14 @@ function rowOrigin(courseMm: number, joint: number, lo: number, hi: number, whol
 }
 
 /**
- * Setting out (docs/research/2026-12-19-wall-tile-patterns.md): no cut under half a tile where that can be, and a
+ * Setting out of a board: see BOARD_MM. Of tiles (docs/research/2026-12-19-wall-tile-patterns.md): no cut under half a tile where that can be, and a
  * whole tile at an edge that shows. Rows: floor to ceiling, whole at the floor, or cut evenly at both ends; from
  * the floor part way up, whole at the top; off the floor, whole at the bottom. Columns: centred on the wall, on a
  * tile or on a joint, whichever leaves the wider end pieces. Walls tiled to one height get one set of rows.
  */
 export function wallOrigin(f: Finish, tile: TileSize, len: number, band: Band, ceiling: number): Pt {
   const J = f.jointMm, c = courses(f, tile);
+  if (c && isBoard(tile)) return { x: f.start === 'center' ? len / 2 : -J / 2, y: band.from - J / 2 };
   if (!c) return { x: f.start === 'corner' ? 0 : len / 2, y: band.from };
   const y = rowOrigin(c.high, J, band.from, band.to, band.from > 0.5 ? 'low' : band.to < ceiling - 0.5 ? 'high' : 'even');
   const P = c.wide + J;

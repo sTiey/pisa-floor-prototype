@@ -2,25 +2,27 @@
  * Every on-screen word lives here. Words are trade terms Thai tilers and the big retailers use;
  * they still go through the Gemini word review (vault rule) before this ships in Pisa.
  */
-import type { Look } from './catalog/types';
+import type { Look, PackUnit } from './catalog/types';
+import type { ShopLook } from './ui/shop';
 import type { PatternId, StartMode } from './engine/types';
 
 export const T = {
   viewRoom: 'ภาพ 3D',
   // Tai 2026-12-10: five steps (his words)
   // (Tai 2026-12-19: the walls in two steps of their own, like the floor's; the floor's named as the floor's)
-  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้องพื้น', 'แพทเทิร์นพื้น', 'กระเบื้องผนัง', 'แพทเทิร์นผนัง', 'สรุปราคา'],
+  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้องพื้น', 'แพทเทิร์นพื้น', 'วัสดุผนัง', 'แพทเทิร์นผนัง', 'สรุปราคา'],
   // ---- the walls (2026-12-19, not yet through the Gemini word round)
   walls: {
     tap: 'แตะผนังที่อยากปู',
     tapPattern: 'แตะผนังที่อยากเปลี่ยน',
     painted: 'ผนังทาสี',
     whole: 'ทั้งห้อง',
-    off: 'เอากระเบื้องผนังออก',
+    off: 'เอาวัสดุผนังออก',
     skip: 'ข้าม',
     toPattern: 'แพทเทิร์น', // the bar's button: the step's full name cut the room's name short at 360 px
     wallN: (n: number) => `ผนัง ${n}`,
-    tiles: 'กระเบื้องผนัง',
+    tiles: 'วัสดุผนัง',
+    covers: (m2: string) => `ครอบคลุม ${m2} ตร.ม.`,
     /** Sets of walls (one tile in one room) whose pattern is not set yet. */
     left: (n: number) => `เหลือ ${n} ชุด`,
     patternNotSet: (rooms: string) => `ยังไม่ได้เลือกแพทเทิร์นผนัง: ${rooms}`,
@@ -37,6 +39,8 @@ export const T = {
       herringBlock: 'ก้างปลาฉาก',
       basket: 'ตะกร้าสาน',
       diagonal: 'ทแยง',
+      up: 'แนวตั้ง',
+      flat: 'แนวนอน',
     },
     warnHalf: 'แผ่นยาวเกิน 38 ซม. ควรเหลื่อมไม่เกิน 1/3 แผ่น (ปูเหลื่อมครึ่งจะเห็นขอบสูงต่ำ)',
     starts: { auto: 'อัตโนมัติ', center: 'กลางผนัง', corner: 'มุมผนัง' } satisfies Record<StartMode, string>,
@@ -219,6 +223,7 @@ export const T = {
   sizeCm: (l: number, w: number) => `${w / 10} × ${l / 10} ซม.`,
   perM2: '/ตร.ม.',
   perBox: '/กล่อง',
+  per: { box: '/กล่อง', pack: '/แพ็ก', sheet: '/แผ่น', roll: '/ม้วน', can: '/ถัง' } satisfies Record<PackUnit, string>,
   finish: { polished: 'ขัดเงา', gloss: 'ผิวมัน', matte: 'ผิวด้าน', structured: 'ผิวหยาบ' },
 
   // the tile shop (Tai 2026-12-08): look at the tiles; a brand is one filter, and has its own page
@@ -226,7 +231,7 @@ export const T = {
     /** Days to order a tile in (not yet through the Gemini word round). */
     orderIn: (n: number) => `สั่งได้ใน ${n} วัน`,
     byTile: 'ลาย',
-    looks: { wall: 'ผนัง', wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ' } satisfies Record<Look | 'wall', string>,
+    looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ', slat: 'ระแนง', sheet: 'แผ่น', roll: 'วอลเปเปอร์', coat: 'สี·ปูน', tile: 'กระเบื้อง', floor: 'กระเบื้องพื้น' } satisfies Record<ShopLook, string>,
     all: 'ทั้งหมด',
     filter: 'ตัวกรอง',
     seeAll: 'ดูทั้งหมด',

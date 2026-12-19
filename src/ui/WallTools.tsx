@@ -10,9 +10,10 @@ export interface WallTool {
 }
 
 /** What can be set for the wall picked, in a row over the tile strip (spec 2026-12-19 §8): the whole room with it, and so on. */
-export function WallTools(props: { label: string; tools: WallTool[] }) {
+/** `bare`: the buttons alone, inside the strip's own row. */
+export function WallTools(props: { label: string; tools: WallTool[]; bare?: boolean }) {
   return (
-    <div className="wall-tools" role="toolbar" aria-label={props.label}>
+    <div className={props.bare ? 'wall-lead' : 'wall-tools'} role="toolbar" aria-label={props.label}>
       {props.tools.map((t) => (
         <button key={t.key} type="button" aria-pressed={t.pressed} onClick={t.onClick}>
           <t.icon size={16} aria-hidden="true" />

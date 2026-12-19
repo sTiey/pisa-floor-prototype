@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
 import { insideRoom } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
-import type { Product } from '../catalog/types';
+import type { Product, Relief } from '../catalog/types';
 import { SHEET_LINES_PX } from '../ui/steps';
 import { SIDE_DOT_PX } from '../ui/gripLayout';
 import { bbox, nestHoles, pointInPolygon, polygonArea, rotate, signedArea } from '../engine/geometry';
@@ -21,7 +21,8 @@ import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
 import { CEILING_MM, ceilingOf, DOOR_H_MM, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
 import { wallFaces, type WallFace, type WallPart } from '../plan/walls';
-import { cutPlanes, faceMatrix, piecesOf } from './wallTiles';
+import { isSkin, wallKindOf } from '../catalog/wallKinds';
+import { cutPlanes, faceMatrix, piecesOf, ribsOf } from './wallTiles';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
@@ -1580,7 +1581,9 @@ export class FloorScene {
     const t = p.thicknessMm / 1000;
     const L = p.tile.lengthMm, W = p.tile.widthMm;
     // a tile's edge is rounded (two steps), wide enough to catch the light along every joint (Tai 2026-12-09)
-    const bevel = p.rectified ? 0.0015 : 0.0025;
+    // (an upholstered panel's is its padding, rounded right over)
+    const soft = p.relief?.kind === 'soft' ? p.relief.softMm / 1000 : 0;
+    const bevel = soft || Math.min(p.rectified ? 0.0015 : 0.0025, t / 3);
     const real = p.maps;
     const byFace: THREE.BufferGeometry[][] = Array.from({ length: real ? 1 : p.faces }, () => []);
     for (const piece of layout.pieces) {
@@ -1599,7 +1602,7 @@ export class FloorScene {
         bevelThickness: bevel,
         bevelSize: bevel,
         bevelOffset: -bevel,
-        bevelSegments: 2,
+        bevelSegments: soft ? 8 : 2,
         curveSegments: 1,
         UVGenerator: {
           generateTopUV: (_g, v, a, b, c) => [a, b, c].map((i) => toUV(v[i * 3], v[i * 3 + 1])),
@@ -1615,6 +1618,31 @@ export class FloorScene {
       for (const g of list) g.dispose();
       return merged;
     });
+  }
+
+  /** A slatted board's ribs, each reading its own part of the material along its grain. */
+  private ribGeometry(layout: Layout, p: Product, r: Extract<Relief, { kind: 'ribs' }>): THREE.BufferGeometry | null {
+    const depth = (p.thicknessMm - r.baseMm) / 1000, bevel = 0.0022, size = p.maps?.sizeMm ?? 1000;
+    const all = layout.pieces.flatMap((piece) =>
+      ribsOf(piece, p.tile, r.count, r.gapMm).flatMap(({ outer, holes, rib }) => {
+        const shape = new THREE.Shape(cleanPolygon(outer).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000)));
+        if (cleanPolygon(outer).length < 3) return [];
+        shape.holes = holes.map((h) => new THREE.Path(cleanPolygon(h).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000))));
+        const at = (x: number, y: number) => new THREE.Vector2(...surfaceUV(rotate({ x: x * 1000 - piece.cx, y: y * 1000 - piece.cy }, -piece.rotDeg), p.tile, size, piece.key * 31 + rib));
+        const g = new THREE.ExtrudeGeometry(shape, {
+          depth: depth - bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 1,
+          UVGenerator: {
+            generateTopUV: (_g, v, a, b, c) => [a, b, c].map((i) => at(v[i * 3], v[i * 3 + 1])),
+            generateSideWallUV: (_g, v, a, b, c, d) => [a, b, c, d].map((i) => at(v[i * 3], v[i * 3 + 1])),
+          },
+        });
+        return [g];
+      }),
+    );
+    if (!all.length) return null;
+    const merged = mergeGeometries(all);
+    for (const g of all) g.dispose();
+    return merged;
   }
 
   /** `n` materials for one face of a tile (a wall's pieces are each cut off at their own height, so each has its own). */
@@ -1742,12 +1770,30 @@ export class FloorScene {
         if (whole) stand(whole, this.fullTiles).layers.set(UNSEEN);
       };
       const n = on.length + 1;
-      put(new THREE.ShapeGeometry(regionShapes(region)), Array.from({ length: n }, () => this.groutMaterial(it.groutHex)), t - 0.0012);
-      this.tileGeometries(it.layout, it.product).forEach((g, f) => g && put(g, this.tileMaterials(it.product, f, n), 0));
+      const kind = wallKindOf(it.product), relief = it.product.relief;
+      const flat = () => new THREE.ShapeGeometry(regionShapes(region));
+      if (isSkin(kind)) {
+        // wallpaper and paint: one skin over the wall, its picture running on across it from the left end and the
+        // floor (a roll is as wide as its picture, so the strips meet in pattern)
+        const g = flat(), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), size = (it.product.maps?.sizeMm ?? 1000) / 1000;
+        for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / size, pos.getY(i) / size);
+        put(g, this.tileMaterials(it.product, 0, n), 0.001);
+      } else if (relief?.kind === 'ribs') {
+        // slats: their back over the whole wall, the ribs standing on it
+        const base = relief.baseMm / 1000;
+        const backs = relief.baseHex ? Array.from({ length: n }, () => new THREE.MeshStandardMaterial({ color: relief.baseHex, roughness: 0.95 })) : this.tileMaterials(it.product, 0, n);
+        put(flat(), backs, base);
+        const g = this.ribGeometry(it.layout, it.product, relief);
+        if (g) put(g, this.tileMaterials(it.product, 0, n), base);
+      } else {
+        put(flat(), Array.from({ length: n }, () => this.groutMaterial(it.groutHex)), Math.max(0.0008, t - 0.0012));
+        this.tileGeometries(it.layout, it.product).forEach((g, f) => g && put(g, this.tileMaterials(it.product, f, n), 0));
+      }
       if (showCuts) for (const m of this.cutMarks(it.layout)) put(m.geometry, on.map(() => (m.material as THREE.Material).clone()), t + 0.002);
     }
     // no skirting on a wall tiled from the floor, as the quote has none there
-    this.tiledFeet = new Set(items.filter((it) => it.part.band.from < 1).flatMap((it) => it.part.face.edges.map((e) => `${it.part.face.roomId}:${e}`)));
+    // (wallpaper and paint go down behind it)
+    this.tiledFeet = new Set(items.filter((it) => it.part.band.from < 1 && !isSkin(wallKindOf(it.product))).flatMap((it) => it.part.face.edges.map((e) => `${it.part.face.roomId}:${e}`)));
     this.layFeet();
     if (!this.groups.length && items.length) {
       const main = items.reduce((m, it) => (it.part.region.areaMm2 > m.part.region.areaMm2 ? it : m));

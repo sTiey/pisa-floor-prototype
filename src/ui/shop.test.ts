@@ -4,10 +4,10 @@ import { brands, products } from '../catalog/demo';
 import { boxesFor, brandLine, filterCount, lookOf, lookRows, NO_FILTER, shopList, shopLooks, sizeKey, sizeOptions } from './shop';
 
 describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filter)', () => {
-  test('the demo shop has five brands, twenty floor tiles and four wall tiles', () => {
+  test('the demo shop has five brands, twenty floor tiles, four wall tiles and the other wall finishes', () => {
     expect(brands).toHaveLength(5);
     expect(products.filter((p) => p.usedOn === 'floor')).toHaveLength(20);
-    expect(products.filter((p) => p.usedOn === 'wall')).toHaveLength(4);
+    expect(products.filter((p) => p.materialType === 'wall-ceramic')).toHaveLength(4);
   });
 
   test('no filter: every tile, cheapest first', () => {
@@ -16,15 +16,20 @@ describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filte
     for (let i = 1; i < list.length; i++) expect(pricePerBox(list[i])).toBeGreaterThanOrEqual(pricePerBox(list[i - 1]));
   });
 
-  test('a floor is offered no wall tile; a wall its own first, then the floor tiles', () => {
+  test('a floor is offered nothing made for walls; a wall, group by group, everything', () => {
     const floor = shopLooks(products, 'floor').flatMap((look) => shopList(products, { ...NO_FILTER, look }));
     expect(floor).toHaveLength(20);
     expect(floor.every((p) => p.usedOn === 'floor')).toBe(true);
-    expect(shopLooks(products, 'wall')).toEqual(['wall', 'wood', 'stone', 'plain']);
-    expect(shopList(products, { ...NO_FILTER, on: 'wall', look: 'wall' }).map(lookOf)).toEqual(['wall', 'wall', 'wall', 'wall']);
-    expect(shopList(products, { ...NO_FILTER, on: 'wall' })).toHaveLength(24);
-    // a shop with no wall tiles still has its floor tiles for the wall
-    expect(shopLooks(products.filter((p) => p.usedOn === 'floor'), 'wall')).toEqual(['wood', 'stone', 'plain']);
+    const looks = shopLooks(products, 'wall');
+    expect(looks).toEqual(['slat', 'sheet', 'roll', 'coat', 'tile', 'floor']);
+    for (const look of looks) {
+      const group = shopList(products, { ...NO_FILTER, on: 'wall', look });
+      expect(group.length).toBeGreaterThanOrEqual(3);
+      expect(group.every((p) => lookOf(p, 'wall') === look)).toBe(true);
+    }
+    expect(looks.flatMap((look) => shopList(products, { ...NO_FILTER, on: 'wall', look }))).toHaveLength(products.length);
+    // a shop that sells floor tiles only: a wall may still take them
+    expect(shopLooks(products.filter((p) => p.usedOn === 'floor'), 'wall')).toEqual(['floor']);
   });
 
   test('a look, brands and sizes narrow it; dearest first turns it round', () => {

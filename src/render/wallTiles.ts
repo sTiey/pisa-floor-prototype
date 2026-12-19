@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import type { Pt } from '../engine/types';
+import { FillRule, intersect } from 'clipper2-ts';
+import { nestHoles, rotate, signedArea } from '../engine/geometry';
+import { fromClip, toClip } from '../engine/region';
+import type { Piece, Polygon, Pt, TileSize } from '../engine/types';
 import type { WallFace } from '../plan/walls';
 
 /*
@@ -54,4 +57,24 @@ export function cutPlanes(f: WallFace, s: Stretch): THREE.Plane[] {
     ...(s.x0 > 1 ? [new THREE.Plane().setFromNormalAndCoplanarPoint(along, at(s.x0))] : []),
     ...(s.x1 < f.len - 1 ? [new THREE.Plane().setFromNormalAndCoplanarPoint(along.clone().negate(), at(s.x1))] : []),
   ];
+}
+
+/**
+ * A ribbed board's ribs (catalog Relief): `count` of them across its width, half a gap at each edge so the gaps
+ * run on evenly from board to board. Each is what is left of it once the board is cut round a door or at the
+ * ceiling: an outline with its holes, in the wall's plane (mm).
+ */
+export function ribsOf(piece: Piece, tile: TileSize, count: number, gapMm: number): { outer: Polygon; holes: Polygon[]; rib: number }[] {
+  const pitch = tile.widthMm / count, L = tile.lengthMm / 2;
+  const ccw = (p: Polygon) => (signedArea(p) < 0 ? [...p].reverse() : p);
+  const board = [piece.poly, ...(piece.extra ?? [])].map((p) => toClip(ccw(p))).concat((piece.holes ?? []).map((h) => toClip([...ccw(h)].reverse())));
+  return Array.from({ length: count }, (_, rib) => {
+    const v0 = -tile.widthMm / 2 + rib * pitch + gapMm / 2, v1 = v0 + pitch - gapMm;
+    const strip = [[-L, v0], [L, v0], [L, v1], [-L, v1]].map(([x, y]) => {
+      const q = rotate({ x, y }, piece.rotDeg);
+      return { x: q.x + piece.cx, y: q.y + piece.cy };
+    });
+    const res = intersect([toClip(ccw(strip))], board, FillRule.NonZero).map(fromClip);
+    return nestHoles(res.filter((p) => signedArea(p) > 0), res.filter((p) => signedArea(p) < 0)).map((x) => ({ ...x, rib }));
+  }).flat();
 }

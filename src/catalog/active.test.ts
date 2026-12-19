@@ -7,7 +7,7 @@ afterEach(() => setCatalog(demoCatalog));
 describe('the catalogue in use', () => {
   test('starts as the sample shop', () => {
     expect(catalog().shop.id).toBe('sample');
-    expect(catalog().products.length).toBe(24);
+    expect(catalog().products.length).toBe(demoCatalog.products.length);
   });
 
   test('another shop\'s catalogue, once set, is the one read', () => {

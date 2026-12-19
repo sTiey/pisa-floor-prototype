@@ -27,6 +27,8 @@ export function seedIfEmpty(db: DatabaseSync, root: string): void {
 }
 
 function seed(db: DatabaseSync, root: string) {
+  // the demo's wall finishes other than tiles have no formula to price them by yet: not in a real shop's list
+  const priced = demoCatalog.products.filter((p) => MATERIAL_TYPES.some((t) => t.id === p.materialType));
   if (empty(db, 'persons')) {
     const add = db.prepare('INSERT INTO persons (id, name, role, shop_id) VALUES (?, ?, ?, ?)');
     add.run('sp', 'พนักงาน SP Empire', 'sp', null);
@@ -45,7 +47,7 @@ function seed(db: DatabaseSync, root: string) {
   }
   if (empty(db, 'products')) {
     for (const b of demoCatalog.brands) brandIdFor(db, b.name, b);
-    for (const p of demoCatalog.products) insertProduct(db, 'sample', p, { status: 'live', issues: [] });
+    for (const p of priced) insertProduct(db, 'sample', p, { status: 'live', issues: [] });
     const lib = libraryFromCsv(readFileSync(path.join(root, 'data/reference_catalog.csv'), 'utf8'));
     for (const p of lib.products) {
       const brandId = brandIdFor(db, p.brand);
@@ -55,7 +57,7 @@ function seed(db: DatabaseSync, root: string) {
   for (const shop of ['sample', 'tk-homebase'])
     if (!db.prepare('SELECT 1 FROM shop_supplies WHERE shop_id = ?').get(shop)) setSupplies(db, shop, demoCatalog.supplies.accessories, demoCatalog.supplies.groutColors);
   if (empty(db, 'listings')) {
-    for (const p of demoCatalog.products) insertListing(db, 'sample', p.id, p.priceThb, 'live');
+    for (const p of priced) insertListing(db, 'sample', p.id, p.priceThb, 'live');
     const lib = db.prepare("SELECT id, list_price_thb FROM products WHERE owner = 'library' AND status = 'live' AND used_on = 'floor'").all() as { id: string; list_price_thb: number }[];
     for (const p of lib) insertListing(db, 'tk-homebase', p.id, p.list_price_thb, 'live');
   }

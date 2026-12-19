@@ -81,12 +81,25 @@ export interface Product {
   maps?: SurfaceMaps;
   /** Photos of the faces, one per face (cropped to the tile): the floor draws these when there are no `maps`. */
   faceImages?: string[];
+  /** Its face stands out (an inside wall's slats and soft panels); unset: flat. */
+  relief?: Relief;
+  /** What one is sold in; unset: a box. */
+  pack?: PackUnit;
   /** The shop card's picture (a close-up shot from the 3D scene). */
   cardImage?: string;
   /** Days to order it in; unset or 0 = in stock. */
   leadDays?: number;
   rules?: ProductRules;
 }
+
+export type PackUnit = 'box' | 'pack' | 'sheet' | 'roll' | 'can';
+
+/**
+ * ribs: `count` ribs across the board's width with `gapMm` between them, standing on a back `baseMm` thick
+ * (`baseHex`: the back's own colour, the dark felt behind wooden slats; unset: the board's material). soft: an
+ * upholstered panel, its edge rounded over `softMm`.
+ */
+export type Relief = { kind: 'ribs'; count: number; gapMm: number; baseMm: number; baseHex?: string } | { kind: 'soft'; softMm: number };
 
 /** One tileable piece of material, as images under public/, and how much real floor one image covers. */
 export interface SurfaceMaps {

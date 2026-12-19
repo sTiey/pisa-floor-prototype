@@ -959,9 +959,23 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 /* the wall picked, what goes with its tile (2026-12-19): small pills over the strip, floating like its cards */
 .wall-tools { display: flex; gap: var(--sp-2); pointer-events: auto; overflow-x: auto; margin: 0 calc(-1 * var(--sp-3)); padding: 4px var(--sp-3) 8px; scrollbar-width: none; }
 .wall-tools::-webkit-scrollbar { display: none; }
-.wall-tools button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: rgb(var(--white-rgb) / 0.94); color: var(--c-ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; box-shadow: var(--float-shadow); transition: background-color var(--dur-quick), color var(--dur-quick); }
-.wall-tools button::after { content: ''; position: absolute; inset: -4px 0; } /* 44 px for the finger */
-.wall-tools button[aria-pressed='true'] { background: var(--c-navy); color: var(--c-white); }
+.wall-tools > button, .wall-tools > .wall-lead > button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: rgb(var(--white-rgb) / 0.94); color: var(--c-ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; box-shadow: var(--float-shadow); transition: background-color var(--dur-quick), color var(--dur-quick); }
+.wall-tools > button::after, .wall-lead > button::after { content: ''; position: absolute; inset: -4px 0; } /* 44 px for the finger */
+.wall-tools > button[aria-pressed='true'], .wall-lead > button[aria-pressed='true'] { background: var(--c-navy); color: var(--c-white); }
+.wall-lead { display: contents; }
+/* a wall's groups: one floating pill of words, the one shown in navy */
+.wall-groups { flex: none; display: flex; padding: 0 4px; border-radius: var(--r-pill); background: rgb(var(--white-rgb) / 0.94); box-shadow: var(--float-shadow); }
+.wall-groups button { position: relative; min-height: 36px; padding: 0 10px; border: 0; background: none; color: var(--c-muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; transition: color var(--dur-quick); }
+.wall-groups button::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 2px; border-radius: var(--r-1); background: var(--c-navy); opacity: 0; transition: opacity var(--dur-quick); }
+.wall-groups button[aria-selected='true'] { color: var(--c-navy); }
+.wall-groups button[aria-selected='true']::after { opacity: 1; }
+.shop-float > .wall-tools { margin: 0; padding-bottom: 0; }
+/* a wall finish on its card: the material itself; slats with their grooves, a soft panel with its seams */
+.finish-pic { background-size: cover; background-position: center; }
+.finish-pic.slat::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, var(--back) 0 2px, transparent 2px 11px); }
+.finish-pic.slat { background-size: 220% 220%; }
+.finish-pic.soft::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 50% 0 / 2px 100% no-repeat, linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 0 50% / 100% 2px no-repeat; }
+.finish-pic.coat { background-size: 60%; }
 .shop-float { position: relative; min-width: 0; margin: -10px calc(-1 * var(--sp-3)) -12px; pointer-events: auto; }
 .shop-float > .shop-strip { min-width: 0; }
 /* the left gutter: edge 12 · dots 4 · 12 · first card (the dots on the bar's left edge); top and bottom alike, so
@@ -1117,6 +1131,12 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .deck.dragging .deck-card { transition: none; }
 .deck-pic { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .deck-drawn ~ .deck-name .deck-label { white-space: normal; } /* a wall's names run longer: two lines, not cut short */
+.deck-drawn .finish-pic { position: relative; display: block; width: 100%; height: 100%; }
+.finish-pic.slat.flat::before { background: repeating-linear-gradient(to bottom, var(--back) 0 2px, transparent 2px 11px); }
+.finish-pic.sheet::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
+.finish-pic.sheet.flat::before { background: repeating-linear-gradient(to bottom, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
+.shop-pic.sheet::before, .lb-pic.sheet::before, .shop-hero.sheet::before { content: none; }
+.shop-pic.sheet.soft::before, .lb-pic.sheet.soft::before, .shop-hero.sheet.soft::before { content: ''; }
 .deck-drawn svg { display: block; width: 100%; height: 100%; }
 .deck-card .shop-veil { height: 46%; }
 .deck-card[aria-pressed='true'] { box-shadow: var(--float-shadow-on); }

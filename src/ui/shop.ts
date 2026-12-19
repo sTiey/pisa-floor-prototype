@@ -1,24 +1,29 @@
 import { pricePerBox } from '../catalog/active';
+import { wallKindOf } from '../catalog/wallKinds';
 import type { Look, Product, UsedOn } from '../catalog/types';
 
 /** What narrows the tile shop: a look (the row of chips), and brands and sizes (behind the filter button). */
 export interface ShopFilter {
   /** What is being tiled: a floor takes floor tiles only; a wall takes wall tiles and floor tiles (spec 2026-12-19 §8). */
   on: UsedOn;
-  /** 'wall': the wall tiles, whatever they look like (a wall's first group); the looks are the floor tiles. */
   look: ShopLook | 'all';
   brands: string[];
   sizes: string[];
   sort: 'price-asc' | 'price-desc';
 }
 
-export type ShopLook = Look | 'wall';
+/** A wall's groups are what it can be finished with (catalog/wallKinds.ts): 'tile' the wall tiles, 'floor' the floor tiles, which may go on a wall too. */
+export type WallLook = 'slat' | 'sheet' | 'roll' | 'coat' | 'tile' | 'floor';
+export type ShopLook = Look | WallLook;
 
-/** Which groups the shop has for a floor or a wall, in the order a swipe goes; a wall's starts with the wall tiles, if the shop sells any. */
-export const shopLooks = (list: Product[], on: UsedOn): ShopLook[] => [...(on === 'wall' && list.some((p) => p.usedOn === 'wall') ? (['wall'] as const) : []), 'wood', 'stone', 'plain'];
+const FLOOR_LOOKS: Look[] = ['wood', 'stone', 'plain'];
+const WALL_LOOKS: WallLook[] = ['slat', 'sheet', 'roll', 'coat', 'tile', 'floor'];
 
-/** The group a tile is in. */
-export const lookOf = (p: Product): ShopLook => (p.usedOn === 'wall' ? 'wall' : p.look);
+/** The group a product is in, shopping for a floor (by its look) or for a wall (by what it is). */
+export const lookOf = (p: Product, on: UsedOn): ShopLook => (on === 'floor' ? p.look : p.usedOn === 'floor' ? 'floor' : wallKindOf(p));
+
+/** The groups the shop has for a floor or a wall, in the order a swipe goes: a wall's, only the ones this shop sells. */
+export const shopLooks = (list: Product[], on: UsedOn): ShopLook[] => (on === 'floor' ? FLOOR_LOOKS : WALL_LOOKS.filter((l) => list.some((p) => lookOf(p, 'wall') === l)));
 
 export const NO_FILTER: ShopFilter = { on: 'floor', look: 'all', brands: [], sizes: [], sort: 'price-asc' };
 
@@ -37,7 +42,7 @@ export function sizeOptions(list: Product[]): string[] {
 export function shopList(list: Product[], f: ShopFilter): Product[] {
   const dir = f.sort === 'price-asc' ? 1 : -1;
   return list
-    .filter((p) => (f.look === 'all' ? f.on === 'wall' || p.usedOn === 'floor' : lookOf(p) === f.look) && (!f.brands.length || f.brands.includes(p.brandId)) && (!f.sizes.length || f.sizes.includes(sizeKey(p))))
+    .filter((p) => (f.on === 'wall' || p.usedOn === 'floor') && (f.look === 'all' || lookOf(p, f.on) === f.look) && (!f.brands.length || f.brands.includes(p.brandId)) && (!f.sizes.length || f.sizes.includes(sizeKey(p))))
     .sort((a, b) => dir * (pricePerBox(a) - pricePerBox(b)));
 }
 
