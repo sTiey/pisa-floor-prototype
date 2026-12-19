@@ -150,6 +150,8 @@ export function cleanOpenings(plan: Plan): Plan {
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
 
+/** The number a room just added goes by until it is named. */
+export const freshName = (plan: Plan) => nextName(plan);
 function nextName(plan: Plan): number {
   let n = plan.rooms.length + 1;
   while (plan.rooms.some((r) => r.name === T.roomN(n))) n++;
@@ -199,6 +201,9 @@ export function addRoom(plan: Plan, roomId: string, edge: number, as?: { preset:
 /** Removes a room and the openings into it. The last room stays. */
 export function removeRoom(plan: Plan, roomId: string): Plan {
   if (plan.rooms.length <= 1 || !plan.rooms.some((r) => r.id === roomId)) return plan;
+  // a balcony with a rail goes with the room it opens off
+  const hung = plan.rooms.find((r) => r.rail && plan.openings.some((o) => o.roomA === roomId && o.roomB === r.id));
+  if (hung) return plan.rooms.length <= 2 ? plan : removeRoom(removeRoom(plan, hung.id), roomId);
   // the rooms of its kind left are numbered again (one left: no number)
   return tidyNames({
     ...plan,

@@ -1,6 +1,7 @@
 import { loadProject } from '../project/storage';
 import { fromV1 } from './migrate';
 import { cleanOpenings } from './adjacency';
+import { validPlacedBalcony, validPlacedStair } from '../rail/design';
 import { tidyNames } from './names';
 import { isSimpleOrthogonal, validRoomShape } from './poly';
 import { CEILING_RANGE_MM, DOOR_WINDOW_MODELS, type Plan } from './types';
@@ -68,10 +69,23 @@ function loadSaved(s: Pick<Storage, 'getItem'>): Plan | null {
     // (openings brought up to today's rules: a door out of the house is Pisa's one size, 2026-12-11)
     // (and windows taken out while they are put away: DOOR_WINDOW_MODELS)
     const q = !validPlan(p) || DOOR_WINDOW_MODELS ? p : { ...p, openings: p.openings.filter((o) => o.kind !== 'window') };
-    return validPlan(p) ? tidyNames(cleanOpenings(q)) : null;
+    return validPlan(p) ? tidyNames(cleanOpenings(knownRails(q))) : null;
   } catch {
     return null;
   }
+}
+
+/** Rails this build cannot draw taken off: the balcony keeps its floor, the stair goes (its steps were the rail's). */
+function knownRails(p: Plan): Plan {
+  return {
+    ...p,
+    rooms: p.rooms.map((r) => {
+      const obstacles = r.obstacles.filter((o) => !o.rail || validPlacedStair(o.rail));
+      if (!r.rail || validPlacedBalcony(r.rail)) return obstacles.length === r.obstacles.length ? r : { ...r, obstacles };
+      const { rail: _gone, ...rest } = r;
+      return { ...rest, obstacles };
+    }),
+  };
 }
 
 export function savePlan(s: Pick<Storage, 'setItem'>, p: Plan): void {

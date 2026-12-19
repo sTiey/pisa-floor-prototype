@@ -24,6 +24,8 @@ import { addHole, moveSplit, pushEdge, removeHole, splitEdge } from './edit';
 import { floorGroups, roomShares } from './floors';
 import { edgeCount, edgeGeom, validRoomShape } from './poly';
 import { defaultFinish, newId, newPlan, newRoom, type Plan, type WallTile } from './types';
+import { BALCONY_RAILS, runsOf, STAIR_RAILS, STANDARD_LOOK, type PlacedBalcony, type PlacedStair, type RailShape } from '../rail/design';
+import { balconyFrame, changeBalcony, changeStair, dragBalcony, moveStair, placeBalcony, placeStair, railOf, setRailLength, stairFits } from './rails';
 import { setWalls } from './wallEdit';
 import { layWall, wallGroups } from './walls';
 
@@ -67,6 +69,15 @@ function check(p: Plan): string[] {
       if (!sh.some((s) => side(s).from <= o.offsetMm + 0.5 && side(s).to >= o.offsetMm + o.widthMm - 0.5)) bad.push('opening between rooms is not on their shared wall');
     }
   }
+  // a rail's stair whole on its room's floor; a balcony the size its rail makes it, on a wall of the house, its doorway in
+  for (const r of p.rooms) {
+    for (const o of r.obstacles) if (o.rail && !stairFits(r, o, false)) bad.push('a stair with a rail is not on its floor');
+    if (!r.rail) continue;
+    const f = balconyFrame(p, r.id), b = r.poly.map((q) => [q.x, q.y]), W = Math.max(...b.map((q) => q[0])) - Math.min(...b.map((q) => q[0])), D = Math.max(...b.map((q) => q[1])) - Math.min(...b.map((q) => q[1]));
+    if (!f?.host) bad.push('a balcony hangs on no wall');
+    else if (Math.abs((f.out.x ? D : W) - f.floor.w) > 1 || Math.abs((f.out.x ? W : D) - f.floor.d) > 1) bad.push('a balcony is not the size of its rail');
+    if (!p.openings.some((o) => o.roomB === r.id)) bad.push('a balcony has no way out to it');
+  }
   // each tiled wall on an edge the room has, one tile to an edge
   for (const r of p.rooms) {
     const at = (r.walls ?? []).map((w) => w.edge);
@@ -82,12 +93,36 @@ function wallLook(r: () => number): Omit<WallTile, 'edge'> {
   return k < 0.5 ? { fromMm: 0, toMm: null, finish } : k < 0.7 ? { fromMm: 0, toMm: null, band: 'half', finish } : k < 0.85 ? { fromMm: 0, toMm: null, band: 'counter', finish } : { fromMm: Math.round(r() * 1500), toMm: 1600 + Math.round(r() * 1000), finish };
 }
 
+const runs = (r: () => number, shape: RailShape) => Array.from({ length: runsOf(shape) }, (_, k) => Math.round(k === 1 && /^(U_STAIR|U_STEP|OPEN_WELL)$/.test(shape) ? 10 + r() * 150 : 60 + r() * 240));
+const aStair = (r: () => number): PlacedStair => {
+  const shape = STAIR_RAILS[Math.floor(r() * 5)];
+  return { shape, lengths: runs(r, shape), look: STANDARD_LOOK, widthMm: 800 + Math.round(r() * 60) * 10, turn: r() < 0.5 ? 'LEFT' : 'RIGHT', rot: Math.floor(r() * 4) as 0 };
+};
+const aBalcony = (r: () => number): PlacedBalcony => {
+  const shape = BALCONY_RAILS[Math.floor(r() * 3)];
+  return { shape, lengths: runs(r, shape), look: { ...STANDARD_LOOK, pillarCount: r() < 0.5 ? undefined : Math.floor(r() * 5) }, depthMm: 600 + Math.round(r() * 200) * 10, mirrored: r() < 0.5 };
+};
+/** A stair or a balcony with a rail put down. */
+function railStep(plan: Plan, roomId: string, edge: number, r: () => number): Plan {
+  if (r() < 0.5) return placeStair(plan, roomId, { x: r() * 5000, y: r() * 5000 }, aStair(r))?.plan ?? plan;
+  return placeBalcony(plan, roomId, edge, r() * 4000, aBalcony(r))?.plan ?? plan;
+}
+/** One already there given another length, another shape, moved or turned. */
+function railChange(plan: Plan, r: () => number): Plan {
+  const ids = plan.rooms.flatMap((x) => [...(x.rail ? [x.id] : []), ...x.obstacles.filter((o) => o.rail).map((o) => o.id)]);
+  if (!ids.length) return plan;
+  const id = ids[Math.floor(r() * ids.length)], rail = railOf(plan, id)!, k = r();
+  if (k < 0.5) return setRailLength(plan, id, { run: Math.floor(r() * rail.lengths.length) }, 10 + r() * 900).plan;
+  if ('rot' in rail) return (k < 0.75 ? changeStair(plan, id, r() < 0.5 ? aStair(r) : { rot: ((rail.rot + 1) % 4) as 0 }) : null) ?? moveStair(plan, id, r() * 6000 - 500, r() * 6000 - 500);
+  return (k < 0.65 ? dragBalcony(plan, id, Math.floor(r() * 4), Math.round(r() * 400 - 200) * 10) : changeBalcony(plan, id, k < 0.85 ? aBalcony(r) : {}, r() * 2000 - 1000)) ?? plan;
+}
+
 /** A plan as a person could build it, with what each step broke. */
 function randomPlan(seed: number): { plan: Plan; bad: string[] } {
   const r = rng(seed);
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
   const step = (lo: number, hi: number, s = 10) => lo + Math.round((r() * (hi - lo)) / s) * s;
-  const w2 = rng(seed + 1e6);
+  const w2 = rng(seed + 1e6), w3 = rng(seed + 2e6);
   let plan = newPlan();
   // some plans start from a hooked U, whose spur can be pushed shut onto the other arm
   if (r() < 0.25) plan = { ...plan, rooms: [newRoom(1, HOOK)] };
@@ -126,6 +161,7 @@ function randomPlan(seed: number): { plan: Plan; bad: string[] } {
       next = { ...plan, rooms: plan.rooms.map((x) => (x.id === room.id ? { ...x, obstacles: [...x.obstacles, o] } : x)) };
     } else if (op < 0.89) {
       next = addBalcony(plan, room.id, pick([{ x: 0, y: -1 }, { x: 1, y: 0 }, undefined]));
+      if (w3() < 0.8) next = railStep(plan, room.id, edge % room.poly.length, w3);
     } else if (op < 0.96) {
       // a whole finish, as the app makes (a new plan's room has none: its fields came out undefined)
       const finish = r() < 0.15 ? null : { ...defaultFinish(), ...(room.finish ?? {}), productId: pick(FINISH_PRODUCTS) };
@@ -137,6 +173,8 @@ function randomPlan(seed: number): { plan: Plan; bad: string[] } {
       const rm = next.rooms[Math.floor(w2() * next.rooms.length)];
       next = setWalls(next, rm.id, rm.poly.map((_, i) => i).filter(() => w2() < 0.6), w2() < 0.15 ? null : wallLook(w2));
     }
+    // rails changed as the plan is drawn, by a generator of their own
+    if (w3() < 0.35) next = railChange(next, w3);
     plan = next;
     bad.push(...check(plan).map((b) => `seed ${seed}: ${b}`));
   }
@@ -169,7 +207,7 @@ describe(`random plans (${N} plans, ${N_LAYOUT} laid with tiles)`, () => {
         for (const id of g.roomIds) {
           const room = plan.rooms.find((x) => x.id === id)!;
           // what each thing really takes (a stair its flights and landings, not its box)
-          const cuts = room.obstacles.filter((o) => !o.tiledUnder).map((o) => toClip(ccwOf(o.stair ? obstaclePath(o) : [{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x, y: o.y + o.d }]))).concat((room.holes ?? []).map((h) => toClip(ccwOf(h))));
+          const cuts = room.obstacles.filter((o) => !o.tiledUnder).map((o) => toClip(ccwOf(o.stair || o.rail ? obstaclePath(o) : [{ x: o.x, y: o.y }, { x: o.x + o.w, y: o.y }, { x: o.x + o.w, y: o.y + o.d }, { x: o.x, y: o.y + o.d }]))).concat((room.holes ?? []).map((h) => toClip(ccwOf(h))));
           const lost = area(difference(difference([toClip(room.poly)], cuts, FillRule.NonZero), regionPaths(f), FillRule.NonZero));
           if (lost > 2000) bad.push(`seed ${seed}: ${(lost / 1e6).toFixed(4)} m2 of room ${room.name} missing from its floor`);
         }

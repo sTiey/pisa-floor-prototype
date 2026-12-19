@@ -1,5 +1,6 @@
 import type { FloorState } from '../engine/labor';
 import type { Obstacle, Polygon } from '../engine/types';
+import type { PlacedBalcony } from '../rail/design';
 import type { Finish } from '../project/model';
 import { T } from '../text';
 
@@ -36,6 +37,8 @@ export interface PlanRoom {
   obstacles: Obstacle[];
   /** null = no tile: "not tiled" with `noTile`, else not chosen yet (the tile step walks every room, Tai 2026-12-09). */
   finish: Finish | null;
+  /** A balcony's Pisa rail: its floor follows the rail (plan/rails.ts). */
+  rail?: PlacedBalcony;
   /** Its tiled walls; a wall with none is painted. */
   walls?: WallTile[];
   /** Chosen on the tile step: this room is not tiled (with no `finish`). See plan/progress.ts. */

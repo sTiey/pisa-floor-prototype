@@ -47,7 +47,8 @@ export function stairFloors(plan: Plan): StairFloor[] {
       const steps = st.steps.map((s) => {
         const x0 = o.x + s.x0, x1 = o.x + s.x1, y0 = o.y + s.y0, y1 = o.y + s.y1;
         // the tile's length along the step: across the way up
-        return { region: buildRegion([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], [], []), topMm: s.top, baseMm: s.top - st.boardMm, angleDeg: s.front.y !== 0 ? 0 : 90 };
+        const outline = s.poly?.map((q) => ({ x: o.x + q.x, y: o.y + q.y })) ?? [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+        return { region: buildRegion(outline, [], []), topMm: s.top, baseMm: s.top - st.boardMm, angleDeg: s.front.y !== 0 ? 0 : 90 };
       });
       return [{ obstacleId: o.id, roomId: room.id, finish, steps }];
     }),

@@ -1,6 +1,9 @@
+import { pointInPolygon } from './geometry';
 import { RAIL_INSET_MM, type RailNode } from './rail';
 import type { Polygon, Pt } from './types';
 import FLIGHT from '../vendor/railSystem/flight.json';
+import { validPlacedStair, type PlacedStair } from '../rail/design';
+import { railStairPlan } from '../rail/stairBody';
 
 /*
  * Stairs, ported from stair_project (Tai's parametric stair system for Pisa: stair_core/spec.py `solve`
@@ -138,6 +141,8 @@ export interface StairStep {
   kind: 'tread' | 'landing';
   /** Unit vector out of its front edge, towards the lower step. */
   front: Pt;
+  /** A landing that is no plain box (round a corner, across a U): its outline; the box is round it. */
+  poly?: Polygon;
 }
 
 export interface StairPlan {
@@ -299,13 +304,16 @@ export function stairPlan(spec: StairSpec): StairPlan {
 
 const plans = new Map<string, StairPlan>();
 /** A stair obstacle's plan (worked out once per spec), or null for anything else (an old box stair too). */
-export function stairOf(o: { kind: string; stair?: StairSpec }): StairPlan | null {
-  if (o.kind !== 'stair' || !validStair(o.stair)) return null;
-  const key = JSON.stringify(o.stair);
+export function stairOf(o: { kind: string; stair?: StairSpec; rail?: PlacedStair }): StairPlan | null {
+  if (o.kind !== 'stair') return null;
+  // one with a Pisa rail (rail/stairBody.ts): its steps follow the rail
+  const byRail = validPlacedStair(o.rail);
+  if (!byRail && !validStair(o.stair)) return null;
+  const key = JSON.stringify(byRail ? [o.rail!.shape, o.rail!.lengths, o.rail!.look.handrail, o.rail!.look.spec, o.rail!.look.pillarSize, o.rail!.widthMm, o.rail!.turn, o.rail!.rot] : o.stair);
   let p = plans.get(key);
   if (!p) {
     if (plans.size > 64) plans.clear();
-    p = stairPlan(o.stair);
+    p = byRail ? railStairPlan(o.rail!) : stairPlan(o.stair!);
     plans.set(key, p);
   }
   return p;
@@ -313,7 +321,7 @@ export function stairOf(o: { kind: string; stair?: StairSpec }): StairPlan | nul
 
 /** The finished top of the step under a point of the plan (the stair's own frame), or null off the stair. */
 export function stepTopAt(p: StairPlan, x: number, y: number): number | null {
-  const s = p.steps.find((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1);
+  const s = p.steps.find((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1 && (!q.poly || pointInPolygon({ x, y }, q.poly)));
   return s ? s.top : null;
 }
 

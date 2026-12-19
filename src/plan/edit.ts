@@ -1,3 +1,4 @@
+import { dragBalcony, liftBalconies, railsHold, settleRails } from './rails';
 import { difference, FillRule, union } from 'clipper2-ts';
 import { bbox, signedArea } from '../engine/geometry';
 import { fromClip, toClip } from '../engine/region';
@@ -329,16 +330,26 @@ function openingsKept(before: Plan, after: Plan): boolean {
  * of that is taken (the door keeps its width; to go further, make the door narrower or take it out).
  */
 export function pushEdge(plan: Plan, roomId: string, edge: number, dMm: number): Plan {
+  // a balcony under a Pisa rail: its edge is a length of the rail (plan/rails.ts)
+  if (plan.rooms.find((r) => r.id === roomId)?.rail) return dragBalcony(plan, roomId, edge, dMm);
   dMm = withinSpan(plan, roomId, edge, dMm);
-  const full = pushEdgeFree(plan, roomId, edge, dMm);
-  if (openingsKept(plan, full)) return full;
+  // such balconies go with the wall they hang on, whole; stairs stay on their floor: else as far as they can
+  const { bare, lifted } = liftBalconies(plan);
+  const free = pushEdgeFree(bare, roomId, edge, dMm);
+  if (free === bare) return plan;
+  const full = settleRails(plan, free, lifted);
+  if (full && openingsKept(plan, full)) return full;
+  const pushed = (d: number): Plan => {
+    const q = pushEdgeFree(bare, roomId, edge, d);
+    return q === bare ? plan : (settleRails(plan, q, lifted) ?? plan);
+  };
   // the steps that keep the doors run from 0 up to some step: find the last one
   const n = Math.round(Math.abs(snap(dMm)) / SNAP_MM), sign = Math.sign(dMm);
   let lo = 0, hi = n, best = plan;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    const q = pushEdgeFree(plan, roomId, edge, sign * mid * SNAP_MM);
-    if (openingsKept(plan, q)) {
+    const q = pushed(sign * mid * SNAP_MM);
+    if (q !== plan && openingsKept(plan, q)) {
       lo = mid;
       best = q;
     } else hi = mid;
@@ -456,6 +467,12 @@ function pushEdgeFree(plan: Plan, roomId: string, edge: number, dMm: number): Pl
 
 /** Splits an edge in two at atMm from its start (default: the middle), so each half gets its own arrow. */
 export function splitEdge(plan: Plan, roomId: string, edge: number, atMm?: number): Plan {
+  // a balcony under a Pisa rail has the rail's outline
+  if (plan.rooms.find((r) => r.id === roomId)?.rail) return plan;
+  return railsHold(plan, splitEdgeAt(plan, roomId, edge, atMm));
+}
+
+function splitEdgeAt(plan: Plan, roomId: string, edge: number, atMm?: number): Plan {
   const next = splitEdgeFree(plan, roomId, edge, atMm);
   if (next !== plan && openingsKept(plan, next)) return next;
   if (atMm !== undefined) return plan;
@@ -494,7 +511,7 @@ function splitEdgeFree(plan: Plan, roomId: string, edge: number, atMm?: number):
 /** Slides a split point along its edge to alongMm from the point before it; each side keeps 30 cm. */
 export function moveSplit(plan: Plan, roomId: string, vertex: number, alongMm: number): Plan {
   const next = moveSplitFree(plan, roomId, vertex, alongMm);
-  return openingsKept(plan, next) ? next : plan;
+  return openingsKept(plan, next) ? railsHold(plan, next) : plan;
 }
 
 function moveSplitFree(plan: Plan, roomId: string, vertex: number, alongMm: number): Plan {
@@ -551,7 +568,7 @@ export function setEdgeLength(plan: Plan, roomId: string, edge: number, lenMm: n
 /** A hole in the middle of the room: 1 x 1 m, smaller where that does not fit, as near the middle as it fits. */
 export function addHole(plan: Plan, roomId: string): Plan {
   const room = plan.rooms.find((r) => r.id === roomId);
-  if (!room) return plan;
+  if (!room || room.rail) return plan;
   const b = bbox(room.poly);
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const step = 100;
@@ -562,7 +579,10 @@ export function addHole(plan: Plan, roomId: string): Plan {
     for (const c of spots) {
       const h = [...box(snap(c.x - size / 2), snap(c.y - size / 2), size, size)].reverse();
       const holes = [...(room.holes ?? []), h];
-      if (validRoomShape(room.poly, holes)) return { ...plan, rooms: plan.rooms.map((r) => (r.id === roomId ? { ...r, holes } : r)) };
+      if (!validRoomShape(room.poly, holes)) continue;
+      // not under a stair
+      const next = { ...plan, rooms: plan.rooms.map((r) => (r.id === roomId ? { ...r, holes } : r)) };
+      if (railsHold(plan, next) === next || !room.obstacles.some((o) => o.rail)) return next;
     }
   return plan;
 }

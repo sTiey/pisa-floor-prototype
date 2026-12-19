@@ -1,4 +1,5 @@
 import type { Finish } from '../project/model';
+import type { PlacedStair } from '../rail/design';
 import type { StairSpec } from './stair';
 
 /** All lengths are millimetres. Plan coordinates: x to the right, y into the room. */
@@ -84,6 +85,8 @@ export interface Obstacle {
   tiledUnder: boolean;
   /** A stair worked out by stair.ts (stair_project's rules): its footprint, not the box, is cut out; w, d are its box. */
   stair?: StairSpec;
+  /** A stair with a Pisa rail (rail/design.ts): its steps follow the rail. */
+  rail?: PlacedStair;
   /** A stair's own tile on its treads and landings (plan/stairs.ts); undefined: its room's; null: not tiled. */
   finish?: Finish | null;
 }
