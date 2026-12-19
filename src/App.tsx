@@ -27,6 +27,7 @@ import { anyTiled, canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept
 import { box as rect, ceilingOf, defaultFinish, DOOR_WINDOW_MODELS, MAX_SPAN_MM, MIN_WIDTH_MM, newId, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
 import { setWalls, withWalls } from './plan/wallEdit';
 import { faceOfEdge, layWall, tileOnFace, wallFaces, wallGroups } from './plan/walls';
+import { eyeOnBalcony, eyeOnStair } from './render/eyeShot';
 import type { Insets } from './render/fit';
 import type { FloorScene, ViewMode, WallItem } from './render/scene';
 import { SHEET_LINES_PX, STEP, STEPS_SHOWN, editsPlan, onWalls, stepAfter, stepBefore } from './ui/steps';
@@ -2142,10 +2143,12 @@ export default function App() {
               return { key: group.key, region, layout, product, groutHex };
             });
             const scene = sceneRef.current;
-            if (!scene) return setQuoteShot({ hero: null, views: [], floors: {}, rooms: {}, walls: {} });
+            if (!scene) return setQuoteShot({ hero: null, views: [], floors: {}, rooms: {}, walls: {}, eyes: {} });
             // and each finish on a room's walls: the one of them with the most of it
             const faces = pq.walls.map((s) => ({ key: s.key, face: laidWalls.filter((w) => s.edges.some((e) => w.part.face.edges.includes(e)) && w.part.face.roomId === s.roomId).reduce((a, b) => (b.part.region.areaMm2 > a.part.region.areaMm2 ? b : a)).part.face }));
-            void scene.shots(closeUps, faces).then(setQuoteShot);
+            // and every stair and balcony as a person standing in the room sees it
+            const eyes = dPlan.rooms.flatMap((r) => [...r.obstacles.map((o) => ({ key: o.id, view: eyeOnStair(r, o.id) })), ...(isBalcony(r) ? [{ key: r.id, view: eyeOnBalcony(dPlan, r.id) }] : [])]).flatMap(({ key, view }) => (view ? [{ key, view }] : []));
+            void scene.shots(closeUps, faces, eyes).then(setQuoteShot);
           }}
         />
         </BarSwap>

@@ -23,7 +23,7 @@ describe('balcony', () => {
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 4000]);
     expect(adjacency(withBalcony)).toHaveLength(1);
     const door = withBalcony.openings[0];
-    expect(door).toMatchObject({ kind: 'door', roomA: id, roomB: bal.id, widthMm: 982, offsetMm: 1509 }); // Pisa's door (PISA_DOOR_MM), centred
+    expect(door).toMatchObject({ kind: 'door', roomA: id, roomB: bal.id, widthMm: 2400, offsetMm: 800 }); // a wide way out, centred (Pisa's door put away: DOOR_WINDOW_MODELS)
     // no skirting: a wet floor (as a bathroom), and no wall on its open sides
     expect(roomSkirtingMm(withBalcony, bal.id)).toBe(0);
   });

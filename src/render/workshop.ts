@@ -22,6 +22,51 @@ export function studioBackdrop(): THREE.Texture {
   return t;
 }
 
+/**
+ * Outside, seen from a room: a bright hazy sky over tree tops far off, all out of focus. Drawn very small and shown
+ * large, which is the blur (a canvas filter is not there in Safari). The horizon is half way down, the camera being level.
+ */
+export function skyBackdrop(): THREE.Texture {
+  const W = 72, H = 72;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#9fc2e2');
+  grad.addColorStop(0.3, '#cfe1ef');
+  grad.addColorStop(0.48, '#f6f4ee');
+  grad.addColorStop(0.56, '#dfe6d6');
+  grad.addColorStop(1, '#8fa07f');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  // tree tops, the far ones paler and higher; the same every time
+  let seed = 7;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [y, size, n, tone] of [[0.525, 3.2, 34, '#b9c9ad'], [0.57, 4.2, 30, '#93ab83'], [0.64, 5.5, 26, '#72906a'], [0.76, 8, 22, '#587650']] as const)
+    for (let k = 0; k < n; k++) {
+      g.globalAlpha = 0.5 + 0.35 * r();
+      g.fillStyle = tone;
+      g.beginPath();
+      g.arc(((k + r()) / n) * W, H * y + size * (0.6 + 0.8 * r()), size * (0.7 + 0.6 * r()), 0, 7);
+      g.fill();
+    }
+  const big = document.createElement('canvas');
+  big.width = big.height = 1024;
+  const b = big.getContext('2d')!;
+  b.imageSmoothingQuality = 'high';
+  // twice enlarged: smooth, no squares
+  const mid = document.createElement('canvas');
+  mid.width = mid.height = 256;
+  const m = mid.getContext('2d')!;
+  m.imageSmoothingQuality = 'high';
+  m.drawImage(c, 0, 0, 256, 256);
+  b.drawImage(mid, 0, 0, 1024, 1024);
+  const t = new THREE.CanvasTexture(big);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 const GRID_VERT = /* glsl */ `
 varying vec3 vWorld;
 void main() {

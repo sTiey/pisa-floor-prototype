@@ -2,7 +2,7 @@ import { RAIL_INSET_MM, type RailNode } from '../engine/rail';
 import type { Pt } from '../engine/types';
 import { addRoom, adjacency, cleanOpenings } from './adjacency';
 import { edgeGeom } from './poly';
-import { newId, PISA_DOOR_MM, type Plan, type PlanRoom } from './types';
+import { DOOR_WINDOW_MODELS, newId, PISA_DOOR_MM, type Plan, type PlanRoom } from './types';
 
 /*
  * A balcony (stair_project's balcony + Pisa rail, Tai 2026-12-09): a room outside the house, joined to a
@@ -16,6 +16,8 @@ export const isBalcony = (r: Pick<PlanRoom, 'preset'>) => r.preset === 'balcony'
 
 /** stair_project's balcony depth; as wide as the room's side, up to 4 m (as any added room). */
 export const BALCONY_DEPTH_MM = 1500;
+/** The doorway onto a balcony, the wall allowing. */
+const WAY_OUT_MM = 2400;
 /** A stretch of open edge shorter than this takes no rail (a sliver past the corner of the house). */
 const MIN_RUN_MM = 300;
 /** The handrail's and bottom rail's centres above the balcony floor (Pisa: rails at 0.885 and 0.10 m). */
@@ -41,8 +43,9 @@ export function addBalcony(plan: Plan, roomId: string, toward?: Pt, edge?: numbe
     const sh = adjacency(next).find((s) => (s.a.room === roomId && s.a.edge === edge && s.b.room === fresh.id) || (s.b.room === roomId && s.b.edge === edge && s.a.room === fresh.id));
     if (!sh) return next;
     const side = sh.a.room === roomId ? sh.a : sh.b;
-    // a door out onto it is Pisa's, one size (PISA_DOOR_MM; no room for it: none, cleanOpenings)
-    const w = PISA_DOOR_MM;
+    // Pisa's door onto it, one size (no room for it: none, cleanOpenings); while that is put away, a wide doorway,
+    // as a sliding door leaves: the balcony and its rail seen from the room
+    const w = DOOR_WINDOW_MODELS ? PISA_DOOR_MM : Math.round(Math.min(WAY_OUT_MM, (side.to - side.from) * 0.7));
     const door = { id: newId(), kind: 'door' as const, roomA: roomId, edgeA: edge, offsetMm: Math.round(side.from + (side.to - side.from - w) / 2), widthMm: w, roomB: fresh.id };
     return cleanOpenings({ ...next, openings: [...next.openings, door] });
   }

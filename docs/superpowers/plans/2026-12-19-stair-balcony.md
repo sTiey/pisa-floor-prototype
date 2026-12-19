@@ -27,9 +27,9 @@
 
 ### Task 1: The eye-level picture (Tai looks first)
 **Files:** `src/render/eyeShot.ts` (+test), `src/render/scene.ts`
-**Produces:** `eyeOf(target: {a: Pt; b: Pt; topM: number}, room: PlanRoom, plan: Plan): { from: Pt; to: Pt; toM: number }` (where a person stands, 1.5 m up, inside the room, seeing the rail's longest side); `FloorScene.eyeShot(kind, id): Promise<string | null>`
-- [ ] Test: the eye is inside the room, 40 cm off walls and off every obstacle, for a stair against any wall and a balcony off any wall
-- [ ] The full room on the main camera (layer UNSEEN), ceiling cut over the stair, the shaft above it, sky outside; a still of one stair, one balcony; **show Tai**
+**Produces:** `eyeOnStair(room, id)`, `eyeOnBalcony(plan, id)`: `EyeView | null`; `FloorScene.shots(samples, faces, eyes)` gives `eyes: Record<id, jpeg>`; `QuoteShots.eyes`
+- [x] Test: the eye is inside the room, 40 cm off walls and off every obstacle, for a stair against any wall and a balcony off any wall
+- [ ] (made, waiting for Tai) The full room on the main camera (layer UNSEEN), ceiling cut over the stair, the shaft above it, sky outside; a still of one stair, one balcony; **show Tai**
 
 ### Task 2: Posts table and shapes
 **Files:** `scripts/rail-posts.test.ts`-style generator → `src/rail/posts.json`; `src/rail/{design,posts,stairBody,balcony}.ts` + tests

@@ -28,6 +28,8 @@ export interface QuoteShots {
   rooms: Record<string, string>;
   /** Each finish on a room's walls, looked straight at (by its set's key). */
   walls: Record<string, string>;
+  /** Each stair and balcony seen by a person standing in the room (by the stair's id, the balcony's room id). */
+  eyes: Record<string, string>;
 }
 
 /**
@@ -287,6 +289,9 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
         </section>
 
         {shots.hero && <img src={shots.hero} alt={T.viewRoom} className="quote-hero" />}
+        {Object.entries(shots.eyes).map(([k, src]) => (
+          <img key={k} src={src} alt={T.viewRoom} className="quote-hero quote-eye" />
+        ))}
         <Lookbook
           rooms={pq.rooms
             .filter((r) => shots.rooms[r.roomId])

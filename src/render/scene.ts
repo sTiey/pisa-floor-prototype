@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
-import { insideRoom } from './downlights';
+import { insideRoom, roomLights } from './downlights';
 import { interiorUniforms, setIndoors, UNSEEN } from './interiorLight';
 import type { Product, Relief } from '../catalog/types';
 import { SHEET_LINES_PX } from '../ui/steps';
@@ -34,7 +34,8 @@ import { Twist } from './twist';
 import type { RestingAO } from './ambientOcclusion';
 import { exposureFor, linearOf } from './exposure';
 import { gradeStill, STILL_GRADE } from './stillGrade';
-import { contactShade, footShadow, gridFloor, shadowGround, studioBackdrop, wallFootShade, PLINTH_M } from './workshop';
+import type { EyeView } from './eyeShot';
+import { contactShade, footShadow, gridFloor, shadowGround, skyBackdrop, studioBackdrop, wallFootShade, PLINTH_M } from './workshop';
 import { floorOf, hides, lookedAt, type Floor } from './wallCut';
 import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
 import { balconyRails, isBalcony } from '../plan/balcony';
@@ -502,6 +503,12 @@ const HERO_SUN = new THREE.Vector3(-0.6, 2, 0.9);
  * its 4:3 (the camera comes as close as that takes, with the perspective that gives).
  */
 const EYE_VFOV = 29;
+/** A standing person's eye (m), for the pictures taken in the room; how far the stairwell's walls go on up past the ceiling. */
+const EYE_M = 1.45;
+const STAIRWELL_M = 2.4;
+/** A room photographed bright, as rooms are; and how much more than the picture is drawn, to cut it lower without tilting the camera. */
+const EYE_EXPOSURE = 1.18;
+const EYE_ROOM = 1.25;
 /** A room's own still frames its floor and the walls up to this height (m): the room, not its walls (Tai 2026-12-10). */
 const ROOM_SHOT_WALL_M = 0.9;
 /** How high a room's own still looks down from (degrees above the floor); a small room from higher up. */
@@ -2482,13 +2489,13 @@ export class FloorScene {
    * (the quote page covers it), labels, arrows and walls hidden, each close-up at its own product's
    * exposure; then all put back as it was.
    */
-  async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], faces: { key: string; face: WallFace }[] = []): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string>; walls: Record<string, string> }> {
+  async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], faces: { key: string; face: WallFace }[] = [], eyes: { key: string; view: EyeView }[] = []): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string>; walls: Record<string, string>; eyes: Record<string, string> }> {
     // the light thrown back round the rooms looked at first: taken before it, the walls came out dark,
     // each downlight a bright scallop on them
     if (this.probeStale) await this.bakeProbe();
     while (this.probeBaking) await new Promise((r) => setTimeout(r, 30));
     const W = this.host.clientWidth, H = this.host.clientHeight;
-    if (!W || !H || !this.corners.length || !this.plan) return { hero: null, views: [], floors: {}, rooms: {}, walls: {} };
+    if (!W || !H || !this.corners.length || !this.plan) return { hero: null, views: [], floors: {}, rooms: {}, walls: {}, eyes: {} };
     const keep = { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY };
     const exposure = this.renderer.toneMappingExposure;
     const range = [this.controls.minDistance, this.controls.maxDistance];
@@ -2656,6 +2663,8 @@ export class FloorScene {
       if (rect) wallPics[key] = this.cutFrom(this.still(), rect, 900, 'image/jpeg');
     }
     Object.assign(this, { picked: step.picked, faceView: step.faceView, wallSpan: step.span });
+    const eyePics: Record<string, string> = {};
+    for (const { key, view: v } of eyes) eyePics[key] = this.eyePic(v, W, H);
 
     setFov(fov0);
     this.aoGroup.remove(base);
@@ -2691,9 +2700,78 @@ export class FloorScene {
     this.wallClock = -1e9;
     this.updateWalls();
     this.dirty = true;
-    return { hero, views, floors, rooms, walls: wallPics };
+    return { hero, views, floors, rooms, walls: wallPics, eyes: eyePics };
   }
 
+
+  /**
+   * A stair or a balcony as a person standing in the room sees it (spec 2026-12-19 stair-balcony §7): the room whole,
+   * its walls full height and its ceiling on (the one the mirror sees, layer UNSEEN), open over a stair with the
+   * stairwell's walls going on up, the sky outside. The camera level, so upright things stay upright.
+   */
+  private eyePic(v: EyeView, W: number, H: number): string {
+    const cw = Math.min(W, (H * 4) / 3), ch = (cw * 3) / 4;
+    const cam = this.camera, kept = { fov: cam.fov, bg: this.scene.background, target: this.controls.target.clone() };
+    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(v.fovDeg / 2)) * (H / ch) * EYE_ROOM));
+    cam.position.set(v.from.x / 1000, EYE_M, -v.from.y / 1000);
+    cam.lookAt(v.to.x / 1000, EYE_M, -v.to.y / 1000);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.controls.target.set(v.to.x / 1000, EYE_M, -v.to.y / 1000);
+    this.offsetY = 0;
+    cam.layers.enable(UNSEEN);
+    const exposure = this.renderer.toneMappingExposure;
+    this.renderer.toneMappingExposure = exposure * EYE_EXPOSURE;
+    const cut = [this.wallGroup, this.wallTiles, this.ceilingGroup];
+    const shown = cut.map((g) => g.visible);
+    for (const g of cut) g.visible = false;
+    // the ceilings, whole but for the stairwell, and its walls going up out of sight
+    const top = new THREE.Group(), white = this.plaster().clone();
+    // a painted ceiling under its own lamps reads white: lit by what the room throws back alone it came out grey
+    white.color.set('#f6f3ee');
+    white.emissive.set('#fff6ea');
+    white.emissiveIntensity = 0.16;
+    for (const r of this.plan!.rooms.filter((q) => !isBalcony(q))) {
+      const P = (p: Pt) => new THREE.Vector2(p.x / 1000, -p.y / 1000);
+      const s = new THREE.Shape(r.poly.map(P));
+      s.holes = (r.holes ?? []).map((h) => new THREE.Path(h.map(P)));
+      const k = v.shaft;
+      if (k && pointInPolygon({ x: (k.x0 + k.x1) / 2, y: (k.y0 + k.y1) / 2 }, r.poly)) {
+        const b = bbox(r.poly), m = 4;
+        const x0 = Math.max(k.x0, b.minX + m), x1 = Math.min(k.x1, b.maxX - m), y0 = Math.max(k.y0, b.minY + m), y1 = Math.min(k.y1, b.maxY - m);
+        s.holes.push(new THREE.Path([P({ x: x0, y: y0 }), P({ x: x1, y: y0 }), P({ x: x1, y: y1 }), P({ x: x0, y: y1 })]));
+        const w = (x1 - x0) / 1000, d = (y1 - y0) / 1000;
+        const well = new THREE.Mesh(planarUV(new THREE.BoxGeometry(w, STAIRWELL_M, d), PLASTER_M), new THREE.MeshBasicMaterial({ color: '#d9d4ca', side: THREE.BackSide }));
+        well.position.set((x0 + x1) / 2000, WALL_H + STAIRWELL_M / 2, -(y0 + y1) / 2000);
+        top.add(well);
+      }
+      top.add(new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).translate(0, WALL_H, 0), white));
+      const lamp = new THREE.MeshBasicMaterial({ color: '#fffaf2', toneMapped: false });
+      for (const l of roomLights(r.poly, r.holes ?? [], WALL_H)) {
+        if (k && l.x > k.x0 && l.x < k.x1 && l.y > k.y0 && l.y < k.y1) continue;
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(0.045, 24).rotateX(Math.PI / 2), lamp);
+        disc.position.set(l.x / 1000, WALL_H - 0.002, -l.y / 1000);
+        top.add(disc);
+      }
+    }
+    this.scene.add(top);
+    this.scene.background = skyBackdrop();
+    // cut a little below the middle: more floor, less ceiling, the camera still level
+    const w = cw / EYE_ROOM, h = ch / EYE_ROOM;
+    const pic = this.cutFrom(this.still(), { x: (W - w) / 2, y: (H - h) / 2 + Math.min((H - h) / 2, h * 0.11), w, h }, 1600, 'image/jpeg');
+    (this.scene.background as THREE.Texture).dispose();
+    this.scene.background = kept.bg;
+    this.scene.remove(top);
+    top.traverse((m) => m instanceof THREE.Mesh && m.geometry.dispose());
+    white.dispose();
+    this.renderer.toneMappingExposure = exposure;
+    cut.forEach((g, i) => (g.visible = shown[i]));
+    cam.layers.disable(UNSEEN);
+    cam.fov = kept.fov;
+    cam.updateProjectionMatrix();
+    this.controls.target.copy(kept.target);
+    return pic;
+  }
 
   /** The way to look into a room (along the floor, from the room to the eye): as given, or turned a quarter or two to face most of its walls' finish. */
   private wallsWay(roomId: string, usual: THREE.Vector3): THREE.Vector3 {
