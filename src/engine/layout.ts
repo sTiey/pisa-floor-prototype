@@ -50,8 +50,8 @@ export function allowedPatterns(t: TileSize): PatternId[] {
 
 export type PatternWarning = 'offset-over-third';
 
-export function patternWarnings(t: TileSize, pattern: PatternId): PatternWarning[] {
-  if (pattern === 'offset-half' && t.lengthMm > LONG_SIDE_FOR_OFFSET_RULE) return ['offset-over-third'];
+export function patternWarnings(t: TileSize, pattern: PatternId, longSideMm = LONG_SIDE_FOR_OFFSET_RULE): PatternWarning[] {
+  if (pattern === 'offset-half' && t.lengthMm > longSideMm) return ['offset-over-third'];
   return [];
 }
 

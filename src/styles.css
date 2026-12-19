@@ -1116,6 +1116,8 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .deck-card { position: absolute; left: 50%; top: var(--deck-card-top); width: var(--deck-card-w); aspect-ratio: 4 / 5; padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; background: var(--float-empty); box-shadow: var(--float-shadow); transition: transform var(--dur-slower) var(--ease-decel), opacity var(--dur-base); -webkit-tap-highlight-color: transparent; }
 .deck.dragging .deck-card { transition: none; }
 .deck-pic { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.deck-drawn ~ .deck-name .deck-label { white-space: normal; } /* a wall's names run longer: two lines, not cut short */
+.deck-drawn svg { display: block; width: 100%; height: 100%; }
 .deck-card .shop-veil { height: 46%; }
 .deck-card[aria-pressed='true'] { box-shadow: var(--float-shadow-on); }
 .deck-card[aria-pressed='true']::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--float-ring); pointer-events: none; }

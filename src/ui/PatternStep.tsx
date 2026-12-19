@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rulesOf } from '../catalog/active';
 import type { GroutColor, Product } from '../catalog/types';
 import { patternWarnings } from '../engine/layout';
@@ -7,12 +7,15 @@ import type { PatternId, StartMode } from '../engine/types';
 import { T } from '../text';
 import { Seg, Stepper } from './controls';
 import { Overlay } from './Overlay';
+import { PatternThumb } from './PatternThumb';
+import { WALL_HALF_OFFSET_MM, wallCards } from './wallCards';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
 
+import { angleFor } from '../plan/angle';
 import type { Dir } from '../project/model';
 
 export type { Dir };
-export { angleFor } from '../plan/angle';
+export { angleFor };
 
 export function dirOptions(product: Product, pattern: PatternId): Dir[] {
   const square = product.tile.lengthMm === product.tile.widthMm;
@@ -28,7 +31,10 @@ export type FineProps = {
   start: StartMode;
   joint: number;
   groutId: string;
-  onDir: (d: Dir) => void;
+  /** None on a wall: which way the tile lies is part of the pattern picked there. */
+  onDir?: (d: Dir) => void;
+  /** A wall's words for where the laying starts, in place of a room's. */
+  wall?: boolean;
   onStart: (s: StartMode) => void;
   onJoint: (j: number) => void;
   onGrout: (id: string) => void;
@@ -95,6 +101,7 @@ export function deckLand(i: number, n: number, dx: number, v: number) {
   return Math.max(0, Math.min(n - 1, Math.round(i + shift)));
 }
 
+/** The floor's patterns as a deck: the ones this tile may be laid in. */
 export function PatternDeck(props: {
   product: Product;
   pattern: PatternId;
@@ -102,15 +109,76 @@ export function PatternDeck(props: {
   patternSet: boolean;
   dir: Dir;
   onPattern: (p: PatternId) => void;
+  onFine: () => void;
+  away?: boolean;
+}) {
+  const { product: p } = props;
+  const patterns = rulesOf(p).patterns;
+  return (
+    <CardDeck
+      cards={patterns.map((id) => ({ id, label: T.patterns[id], pic: <img className="deck-pic" src={patternPic(p.tile, id, props.dir)} alt="" draggable={false} /> }))}
+      at={patterns.indexOf(props.pattern)}
+      chosen={props.patternSet}
+      warn={patternWarnings(p.tile, props.pattern).length ? T.warnOffset : null}
+      onPick={(j) => props.onPattern(patterns[j])}
+      onFine={props.onFine}
+      away={props.away}
+    />
+  );
+}
+
+/** A wall's patterns as a deck (spec 2026-12-19): lying down and standing up are cards of their own, each drawn in the tile picked. */
+export function WallPatternDeck(props: {
+  product: Product;
+  pattern: PatternId;
+  dir: Dir;
+  patternSet: boolean;
+  onPattern: (p: PatternId, d: Dir) => void;
+  onFine: () => void;
+  away?: boolean;
+}) {
+  const { product: p } = props;
+  const cards = wallCards(p.tile, rulesOf(p).patterns);
+  const fill = p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
+  return (
+    <CardDeck
+      cards={cards.map((c) => ({
+        id: c.id,
+        label: c.label,
+        pic: (
+          <span className="deck-pic deck-drawn">
+            <PatternThumb tile={p.tile} pattern={c.pattern} angleDeg={angleFor(c.pattern, c.dir, true)} fill={fill} material={p.maps} />
+          </span>
+        ),
+      }))}
+      at={cards.findIndex((c) => c.pattern === props.pattern && c.dir === props.dir)}
+      chosen={props.patternSet}
+      warn={patternWarnings(p.tile, props.pattern, WALL_HALF_OFFSET_MM).length ? T.walls.warnHalf : null}
+      onPick={(j) => props.onPattern(cards[j].pattern, cards[j].dir)}
+      onFine={props.onFine}
+      away={props.away}
+    />
+  );
+}
+
+/** Pattern cards to swipe through, the one laid in the middle. */
+function CardDeck(props: {
+  cards: { id: string; label: string; pic: ReactNode }[];
+  /** Which card is laid now. */
+  at: number;
+  /** It was chosen, not just what came with the tile. */
+  chosen: boolean;
+  /** Said over the deck while this card is in the middle. */
+  warn: string | null;
+  onPick: (j: number) => void;
   /** A swipe up on the middle card, or a tap on it once it is chosen (Tai 2026-12-12): the fine settings. */
   onFine: () => void;
   /** the fine panel is up over it: out of sight (still holding its room, so the view does not reframe) */
   away?: boolean;
 }) {
-  const { product: p } = props;
-  const patterns = rulesOf(p).patterns;
-  const i = Math.max(0, patterns.indexOf(props.pattern));
-  const n = patterns.length;
+  const { cards, warn } = props;
+  const i = Math.max(0, props.at);
+  const n = cards.length;
   // the finger: where it went down, on which card, and how far it has gone sideways (the deck follows it)
   const down = useRef<{ x: number; y: number; t: number; card: number; id: number } | null>(null);
   const [drag, setDrag] = useState(0);
@@ -157,9 +225,9 @@ export function PatternDeck(props: {
     }
     if (Math.abs(dx) < Math.abs(dy)) return;
     const to = deckLand(i, n, dx, dx / Math.max(1, e.timeStamp - d.t));
-    if (to !== i) props.onPattern(patterns[to]);
+    if (to !== i) props.onPick(to);
   };
-  const tapCard = (j: number) => (j === i && props.patternSet ? props.onFine() : props.onPattern(patterns[j]));
+  const tapCard = (j: number) => (j === i && props.chosen ? props.onFine() : props.onPick(j));
   const onCancel = () => {
     down.current = null;
     setDrag(0);
@@ -167,17 +235,16 @@ export function PatternDeck(props: {
   };
   // a few words over the deck for two seconds: how to get to the fine settings when it opens; the long-tile
   // warning whenever the pattern in the middle earns it
-  const warn = patternWarnings(p.tile, props.pattern).includes('offset-over-third');
   const [opened, setOpened] = useState(true);
   useEffect(() => {
     const t = window.setTimeout(() => setOpened(false), 2400);
     return () => window.clearTimeout(t);
   }, []);
-  const hint = up ? null : warn ? T.warnOffset : opened ? T.swipeFine : null;
+  const hint = up ? null : warn ? warn : opened ? T.swipeFine : null;
   return (
     <div className={`deck-float${props.away ? ' away' : ''}`} role="group" aria-label={T.pattern} aria-hidden={props.away || undefined}>
       {hint && (
-        <span key={`${props.pattern}${warn}`} className={`shop-hint deck-hint${warn ? ' warn' : ''}`} aria-live="polite">
+        <span key={`${cards[i]?.id}${!!warn}`} className={`shop-hint deck-hint${warn ? ' warn' : ''}`} aria-live="polite">
           {hint}
         </span>
       )}
@@ -185,27 +252,27 @@ export function PatternDeck(props: {
         <PullCue className="deck-pull" progress={pullProgress(up, FINE_PX)} from="below" held={!!down.current}>
           <SlidersHorizontal size={18} />
         </PullCue>
-        {patterns.map((id, j) => {
+        {cards.map((c, j) => {
           const at = deckPlace(j - i + drag / STEP_PX);
           const mid = j === i;
           return (
             <button
-              key={id}
+              key={c.id}
               type="button"
               data-i={j}
               className={`deck-card${mid ? ' mid' : j > i ? ' right' : ''}`}
-              aria-pressed={mid && props.patternSet}
-              aria-label={T.patterns[id]}
+              aria-pressed={mid && props.chosen}
+              aria-label={c.label}
               tabIndex={at.opacity ? 0 : -1}
               style={{ transform: `translateX(-50%) translateX(${at.x.toFixed(1)}px)${mid && up ? ` translateY(${-deckLift(up).toFixed(1)}px)` : ''} scale(${at.scale.toFixed(3)})`, opacity: at.opacity, zIndex: at.z }}
               // a keyboard's Enter or Space (the finger's taps are read off the deck itself)
               onClick={(e) => e.detail === 0 && tapCard(j)}
             >
-              <img className="deck-pic" src={patternPic(p.tile, id, props.dir)} alt="" draggable={false} />
+              {c.pic}
               <span className="shop-veil" />
               <span className="deck-name">
-                <span className="deck-label">{T.patterns[id]}</span>
-                {mid && props.patternSet && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                <span className="deck-label">{c.label}</span>
+                {mid && props.chosen && <Check size={12} strokeWidth={3} aria-hidden="true" />}
               </span>
               {mid && <span className="deck-count num">{T.ofN(j + 1, n)}</span>}
             </button>
@@ -246,14 +313,16 @@ export function PatternFine(props: FineProps & { sub: string; onClose: () => voi
           </span>
         </div>
         <div className="cat-body pt">
-          <div className="pt-row">
-            <span className="pt-label">{T.direction}</span>
-            <Seg label={T.direction} value={props.dir} onChange={props.onDir} options={dirOptions(p, props.pattern).map((d) => ({ value: d, label: dirLabel[d] }))} />
-          </div>
+          {props.onDir && (
+            <div className="pt-row">
+              <span className="pt-label">{T.direction}</span>
+              <Seg label={T.direction} value={props.dir} onChange={props.onDir} options={dirOptions(p, props.pattern).map((d) => ({ value: d, label: dirLabel[d] }))} />
+            </div>
+          )}
           <div className="pt-row">
             <span className="pt-label">{T.start}</span>
-            <Seg label={T.start} value={props.start} onChange={props.onStart} options={(['auto', 'center', 'corner'] as StartMode[]).map((s) => ({ value: s, label: T.starts[s] }))} />
-            <p className="pt-hint">{T.startHint[props.start]}</p>
+            <Seg label={T.start} value={props.start} onChange={props.onStart} options={(['auto', 'center', 'corner'] as StartMode[]).map((s) => ({ value: s, label: (props.wall ? T.walls.starts : T.starts)[s] }))} />
+            <p className="pt-hint">{(props.wall ? T.walls.startHint : T.startHint)[props.start]}</p>
           </div>
           <div className="pt-row pt-inline">
             <span className="pt-label">

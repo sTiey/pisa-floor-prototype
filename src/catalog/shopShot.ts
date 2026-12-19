@@ -12,6 +12,25 @@ export const SHOP_ASPECT = 4 / 5;
 /** The grout a tile of each look takes until one is picked. */
 export const DEFAULT_GROUT: Record<Look, string> = { wood: 'brown', stone: 'white', plain: 'light-grey' };
 
+/** How light a colour reads, 0 to 255. */
+const lightness = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+};
+
+/**
+ * The grout a wall tile takes until one is picked: its look's, unless that is as light as the tile: a wall is
+ * looked at straight on, and with joints the tile's own colour its pattern could not be told (2026-12-19). Then
+ * the shop's colour nearest a good step darker.
+ */
+export function wallGrout(p: Product, colors: GroutColor[]): string {
+  const base = lightness(p.texture.kind === 'wood' ? p.texture.light : p.texture.base);
+  const usual = colors.find((g) => g.id === DEFAULT_GROUT[p.look]);
+  if (usual && Math.abs(lightness(usual.hex) - base) >= 30) return usual.id;
+  const want = base > 90 ? base - 65 : base + 65;
+  return colors.reduce((a, b) => (Math.abs(lightness(b.hex) - want) < Math.abs(lightness(a.hex) - want) ? b : a)).id;
+}
+
 /** The pattern a tile is laid in when first picked: wood staggered by a third where it may be, else the first allowed. */
 export function firstPattern(p: Product, r: EffectiveRules, current?: PatternId): PatternId {
   return current && r.patterns.includes(current) ? current : r.patterns.includes('offset-third') && p.look === 'wood' ? 'offset-third' : r.patterns[0];

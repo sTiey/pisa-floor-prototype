@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { addRoom } from './adjacency';
 import { keepLook } from './look';
-import { canPrice, leftRooms, nextLeftRoom, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms } from './progress';
+import { canPrice, leftRooms, nextLeftRoom, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms, unsetWalls, wallSets } from './progress';
 import { loadPlan } from './storage';
 import { box, defaultFinish, newPlan, type Plan, type PlanRoom } from './types';
 
@@ -100,10 +100,11 @@ describe('every room before the price', () => {
 });
 
 describe('tile step, then pattern step (Tai 2026-12-10)', () => {
-  test('tiles done: every room tiled or bare, one with a tile; its pattern does not matter yet', () => {
+  test('tiles done: every room tiled or bare; its pattern does not matter yet', () => {
     expect(tilesDone(plan(room('a', 0, unset), room('b', 3100, bare)))).toBe(true);
     expect(tilesDone(plan(room('a', 0, unset), room('b', 3100)))).toBe(false);
-    expect(tilesDone(plan(room('a', 0, bare), room('b', 3100, bare)))).toBe(false);
+    // no floor tiled at all: on to the walls (Tai 2026-12-19)
+    expect(tilesDone(plan(room('a', 0, bare), room('b', 3100, bare)))).toBe(true);
   });
   test('the next room for each step looks only at what that step chooses', () => {
     const p = plan(room('a', 0, unset), room('b', 3100), room('c', 6200, unset), room('d', 9300, tiled));
@@ -111,5 +112,24 @@ describe('tile step, then pattern step (Tai 2026-12-10)', () => {
     expect(nextUnsetRoom(p, 'b')).toBe('a');
     expect(nextUnsetRoom(p, 'a')).toBe('c');
     expect(nextOpenRoom(plan(room('a', 0, unset)), 'a')).toBeNull();
+  });
+});
+
+describe('tiled walls (Tai 2026-12-19)', () => {
+  const wall = (edge: number, set: boolean, productId = 'w') => ({ edge, fromMm: 0, toMm: null, finish: { ...defaultFinish(), productId, patternSet: set } });
+  const walled = (r: PlanRoom, ...walls: ReturnType<typeof wall>[]): PlanRoom => ({ ...r, walls });
+  test('walls with one tile in one room are one set; another tile or another room, another set', () => {
+    const p = plan(walled(room('a', 0, tiled), wall(0, true), wall(1, true), wall(2, true, 'x')), walled(room('b', 3100, tiled), wall(0, true)));
+    expect(wallSets(p)).toEqual([{ roomId: 'a', edges: [0, 1], set: true }, { roomId: 'a', edges: [2], set: true }, { roomId: 'b', edges: [0], set: true }]);
+  });
+  test('the price waits for the pattern of every tiled wall, and for nothing on a painted one', () => {
+    const p = plan(walled(room('a', 0, tiled), wall(0, true), wall(2, false, 'x')));
+    expect(unsetWalls(p)).toEqual([{ roomId: 'a', edges: [2], set: false }]);
+    expect(canPrice(p)).toBe(false);
+    expect(canPrice(plan(walled(room('a', 0, tiled), wall(0, true))))).toBe(true);
+  });
+  test('walls alone can be priced: no floor tiled', () => {
+    expect(canPrice(plan(walled(room('a', 0, bare), wall(0, true))))).toBe(true);
+    expect(canPrice(plan(room('a', 0, bare)))).toBe(false);
   });
 });

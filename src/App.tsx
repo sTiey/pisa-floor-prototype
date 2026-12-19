@@ -11,7 +11,7 @@ import { buildRegion } from './engine/region';
 import type { Layout, Obstacle, PatternId, Pt } from './engine/types';
 import { defaultStair, STAIR_SHAPES, stairOf, stairPlan, type StairSpec } from './engine/stair';
 import { addBalcony, balconyWalls, isBalcony } from './plan/balcony';
-import { DEFAULT_GROUT, firstPattern } from './catalog/shopShot';
+import { DEFAULT_GROUT, firstPattern, wallGrout } from './catalog/shopShot';
 import { doorWalls, openingOn, resizeWindow, wallNear, windowOn, windowWalls } from './plan/place';
 import { layStairSteps, stairFinish, stairFloors, stairStatus } from './plan/stairs';
 import type { Finish } from './project/model';
@@ -23,7 +23,7 @@ import { keepLook, onlyLook } from './plan/look';
 import { edgeCount, edgeGeom, ringEdge, ringsOf, roomAreaMm2, roomEdge, spanMm } from './plan/poly';
 import { planQuote } from './plan/quote';
 import { loadPlan, savePlan } from './plan/storage';
-import { canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms } from './plan/progress';
+import { anyTiled, canPrice, nextOpenRoom, nextUnsetRoom, openRooms, patternKept, roomStatus, tilesDone, unsetRooms, unsetWalls, wallSets } from './plan/progress';
 import { box as rect, ceilingOf, defaultFinish, MAX_SPAN_MM, MIN_WIDTH_MM, newId, newPlan, type Opening, type Plan, type PlanRoom, type WallTile } from './plan/types';
 import { setWalls, withWalls } from './plan/wallEdit';
 import { faceOfEdge, layWall, tileOnFace, wallFaces, wallGroups } from './plan/walls';
@@ -34,7 +34,7 @@ import { fmt, T } from './text';
 import { Switch } from './ui/controls';
 import { Keypad, type KeypadSpec } from './ui/Keypad';
 import { moveWithin } from './ui/move';
-import { angleFor, dirOptions, PatternDeck, PatternFine } from './ui/PatternStep';
+import { angleFor, dirOptions, PatternDeck, PatternFine, WallPatternDeck } from './ui/PatternStep';
 import { QuotePage, type QuoteShots } from './ui/QuotePage';
 import { doorSpecOf } from './ui/doors';
 import { roomAnchor } from './ui/cardPlace';
@@ -61,6 +61,7 @@ import { productOf, SummaryStep } from './ui/SummaryStep';
 import { Doorway, Stairs } from './ui/icons';
 import { ShopSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
+import { wallCards } from './ui/wallCards';
 import { WallTools } from './ui/WallTools';
 
 const FLOORS: FloorState[] = ['flat', 'uneven', 'overlay', 'remove'];
@@ -70,7 +71,10 @@ const groutOf = (id?: string) => catalog().supplies.groutColors.find((g) => g.id
 /** Taps on these are theirs, not the 3D view's under them. */
 const SNAP_PX = 12; // an edge dragged this close (on screen) to the line of another edge lands on it
 
-type SheetKind = 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile' | 'wallTile';
+type SheetKind = 'tile' | 'pattern' | 'apply' | 'price' | 'stairTile' | 'wallTile' | 'wallPattern';
+
+/** The wall pattern step shows this much of a wall's width (m): a whole 4 m wall on a phone is too small to tell the patterns apart. */
+const PATTERN_SPAN_M = 2.6;
 
 /** The rooms left, by name: "ห้องน้ำ, ห้อง 2"; past two, "… และอีก N ห้อง". */
 const roomList = (names: string[]) => (names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} ${T.andMore(names.length - 2)}`);
@@ -192,7 +196,6 @@ export default function App() {
     setWallSel(edge);
     setWholeRoom(null);
   };
-  useEffect(() => pickWall(null), [step]);
   // the price step: a room tapped on the plan, its row found and lit in the sheet
   const [focusRoom, setFocusRoom] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -396,15 +399,18 @@ export default function App() {
   const touchWhole = () => setWholeRoom((w) => w && { ...w, touched: true });
   const chooseWallTile = (p: Product) => {
     const r = rulesOf(p), was = wallNow?.finish;
-    const pattern = was && r.patterns.includes(was.pattern) ? was.pattern : r.patterns.includes('straight') ? 'straight' : r.patterns[0];
+    // the pattern stays if the new tile has that card too (a square tile has none standing up), else its first
+    const cards = wallCards(p.tile, r.patterns);
+    const same = was && cards.find((c) => c.pattern === was.pattern && c.dir === was.dir);
+    const { pattern, dir } = same ?? cards[0];
     const finish: Finish = {
       productId: p.id,
       pattern,
-      patternSet: patternKept(was ?? null, r.patterns, pattern),
-      dir: was?.dir ?? 'along',
+      patternSet: cards.length === 1 || (!!same && !!was?.patternSet),
+      dir,
       start: was?.start ?? 'auto',
       jointMm: r.jointMm,
-      groutId: was && productOf(was.productId).look === p.look ? was.groutId : DEFAULT_GROUT[p.look],
+      groutId: was && productOf(was.productId).look === p.look ? was.groutId : wallGrout(p, catalog().supplies.groutColors),
       sparePercent: r.sparePercent,
     };
     commit(setWalls(plan, room.id, wallEdges, { fromMm: wallNow?.fromMm ?? 0, toMm: wallNow?.toMm ?? null, ...(wallNow?.band ? { band: wallNow.band } : {}), finish }));
@@ -421,10 +427,26 @@ export default function App() {
     const { edge: _its, ...look } = wallNow;
     commit(setWalls(plan, room.id, faces.flatMap((f) => f.edges), look));
   };
+  // the pattern of a set of walls: those of the room with the same tile as the one picked (plan/progress.ts)
+  const wallSet = wallFace && wallSets(plan).find((s) => s.roomId === room.id && s.edges.some((e) => wallFace.edges.includes(e)));
+  const wallsLeft = unsetWalls(plan);
+  /** The wall of a set with the most tile on it (a door or window takes from it): the one the view turns to while its pattern is chosen. */
+  const widestOf = (s: { roomId: string; edges: number[] }) => {
+    const areaOf = (e: number) => laidWalls.find((w) => w.part.face.roomId === s.roomId && w.part.face.edges.includes(e))?.part.region.areaMm2 ?? 0;
+    return s.edges.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a));
+  };
+  const setWallFinish = (patch: Partial<Finish>) =>
+    wallSet && updateRoom((r) => withWalls(r, r.walls?.map((w) => (wallSet.edges.includes(w.edge) ? { ...w, finish: { ...w.finish, ...patch } } : w))));
+  /** Up comes a set's pattern deck, the view turned to its widest wall. */
+  const openWallSet = (s: { roomId: string; edges: number[] }) => {
+    setRoomId(s.roomId);
+    pickWall(widestOf(s));
+    openSheet('wallPattern');
+  };
   const wallPick = useMemo(
-    () => (wallFace ? { roomId: room.id, edges: wallEdges, face: !wholeRoom, frame: sheet === 'wallTile' } : null),
+    () => (wallFace ? { roomId: room.id, edges: wallEdges, face: !wholeRoom, frame: sheet === 'wallTile', spanM: step === STEP.wallPattern ? PATTERN_SPAN_M : 0 } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [room.id, wallEdges.join(), !!wallFace, !!wholeRoom, sheet === 'wallTile'],
+    [room.id, wallEdges.join(), !!wallFace, !!wholeRoom, sheet === 'wallTile', step === STEP.wallPattern],
   );
   // a tap on a pattern sets it, the one already laid included (Tai 2026-12-09: a room is done once its pattern is set);
   // rooms laid as one floor with this one (the same tile, a way through) take it too: one choice a floor (2026-12-10)
@@ -759,7 +781,7 @@ export default function App() {
     }
     if (!scene) return;
     // a wall's tiles: the view is the wall's own, straight at it (scene.setWallPick)
-    if (sheet === 'wallTile') {
+    if (sheet === 'wallTile' || sheet === 'wallPattern') {
       viewBeforeSheet.current = null;
       return;
     }
@@ -845,15 +867,26 @@ export default function App() {
     // the price waits for every floor's pattern too (2026-12-10: a step of its own). From any step (the bar's
     // button, the step pill) it says which rooms are left and goes to the step they are left on
     if (i > STEP.tile && !tilesDone(plan)) {
-      const open = openRooms(plan);
-      setFlash(open.length ? T.notChosen(roomList(open.map((r) => r.name))) : T.needOneTile);
-      if (!open.length && step === STEP.tile) return;
+      setFlash(T.notChosen(roomList(openRooms(plan).map((r) => r.name))));
       i = STEP.tile;
     } else if (i === STEP.price && !canPrice(plan)) {
-      setFlash(T.patternNotSet(roomList(unsetRooms(plan).map((r) => r.name))));
-      i = STEP.pattern;
+      // a floor's pattern first, then a wall's; nothing tiled at all: the walls are the last thing that could be
+      if (unsetRooms(plan).length) {
+        setFlash(T.patternNotSet(roomList(unsetRooms(plan).map((r) => r.name))));
+        i = STEP.pattern;
+      } else if (wallsLeft.length) {
+        setFlash(T.walls.patternNotSet(roomList([...new Set(wallsLeft.map((s) => plan.rooms.find((r) => r.id === s.roomId)!.name))])));
+        i = STEP.wallPattern;
+      } else {
+        setFlash(T.needOneTile);
+        i = STEP.wallTile;
+      }
     }
+    // a pattern step with nothing tiled on it has nothing to choose: past it going on, before it going back
+    if (i === STEP.pattern && !plan.rooms.some((r) => r.finish)) i = step > STEP.pattern ? STEP.tile : STEP.wallTile;
+    if (i === STEP.wallPattern && !wallsTiled) i = STEP.wallTile;
     setStep(i);
+    pickWall(null);
     setNaming(false);
     setFine(false); // the name wheel belongs to the step it was opened on
     // the tile step opens on the current room if it has no tile, else on the nearest one that has none, its shop up;
@@ -874,6 +907,11 @@ export default function App() {
     setSel(null);
     setEdgeSel(null);
     setHoleSel(null);
+    // the walls' patterns: the set left to choose for (this room's first), else the first there is, its deck up
+    if (i === STEP.wallPattern) {
+      const sets = wallsLeft.length ? wallsLeft : wallSets(plan);
+      openWallSet(sets.find((s) => s.roomId === room.id) ?? sets[0]);
+    }
   };
   const openSheet = (k: SheetKind) => {
     setPad(null);
@@ -1039,9 +1077,12 @@ export default function App() {
       setRoomCard(false);
       if (t.kind === 'wall') {
         const at = t.key.lastIndexOf(':');
-        setRoomId(t.key.slice(0, at));
-        pickWall(Number(t.key.slice(at + 1)));
-        openSheet('wallTile');
+        const id = t.key.slice(0, at), edge = Number(t.key.slice(at + 1));
+        // the pattern step: only a tiled wall has one to choose
+        if (step === STEP.wallPattern && !plan.rooms.find((r) => r.id === id)?.walls?.some((w) => w.edge === edge)) return;
+        setRoomId(id);
+        pickWall(edge);
+        openSheet(step === STEP.wallTile ? 'wallTile' : 'wallPattern');
       } else {
         pickWall(null);
         setSheet(null);
@@ -1706,13 +1747,13 @@ export default function App() {
       );
     return null;
   };
-  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[STEP.price], stairTile: T.pickTile, wallTile: T.pickTile };
+  const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[STEP.price], stairTile: T.pickTile, wallTile: T.pickTile, wallPattern: T.steps[STEP.wallPattern] };
   const spec = pad ? padSpec(pad) : null;
   const walls = onWalls(step) || (wallsByStep[step] ?? (step === STEP.price && wallsTiled));
   const last = T.steps.length - 1;
 
   // what comes up out of the bar (the room's name wheel, or a sheet that is not one of those floating over the view)
-  const floats = !!spec || sheet === 'tile' || sheet === 'wallTile' || (sheet === 'stairTile' && !!selObstacle && !!selStair) || (sheet === 'pattern' && !!fin);
+  const floats = !!spec || sheet === 'tile' || sheet === 'wallTile' || sheet === 'wallPattern' || (sheet === 'stairTile' && !!selObstacle && !!selStair) || (sheet === 'pattern' && !!fin);
   const cardSheet: SheetKind | 'names' | null = spec ? null : naming ? 'names' : sheet && !floats ? sheet : null;
 
   return (
@@ -1806,8 +1847,9 @@ export default function App() {
                         type="button"
                         aria-pressed={f === wallFace}
                         onClick={() => {
+                          if (step === STEP.wallPattern && !tileOnFace(room, f)) return;
                           pickWall(f.edges[0]);
-                          openSheet('wallTile');
+                          openSheet(step === STEP.wallTile ? 'wallTile' : 'wallPattern');
                         }}
                       >
                         {T.walls.wallN(i + 1)}
@@ -1925,9 +1967,20 @@ export default function App() {
         ) : sheet === 'tile' || sheet === 'stairTile' || sheet === 'wallTile' ? null : sheet === 'pattern' && fin ? (
           // the patterns as a deck over the view, like the tile strip (Tai 2026-12-12): the one laid in the middle
           <PatternDeck product={product} pattern={fin.pattern} patternSet={!!fin.patternSet} dir={fin.dir} onPattern={choosePattern} onFine={() => setFine(true)} away={fine} />
+        ) : sheet === 'wallPattern' && wallNow ? (
+          <WallPatternDeck
+            key={wallSet?.edges.join()}
+            product={productOf(wallNow.finish.productId)}
+            pattern={wallNow.finish.pattern}
+            dir={wallNow.finish.dir}
+            patternSet={!!wallNow.finish.patternSet}
+            onPattern={(pattern, dir) => setWallFinish({ pattern, dir, patternSet: true })}
+            onFine={() => setFine(true)}
+            away={fine}
+          />
         ) : null}
         {/* the wall picked: what goes with its tile */}
-        {wallFace && !spec && <WallTools label={T.steps[STEP.wallTile]} tools={wallTools} />}
+        {wallFace && step === STEP.wallTile && !spec && <WallTools label={T.steps[STEP.wallTile]} tools={wallTools} />}
         {/* the tile strip comes and goes with a motion of its own (Tai 2026-12-12): its cards rise in, and drop away */}
         <Presence show={!spec && (sheet === 'tile' || sheet === 'wallTile' || (sheet === 'stairTile' && !!selObstacle && !!selStair))} ms={tokenMs('--dur-base')}>
           {(leaving) =>
@@ -2001,6 +2054,23 @@ export default function App() {
             onClose={() => setFine(false)}
           />
         )}
+        {fine && sheet === 'wallPattern' && wallNow && (
+          <PatternFine
+            wall
+            product={productOf(wallNow.finish.productId)}
+            groutColors={catalog().supplies.groutColors}
+            pattern={wallNow.finish.pattern}
+            dir={wallNow.finish.dir}
+            start={wallNow.finish.start}
+            joint={wallNow.finish.jointMm}
+            groutId={groutOf(wallNow.finish.groutId).id}
+            sub={`${room.name} · ${productOf(wallNow.finish.productId).name}`}
+            onStart={(start) => setWallFinish({ start })}
+            onJoint={(jointMm) => setWallFinish({ jointMm })}
+            onGrout={(groutId) => setWallFinish({ groutId })}
+            onClose={() => setFine(false)}
+          />
+        )}
         {/* the bar, and a sheet that comes up out of it: one box (Tai 2026-12-12) */}
         <div className={`dock-card${cardSheet ? ' open' : ''}`}>
         {cardSheet === 'names' ? (
@@ -2024,7 +2094,7 @@ export default function App() {
           picked={step === STEP.plan ? { name: room.name, areaM2, renamable: !isBalcony(room) } : undefined}
           note={
             onWalls(step)
-              ? { title: room.name, sub: !wallFace ? T.walls.tap : wallNow ? productOf(wallNow.finish.productId).name : T.walls.painted }
+              ? { title: room.name, sub: step === STEP.wallPattern ? (wallsLeft.length ? T.walls.left(wallsLeft.length) : wallNow ? productOf(wallNow.finish.productId).name : T.walls.tapPattern) : !wallFace ? T.walls.tap : wallNow ? productOf(wallNow.finish.productId).name : T.walls.painted }
               : step === STEP.extras
               ? arm ? { title: arm === 'stair' ? T.obstacleKinds.stair : T[arm], sub: T.placeOn[arm] } : { title: T.extrasPick, sub: T.extrasThen }
               : step === STEP.tile || step === STEP.pattern
@@ -2033,19 +2103,22 @@ export default function App() {
                   { title: room.name, sub: step === STEP.tile && roomBare ? T.notTiled : barLeft ? T.left(barLeft) : `${fmt(areaM2)} ${T.units.m2}` }
                 : undefined
           }
-          tools={step === STEP.plan ? planRoomTools : step === STEP.tile ? noTileTools : wallNow ? offWallTools : undefined}
-          nextLabel={step === STEP.plan ? T.steps[stepAfter(step)] : step === STEP.extras ? T.toTiles : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[stepAfter(step)]) : step === STEP.wallTile ? (wallsTiled ? T.steps[stepAfter(step)] : T.walls.skip) : T.next}
+          tools={step === STEP.plan ? planRoomTools : step === STEP.tile ? noTileTools : step === STEP.wallTile && wallNow ? offWallTools : undefined}
+          nextLabel={step === STEP.plan ? T.steps[stepAfter(step)] : step === STEP.extras ? T.toTiles : step === STEP.tile ? (nextLeft ? T.nextRoom : T.steps[STEP.pattern]) : step === STEP.pattern ? (nextLeft ? T.nextPattern : T.steps[stepAfter(step)]) : step === STEP.wallTile ? (wallsTiled ? T.walls.toPattern : T.walls.skip) : step === STEP.wallPattern ? (wallsLeft.length ? T.nextPattern : T.steps[STEP.price]) : T.next}
           // the room's patterns are up and none chosen: next would only open them again (Tai 2026-12-10)
-          nextBlocked={step === STEP.pattern && sheet === 'pattern' && roomStatus(room) === 'unset'}
+          nextBlocked={(step === STEP.pattern && sheet === 'pattern' && roomStatus(room) === 'unset') || (step === STEP.wallPattern && sheet === 'wallPattern' && !!wallSet && !wallSet.set)}
           first={step === STEP.plan}
           last={step === last}
-          canQuote={groups.length > 0}
+          canQuote={anyTiled(plan)}
           priced={step === STEP.price}
           onPrice={() => (sheet === 'price' ? putAway() || setSheet(null) : openSheet('price'))}
           onName={openNames}
           onBack={() => goStep(stepBefore(step))}
           onNext={() => {
             // rooms left on this step: the next one, its shop up (the tile step) or its patterns (the pattern step)
+            // the walls: none tiled, straight to the price; their patterns, the set still left, this room's first
+            if (step === STEP.wallTile && !wallsTiled) return goStep(STEP.price);
+            if (step === STEP.wallPattern && wallsLeft.length) return openWallSet(wallsLeft.find((s) => s.roomId === room.id) ?? wallsLeft[0]);
             if (!nextLeft) return goStep(stepAfter(step));
             setRoomId(nextLeft);
             setRoomCard(false);

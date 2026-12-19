@@ -13,12 +13,38 @@ export const T = {
   // ---- the walls (2026-12-19, not yet through the Gemini word round)
   walls: {
     tap: 'แตะผนังที่อยากปู',
+    tapPattern: 'แตะผนังที่อยากเปลี่ยน',
     painted: 'ผนังทาสี',
     whole: 'ทั้งห้อง',
     off: 'เอากระเบื้องผนังออก',
     skip: 'ข้าม',
+    toPattern: 'แพทเทิร์น', // the bar's button: the step's full name cut the room's name short at 360 px
     wallN: (n: number) => `ผนัง ${n}`,
     tiles: 'กระเบื้องผนัง',
+    /** Sets of walls (one tile in one room) whose pattern is not set yet. */
+    left: (n: number) => `เหลือ ${n} ชุด`,
+    patternNotSet: (rooms: string) => `ยังไม่ได้เลือกแพทเทิร์นผนัง: ${rooms}`,
+    patterns: {
+      // half offset named as the floor's (Tai 2026-12-19: "ก่ออิฐ", the trade's name for it, read as the material brick)
+      straight: 'เรียงตรง',
+      straightFlat: 'เรียงตรงนอน',
+      straightUp: 'เรียงตรงตั้ง',
+      brickFlat: 'เหลื่อมครึ่ง นอน',
+      brickUp: 'เหลื่อมครึ่ง ตั้ง',
+      thirdFlat: 'เหลื่อม ⅓ นอน',
+      thirdUp: 'เหลื่อม ⅓ ตั้ง',
+      herringSlant: 'ก้างปลาเฉียง',
+      herringBlock: 'ก้างปลาฉาก',
+      basket: 'ตะกร้าสาน',
+      diagonal: 'ทแยง',
+    },
+    warnHalf: 'แผ่นยาวเกิน 38 ซม. ควรเหลื่อมไม่เกิน 1/3 แผ่น (ปูเหลื่อมครึ่งจะเห็นขอบสูงต่ำ)',
+    starts: { auto: 'อัตโนมัติ', center: 'กลางผนัง', corner: 'มุมผนัง' } satisfies Record<StartMode, string>,
+    startHint: {
+      auto: 'จัดกลางผนัง เลือกแบบที่เศษสองข้างกว้างที่สุด',
+      center: 'ร่องอยู่กลางผนัง เศษสองข้างเท่ากัน',
+      corner: 'แผ่นเต็มชิดมุมซ้าย เศษไปตกมุมขวา',
+    } satisfies Record<StartMode, string>,
   },
   // ---- plan editor (round 4 words, picked by Antigravity: docs/thai-words-review.md)
   roomN: (n: number) => `ห้อง ${n}`,
@@ -85,7 +111,7 @@ export const T = {
   nextPattern: 'เลือกแพทเทิร์นต่อ', // the bar's button: the full word ran to two lines at 360 px and pushed the rooms left off the bar
   patternPick: 'แตะเลือก (แบบที่ปูอยู่ก็ได้)',
   andMore: (n: number) => `และอีก ${n} ห้อง`,
-  needOneTile: 'เลือกปูอย่างน้อย 1 ห้องก่อนสรุปราคา',
+  needOneTile: 'เลือกปูพื้นหรือผนังอย่างน้อย 1 ที่ก่อนสรุปราคา',
   noTileYet: 'แตะเลือกลาย',
   prev: 'ย้อนกลับ',
   stepOf: (n: number, total: number, name: string) => `ขั้นตอนที่ ${n} จาก ${total} · ${name}`,

@@ -1,6 +1,7 @@
 import { bbox } from '../engine/geometry';
 import type { PatternId } from '../engine/types';
 import type { Finish } from '../project/model';
+import { sameFinish } from './floors';
 import type { Plan, PlanRoom } from './types';
 
 /*
@@ -28,14 +29,42 @@ export const isLeft = (r: PlanRoom): boolean => roomStatus(r) === 'open' || room
 /** Rooms with something still to choose. */
 export const leftRooms = (plan: Plan): PlanRoom[] => plan.rooms.filter(isLeft);
 
+/** The walls of one room with one tile laid one way: one pattern to choose for them (spec 2026-12-19 §8). */
+export interface WallSet {
+  roomId: string;
+  edges: number[];
+  /** Its pattern was chosen, not just the one that came with the tile. */
+  set: boolean;
+}
+
+/** Every set of tiled walls, room by room. Painted walls are no set: they ask for nothing. */
+export function wallSets(plan: Plan): WallSet[] {
+  return plan.rooms.flatMap((r) => {
+    const sets: (WallSet & { look: Finish })[] = [];
+    for (const w of r.walls ?? []) {
+      const s = sets.find((x) => sameFinish(x.look, w.finish));
+      if (s) {
+        s.edges.push(w.edge);
+        s.set &&= !!w.finish.patternSet;
+      } else sets.push({ roomId: r.id, edges: [w.edge], set: !!w.finish.patternSet, look: w.finish });
+    }
+    return sets.map(({ look: _look, ...s }) => s);
+  });
+}
+
+export const unsetWalls = (plan: Plan): WallSet[] => wallSets(plan).filter((s) => !s.set);
+
 /**
  * The tile step is done (Tai 2026-12-10: the pattern is a step of its own after it): every room has its tile
- * or is not tiled, and one room has a tile at least.
+ * or is not tiled. All of them bare is done too: the walls may still be tiled (Tai 2026-12-19).
  */
-export const tilesDone = (plan: Plan): boolean => openRooms(plan).length === 0 && plan.rooms.some((r) => !!r.finish);
+export const tilesDone = (plan: Plan): boolean => openRooms(plan).length === 0;
 
-/** The price may be shown: no room left to choose for, and one room tiled at least (all bare: nothing to price). */
-export const canPrice = (plan: Plan): boolean => leftRooms(plan).length === 0 && plan.rooms.some((r) => roomStatus(r) === 'tiled');
+/** Something in the plan is tiled, a floor or a wall: there is a price to show. */
+export const anyTiled = (plan: Plan): boolean => plan.rooms.some((r) => !!r.finish || !!r.walls?.length);
+
+/** The price may be shown: no room and no tiled wall left to choose for, and something tiled (all bare and painted: nothing to price). */
+export const canPrice = (plan: Plan): boolean => leftRooms(plan).length === 0 && unsetWalls(plan).length === 0 && anyTiled(plan);
 
 /**
  * Whether the pattern counts as set once a tile is chosen: the tile allows one pattern only (nothing to

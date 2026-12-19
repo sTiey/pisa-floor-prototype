@@ -1772,9 +1772,10 @@ export class FloorScene {
    * The walls picked on the wall step, framed in amber (`frame`). `face`: one wall, kept standing, the camera turned to
    * look straight at it from inside the room; else the whole room, seen as the step sees it.
    */
-  setWallPick(pick: { roomId: string; edges: number[]; face: boolean; frame: boolean } | null) {
-    const { roomId, edges, face, frame } = pick ?? { roomId: null, edges: [] as number[], face: false, frame: false };
-    const key = `${roomId}:${edges.join()}:${face}`, turn = key !== this.pickKey;
+  setWallPick(pick: { roomId: string; edges: number[]; face: boolean; frame: boolean; spanM?: number } | null) {
+    const { roomId, edges, face, frame, spanM = 0 } = pick ?? { roomId: null, edges: [] as number[], face: false, frame: false };
+    this.wallSpan = spanM;
+    const key = `${roomId}:${edges.join()}:${face}:${spanM}`, turn = key !== this.pickKey;
     this.pickKey = key;
     this.framed = frame;
     const room = this.plan?.rooms.find((r) => r.id === roomId);
@@ -1789,6 +1790,8 @@ export class FloorScene {
   private pickKey = '';
   /** The picked walls' amber frame is drawn (while their tile is being chosen). */
   private framed = false;
+  /** How much of the picked wall's width fills the view (m, from its middle; 0: all of it): close enough to read a pattern. */
+  private wallSpan = 0;
   private picked: WallFace[] = [];
   private faceView = false;
   private wallPick = new THREE.Group();
@@ -1945,7 +1948,8 @@ export class FloorScene {
     const M = 0.15, up = THREE.MathUtils.degToRad(WALL_ELEV_DEG);
     const at = faceMatrix(wall);
     const L = wall.len / 1000;
-    const points = [[-M, -M], [L + M, -M], [L + M, WALL_H + M], [-M, WALL_H + M]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(at));
+    const w = this.wallSpan ? Math.min(L, this.wallSpan) : L, x0 = (L - w) / 2 - M, x1 = (L + w) / 2 + M;
+    const points = [[x0, -M], [x1, -M], [x1, WALL_H + M], [x0, WALL_H + M]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(at));
     const dir = new THREE.Vector3(-wall.normal.x * Math.cos(up), Math.sin(up), wall.normal.y * Math.cos(up));
     return fitView({ minX: 0, maxX: 0, minY: 0, maxY: 0 }, { ...opts, dir, marginM: 0, solid: { points, at: new THREE.Vector3(L / 2, WALL_H / 2, 0).applyMatrix4(at) } });
   }

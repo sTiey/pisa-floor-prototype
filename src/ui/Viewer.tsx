@@ -39,7 +39,7 @@ export function Viewer(props: {
   /** The wall steps: the room in focus is fitted with its walls. */
   tall?: boolean;
   /** The walls picked on the wall steps; `face`: one, the camera turned to it. */
-  wallPick?: { roomId: string; edges: number[]; face: boolean; frame: boolean } | null;
+  wallPick?: { roomId: string; edges: number[]; face: boolean; frame: boolean; spanM?: number } | null;
   showCuts: boolean;
   walls: boolean;
   selected: string | null;

@@ -17,7 +17,7 @@ export const onWalls = (s: number) => s === STEP.wallTile || s === STEP.wallPatt
  */
 export const SHOW_EXTRAS = false;
 /** The steps on screen, in order. */
-export const STEPS_SHOWN: readonly Step[] = [STEP.plan, ...(SHOW_EXTRAS ? [STEP.extras] : []), STEP.tile, STEP.pattern, STEP.wallTile, STEP.price];
+export const STEPS_SHOWN: readonly Step[] = [STEP.plan, ...(SHOW_EXTRAS ? [STEP.extras] : []), STEP.tile, STEP.pattern, STEP.wallTile, STEP.wallPattern, STEP.price];
 /** The step after (or before) this one on screen; the last (first) stays. */
 export const stepAfter = (s: number): Step => STEPS_SHOWN[Math.min(STEPS_SHOWN.length - 1, STEPS_SHOWN.indexOf(s as Step) + 1)];
 export const stepBefore = (s: number): Step => STEPS_SHOWN[Math.max(0, STEPS_SHOWN.indexOf(s as Step) - 1)];
