@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { demoCatalog } from '../src/catalog/demo';
 import { MATERIAL_TYPES } from '../src/catalog/formula';
-import { asProduct, libraryFromCsv } from './library';
-import { brandIdFor, insertListing, insertProduct, setSupplies } from './repo';
+import { asProduct, LIBRARY_CSV, libraryFromCsv } from './library';
+import { addWallSupplies, brandIdFor, insertListing, insertProduct, setSupplies } from './repo';
 
 /*
  * What a new back office starts with (spec 2026-12-12 §11): the four people of the "acting as" switch,
@@ -27,8 +27,6 @@ export function seedIfEmpty(db: DatabaseSync, root: string): void {
 }
 
 function seed(db: DatabaseSync, root: string) {
-  // the demo's wall finishes other than tiles have no formula to price them by yet: not in a real shop's list
-  const priced = demoCatalog.products.filter((p) => MATERIAL_TYPES.some((t) => t.id === p.materialType));
   if (empty(db, 'persons')) {
     const add = db.prepare('INSERT INTO persons (id, name, role, shop_id) VALUES (?, ?, ?, ?)');
     add.run('sp', 'พนักงาน SP Empire', 'sp', null);
@@ -36,10 +34,7 @@ function seed(db: DatabaseSync, root: string) {
     add.run('tk-staff', 'พนักงาน TK Homebase', 'staff', 'tk-homebase');
     add.run('sample-owner', 'เจ้าของร้านตัวอย่าง', 'owner', 'sample');
   }
-  if (empty(db, 'material_types')) {
-    const add = db.prepare('INSERT INTO material_types (id, name, used_on, formula, sort) VALUES (?, ?, ?, ?, ?)');
-    MATERIAL_TYPES.forEach((t, i) => add.run(t.id, t.name, t.usedOn, JSON.stringify(t.formula), i));
-  }
+  if (empty(db, 'material_types')) addTypes(db);
   if (empty(db, 'shops')) {
     const add = db.prepare('INSERT INTO shops (id, name, address) VALUES (?, ?, ?)');
     add.run('sample', demoCatalog.shop.name, '');
@@ -47,18 +42,54 @@ function seed(db: DatabaseSync, root: string) {
   }
   if (empty(db, 'products')) {
     for (const b of demoCatalog.brands) brandIdFor(db, b.name, b);
-    for (const p of priced) insertProduct(db, 'sample', p, { status: 'live', issues: [] });
-    const lib = libraryFromCsv(readFileSync(path.join(root, 'data/reference_catalog.csv'), 'utf8'));
-    for (const p of lib.products) {
-      const brandId = brandIdFor(db, p.brand);
-      insertProduct(db, 'library', asProduct(p, `lib-${p.code}`, brandId), { status: p.status, issues: p.issues, source: p.source });
-    }
+    for (const p of demoCatalog.products) insertProduct(db, 'sample', p, { status: 'live', issues: [] });
+    addLibrary(db, root);
   }
   for (const shop of ['sample', 'tk-homebase'])
-    if (!db.prepare('SELECT 1 FROM shop_supplies WHERE shop_id = ?').get(shop)) setSupplies(db, shop, demoCatalog.supplies.accessories, demoCatalog.supplies.groutColors);
+    if (!db.prepare('SELECT 1 FROM shop_supplies WHERE shop_id = ?').get(shop)) setSupplies(db, shop, demoCatalog.supplies);
   if (empty(db, 'listings')) {
-    for (const p of priced) insertListing(db, 'sample', p.id, p.priceThb, 'live');
+    for (const p of demoCatalog.products) insertListing(db, 'sample', p.id, p.priceThb, 'live');
     const lib = db.prepare("SELECT id, list_price_thb FROM products WHERE owner = 'library' AND status = 'live' AND used_on = 'floor'").all() as { id: string; list_price_thb: number }[];
     for (const p of lib) insertListing(db, 'tk-homebase', p.id, p.list_price_thb, 'live');
+  }
+}
+
+/** The kinds of material the database has not got yet; the names and the order of them all. */
+function addTypes(db: DatabaseSync) {
+  const add = db.prepare('INSERT INTO material_types (id, name, used_on, formula, sort) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET sort = excluded.sort, name = excluded.name');
+  MATERIAL_TYPES.forEach((t, i) => add.run(t.id, t.name, t.usedOn, JSON.stringify(t.formula), i));
+}
+
+const has = (db: DatabaseSync, id: string) => !!db.prepare('SELECT 1 FROM products WHERE id = ?').get(id);
+
+/** The Library's products the database has not got yet. */
+function addLibrary(db: DatabaseSync, root: string) {
+  for (const p of libraryFromCsv(readFileSync(path.join(root, LIBRARY_CSV), 'utf8')).products)
+    if (!has(db, `lib-${p.code}`)) insertProduct(db, 'library', asProduct(p, `lib-${p.code}`, brandIdFor(db, p.brand)), { status: p.status, issues: p.issues, source: p.source });
+}
+
+/** The spare % walls were first given: its source counted the cuts in, which the layout counts itself (2026-12-19). */
+const OLD_WALL_SPARE = 15;
+
+/**
+ * Walls for a back office that was there before them (2026-12-19), run once by a migration: the kinds of material, the
+ * Library's wall finishes, what every shop sells with them, the sample shop's own. Only adds, but for the platform's
+ * own wall spare %: what a shop has set, or listed, stays as it is. A new database gets all of it from its seed.
+ */
+export function addWalls(db: DatabaseSync, root: string): void {
+  if (empty(db, 'products')) return;
+  addTypes(db);
+  const wall = db.prepare("SELECT formula FROM material_types WHERE id = 'wall-ceramic'").get() as { formula: string };
+  const was = JSON.parse(wall.formula) as { sparePercent: number };
+  if (was.sparePercent === OLD_WALL_SPARE)
+    db.prepare("UPDATE material_types SET formula = ? WHERE id = 'wall-ceramic'").run(JSON.stringify({ ...was, sparePercent: MATERIAL_TYPES.find((t) => t.id === 'wall-ceramic')!.formula.sparePercent }));
+  addLibrary(db, root);
+  for (const { id } of db.prepare('SELECT id FROM shops').all() as { id: string }[]) addWallSupplies(db, id, demoCatalog.supplies.walls ?? []);
+  if (!db.prepare("SELECT 1 FROM shops WHERE id = 'sample'").get()) return;
+  const brands = new Map(demoCatalog.brands.map((b) => [b.id, brandIdFor(db, b.name, b)]));
+  for (const p of demoCatalog.products) {
+    if (p.usedOn !== 'wall' || has(db, p.id)) continue;
+    insertProduct(db, 'sample', { ...p, brandId: brands.get(p.brandId)! }, { status: 'live', issues: [] });
+    insertListing(db, 'sample', p.id, p.priceThb, 'live');
   }
 }

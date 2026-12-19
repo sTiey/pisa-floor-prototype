@@ -120,11 +120,38 @@ describe('what a shop changes', () => {
     expect(f.labor.layPorcelain.source).toContain('TK Homebase');
   });
 
-  test('a live wall tile is kept in the back office but not sent to the app', () => {
+  test('a live wall tile is sent to the app, after the floor ones', () => {
     const db = fresh();
     saveOwnProduct(db, owner, TK, input({ code: 'W-1', materialType: 'wall-ceramic', usedOn: 'wall', lengthMm: 600, widthMm: 300, pcsPerBox: 8 }));
     expect(listListings(db, TK).some((r) => r.product.code === 'W-1' && r.status === 'live')).toBe(true);
-    expect(catalogFor(db, TK)!.products.some((p) => p.code === 'W-1')).toBe(false);
+    const sent = catalogFor(db, TK)!.products;
+    expect(sent.at(-1)!.code).toBe('W-1');
+    expect(sent[0].usedOn).toBe('floor');
+    expect(listShops(db).find((s) => s.id === TK)!.types).toEqual(['ceramic', 'wall-ceramic']);
+  });
+
+  test('a wall finish of the shop\'s own: what it typed and what its kind settles reach the app, and come back to be changed', () => {
+    const db = fresh();
+    const slat = input({ code: 'S-1', materialType: 'wall-slat', look: 'wood', lengthMm: 2400, widthMm: 150, thicknessMm: 15, pcsPerBox: 2, m2PerBox: 0, pack: 'pack', relief: { kind: 'ribs', count: 4, gapMm: 10, baseMm: 0, baseHex: '#1d1c1b' } });
+    const row = saveOwnProduct(db, owner, TK, slat);
+    expect(row).toMatchObject({ status: 'live', issues: [] });
+    const at = () => catalogFor(db, TK)!.products.find((p) => p.code === 'S-1')!;
+    expect(at()).toMatchObject({ usedOn: 'wall', pack: 'pack', m2PerBox: 0.72, relief: { count: 4, gapMm: 10, baseMm: 3, baseHex: '#1d1c1b' } });
+    saveOwnProduct(db, owner, TK, { ...slat, materialType: 'wall-sheet' }, row.listingId);
+    expect(at().relief).toBeUndefined();
+    const paint = saveOwnProduct(db, owner, TK, input({ code: 'C-1', materialType: 'wall-coat', m2PerBox: 35, texture: { kind: 'cement', base: '#a7b19a', spread: 0 } }));
+    expect(paint).toMatchObject({ status: 'live', product: { pack: 'can', texture: { base: '#a7b19a' } } });
+  });
+
+  test('the shop sets what putting up a wall finish costs, and what goes with it', () => {
+    const db = fresh();
+    const { types: _, ...f } = getFormulas(db, TK);
+    expect(f.supplies.walls!.map((w) => w.kind).sort()).toEqual(['corner', 'panel-glue', 'primer']);
+    saveFormulas(db, owner, TK, { ...f, overrides: { 'wall-slat': { work: { slat: 350 } } }, supplies: { ...f.supplies, walls: f.supplies.walls!.filter((w) => w.kind !== 'corner').map((w) => ({ ...w, priceThb: 99 })) } });
+    const c = catalogFor(db, TK)!;
+    expect(c.formulas['wall-slat'].work!.slat!.thb).toBe(350);
+    expect(c.supplies.walls!.map((w) => [w.kind, w.priceThb])).toEqual([['panel-glue', 99], ['primer', 99]]);
+    expect(c.supplies.accessories).toHaveLength(4);
   });
 });
 

@@ -1,9 +1,11 @@
 import { ArrowLeft, LoaderCircle, Lock } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormulaPage, ListingPatch, ListingRow, Person, ProductInput } from '../catalog/backoffice';
+import { textureFor } from '../catalog/drawnLook';
 import { MATERIAL_TYPES } from '../catalog/formula';
+import { formKindOf } from '../catalog/kindForm';
 import { productFromInput } from '../catalog/productInput';
-import type { Finish, Look } from '../catalog/types';
+import type { Product } from '../catalog/types';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { shopSpare, stockText } from './detailView';
@@ -11,17 +13,26 @@ import { explain } from './explain';
 import { FacePhotos } from './FacePhotos';
 import { setLeaveGuard } from './leave';
 import { hasPhoto, readSpare } from './listPrice';
+import { reliefText } from './importText';
 import { hashOf } from './nav';
 import { PriceEdit, priceText } from './PriceEdit';
-import { canSave, EXAMPLE, emptyInput, fieldIssues, suggestM2, toInput } from './productForm';
+import { ProductFields } from './ProductFields';
+import { canSave, changeKind, emptyInput, fieldIssues, toInput } from './productForm';
 import { sizeText, Thumb } from './Thumb';
 import { Toast, type ToastMsg } from './Toast';
 
 const P = T.admin.products;
-const LOOKS: Look[] = ['wood', 'stone', 'plain'];
-const FINISHES: Finish[] = ['polished', 'gloss', 'matte', 'structured'];
 const typeName = (id: string) => MATERIAL_TYPES.find((t) => t.id === id)?.name ?? id;
 const mm = (v: number) => `${fmt(v, v % 1 ? 1 : 0)} มม.`;
+
+/** What a Library wall finish is, in rows: its pack, its face, its thickness, each where its kind has one. */
+function finishRows(p: Product): (readonly [string, string])[] {
+  const kind = formKindOf(p), unit = T.units[p.pack ?? 'box'];
+  if (kind === 'tile' || kind === 'paint' || kind === 'plaster') return [];
+  const holds = [P.kinds.holdsLabel, P.kinds.holds(unit, fmt(p.m2PerBox))] as const;
+  if (kind === 'roll') return [holds];
+  return [[P.fields.relief, reliefText(p.relief)], [P.read.thickness, mm(p.thicknessMm)], ...(p.pcsPerBox > 1 ? [[P.kinds.perPack(unit), String(p.pcsPerBox)] as const] : []), holds];
+}
 
 /**
  * One product a shop sells (spec 2026-12-12 §5), laid out like a product page (ref OOS): its picture large on the
@@ -72,8 +83,8 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [asking]);
-  // a new product's picture is drawn from what is typed: its look and its size, as it will be in the app
-  const preview = useMemo(() => productFromInput(input), [input]);
+  // a product's picture is drawn from what is typed: its colour from its name, its look, its size, as it will be in the app
+  const preview = useMemo(() => productFromInput({ ...input, texture: input.texture ?? textureFor(input.look, input.code, input.name) }), [input]);
   if (r === undefined) return <p className="adm-msg">{T.admin.loading}</p>;
 
   const say = (t: Omit<ToastMsg, 'n'>) => setToast({ n: (toast?.n ?? 0) + 1, ...t });
@@ -111,8 +122,10 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
     setMsg(T.admin.saving);
     try {
       const next = r ? await api.updateListing(r.listingId, { input }) : await api.createProduct(input);
-      props.onSaved(next);
+      // nothing is left unsaved: said before going to the new product's own page, which would ask
       setSaved(JSON.stringify(input));
+      setLeaveGuard(null);
+      props.onSaved(next);
       setMsg('');
       say({ text: next.status === 'draft' ? P.draftNote : T.admin.saved });
     } catch (e) {
@@ -131,46 +144,18 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
     const [row] = await api.pull([libMatch!]);
     if (row) {
       setSaved(JSON.stringify(input)); // nothing left to save: the Library's product stands in for what was typed
+      setLeaveGuard(null);
       props.onSaved(row);
       location.hash = hashOf({ page: 'products', id: row.listingId });
     }
   };
 
-  const field = (k: keyof ProductInput, el: React.ReactNode, wide?: boolean) => (
-    <label className={[shown(k) ? 'has-issue' : '', wide ? 'adm-span' : ''].join(' ').trim() || undefined} onBlur={() => setTouched((t) => (t.has(k) ? t : new Set([...t, k])))}>
-      <span>{P.fields[k]}</span>
-      {el}
-      {shown(k) && <small className="adm-bad">{P.issues[shown(k)!]}</small>}
-    </label>
-  );
-  // a figure: empty until typed, an example in its place (UX review: made-up figures saved unnoticed)
-  const num = (k: keyof ProductInput, step = 1) =>
-    field(
-      k,
-      <input
-        type="number"
-        inputMode="decimal"
-        min={0}
-        step={step}
-        placeholder={EXAMPLE[k] ? P.eg(EXAMPLE[k]!) : undefined}
-        value={Number(input[k]) || ''}
-        onChange={(e) => set({ [k]: e.target.value === '' ? 0 : Number(e.target.value) } as Partial<ProductInput>)}
-      />,
-    );
-  const choice = <K extends string>(k: keyof ProductInput, options: [K, string][], onPick: (v: K) => void) =>
-    field(
-      k,
-      <select value={String(input[k])} onChange={(e) => onPick(e.target.value as K)}>
-        {options.map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
-      </select>,
-    );
-  const m2 = suggestM2(input);
+  const kind = formKindOf(preview);
   const p = r?.product ?? preview;
-  const drawn = !r || !hasPhoto(r.product, r.faceFiles);
+  // a wall finish is seen as it is being changed (a paint's colour above all); a tile keeps its shot until it is saved
+  const pic: Product = r && dirty && kind !== 'tile' ? { ...preview, id: p.id, ...(p.maps ? { maps: p.maps } : {}), ...(p.faceImages ? { faceImages: p.faceImages } : {}) } : p;
+  const waits = !r && kind !== 'paint' && kind !== 'plaster' && !(preview.tile.lengthMm > 0 && preview.tile.widthMm > 0);
+  const drawn = !hasPhoto(pic, r?.faceFiles ?? []);
   const spare = shopSpare(page, p.materialType);
 
   // the product's data: the Library's as rows to read (brand and code are over the name already), the shop's own as a form
@@ -180,13 +165,18 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
         [
           [P.fields.materialType, typeName(p.materialType)],
           [P.cols.size, sizeText(p)],
-          [P.read.thickness, mm(p.thicknessMm)],
-          [P.fields.pcsPerBox, `${p.pcsPerBox} แผ่น · ${fmt(p.m2PerBox)} ${T.units.m2}`],
+          ...finishRows(p),
           [P.fields.finish, T.finish[p.finish]],
-          [P.fields.look, T.looks[p.look]],
-          [P.read.faces, String(p.faces)],
-          [P.read.joint, mm(p.recommendedJointMm)],
-          [P.read.rectified, p.rectified ? P.yes : P.no],
+          ...(kind === 'tile'
+            ? ([
+                [P.read.thickness, mm(p.thicknessMm)],
+                [P.fields.pcsPerBox, `${p.pcsPerBox} แผ่น · ${fmt(p.m2PerBox)} ${T.units.m2}`],
+                [P.fields.look, T.looks[p.look]],
+                [P.read.faces, String(p.faces)],
+                [P.read.joint, mm(p.recommendedJointMm)],
+                [P.read.rectified, p.rectified ? P.yes : P.no],
+              ] as const)
+            : []),
         ] as const
       ).map(([k, v]) => (
         <div key={k}>
@@ -213,62 +203,15 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
           </button>
         </p>
       )}
-      {/* three groups, in the order a shop reads its price list: what it is, its size and box, its price and face */}
-      <fieldset className="adm-group">
-        <legend>{P.groups.what}</legend>
-        {field('code', <input value={input.code} onChange={(e) => set({ code: e.target.value })} onBlur={() => void checkLibrary()} />)}
-        {field('brandName', <input value={input.brandName} onChange={(e) => set({ brandName: e.target.value })} onBlur={() => void checkLibrary()} />)}
-        {field('name', <input value={input.name} onChange={(e) => set({ name: e.target.value })} />, true)}
-        {choice(
-          'materialType',
-          MATERIAL_TYPES.map((t) => [t.id, t.name]),
-          (v) => set({ materialType: v, usedOn: MATERIAL_TYPES.find((t) => t.id === v)?.usedOn ?? 'floor' }),
-        )}
-        {choice(
-          'look',
-          LOOKS.map((l) => [l, T.looks[l]]),
-          (v) => set({ look: v as Look }),
-        )}
-      </fieldset>
-      <fieldset className="adm-group">
-        <legend>{P.groups.size}</legend>
-        {num('lengthMm')}
-        {num('widthMm')}
-        {num('thicknessMm', 0.5)}
-        {num('pcsPerBox')}
-        {field(
-          'm2PerBox',
-          <span className="adm-inline">
-            <input type="number" inputMode="decimal" min={0} step={0.01} placeholder={P.eg(EXAMPLE.m2PerBox!)} value={input.m2PerBox || ''} onChange={(e) => set({ m2PerBox: Number(e.target.value) })} />
-            {m2 !== null && m2 !== input.m2PerBox && (
-              <button type="button" className="adm-btn" onClick={() => set({ m2PerBox: m2 })}>
-                {P.useM2(fmt(m2))}
-              </button>
-            )}
-          </span>,
-        )}
-        {num('faces')}
-        <label className="adm-check adm-span">
-          <input type="checkbox" checked={input.rectified} onChange={(e) => set({ rectified: e.target.checked })} />
-          <span>{P.fields.rectified}</span>
-        </label>
-      </fieldset>
-      <fieldset className="adm-group">
-        <legend>{P.groups.price}</legend>
-        {/* a new product's price is typed here; afterwards it is the price at the top, as in the list */}
-        {!r && num('priceThb')}
-        {choice(
-          'priceUnit',
-          Object.entries(P.units) as [string, string][],
-          (v) => set({ priceUnit: v as 'box' | 'm2' }),
-        )}
-        {choice(
-          'finish',
-          FINISHES.map((f) => [f, T.finish[f]]),
-          (v) => set({ finish: v as Finish }),
-        )}
-        {num('jointMm', 0.5)}
-      </fieldset>
+      <ProductFields
+        input={input}
+        isNew={!r}
+        bad={(k) => (shown(k) ? P.issues[shown(k)!] : undefined)}
+        onLeave={(k) => setTouched((t) => (t.has(k) ? t : new Set([...t, k])))}
+        onChange={set}
+        onKind={(type) => (setInput(changeKind(input, type)), setTouched(new Set()), setTried(false), setMsg(''))}
+        onCode={() => void checkLibrary()}
+      />
       {/* the form's own save: shown while there is something to save (and always for a new product) */}
       {(dirty || !r) && (
         <div className="adm-savebar" role="region" aria-label={P.saveEdits}>
@@ -297,9 +240,9 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
       </a>
       <div className="adm-dt">
         {/* a new product with no size yet: nothing to draw (a phone skips the empty picture) */}
-        <figure className={!r && !(input.lengthMm > 0 && input.widthMm > 0) ? 'adm-dt-media waiting' : 'adm-dt-media'}>
+        <figure className={waits ? 'adm-dt-media waiting' : 'adm-dt-media'}>
           <div className="adm-dt-pic">
-            <Thumb p={p} big />
+            <Thumb p={pic} big />
             {r && r.status !== 'live' && <span className={`adm-flag ${r.status}`}>{P.status[r.status]}</span>}
             {making && (
               <span className="adm-dt-making" role="status">
@@ -307,7 +250,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
               </span>
             )}
           </div>
-          <figcaption className="adm-dt-cap">{!r && !(input.lengthMm > 0 && input.widthMm > 0) ? P.picWaits : drawn ? P.picDrawnShort : P.picCaption}</figcaption>
+          <figcaption className="adm-dt-cap">{waits ? P.picWaits : drawn ? P.picDrawnShort : P.picCaption}</figcaption>
         </figure>
 
         <div className="adm-dt-info">
@@ -418,7 +361,7 @@ export function ProductDetail(props: { me: Person; row: ListingRow | null | unde
                   )}
                 </div>
                 <small className={spareBad ? 'adm-dt-sub adm-bad' : 'adm-dt-sub'} role={spareBad ? 'alert' : undefined}>
-                  {spareBad ? P.spareRange : P.spareWhy}
+                  {spareBad ? P.spareRange : (T.admin.formulas.spareWhenOf[kind] ?? P.spareWhy)}
                 </small>
               </div>
 

@@ -1,3 +1,5 @@
+import { catalog, setCatalog } from '../catalog/active';
+import { demoCatalog } from '../catalog/demo';
 import type { FormulaSet } from '../catalog/formula';
 import type { ListingRow } from '../catalog/backoffice';
 import type { MaterialTypeId, Product, ShopTerms, Supplies } from '../catalog/types';
@@ -5,6 +7,11 @@ import { quoteFromArea, type QuoteLine } from '../engine/estimate';
 import type { FloorState, LaborLine } from '../engine/labor';
 import { jobTerms } from '../engine/terms';
 import type { PatternId } from '../engine/types';
+import { wallKindOf } from '../catalog/wallKinds';
+import { planQuote } from '../plan/quote';
+import { box, ceilingOf, newPlan, type Plan } from '../plan/types';
+import { layWall, wallGroups } from '../plan/walls';
+import type { Dir } from '../project/model';
 
 /*
  * The formulas page's sample quote (Tai 2026-12-14: "still confusing", make the flow and pictures better): one room
@@ -14,10 +21,15 @@ import type { PatternId } from '../engine/types';
 
 export const SAMPLE_ROOM = { widthM: 4, lengthM: 3, doorM: 0.8 };
 
-export type Scenario = 'normal' | 'wet' | 'uneven' | 'remove' | 'herringbone' | 'diagonal';
-export const SCENARIOS: Scenario[] = ['normal', 'wet', 'uneven', 'remove', 'herringbone', 'diagonal'];
+export type Scenario = 'normal' | 'half' | 'wet' | 'uneven' | 'remove' | 'herringbone' | 'diagonal';
 
-const SITE: Record<Scenario, { floor: FloorState; wet: boolean; pattern: PatternId; angleDeg: number }> = {
+/** The kinds of job that price a material differently: a floor's, a tiled wall's; any other finish goes up one way. */
+export function scenariosFor(type: MaterialTypeId): Scenario[] {
+  if (type === 'ceramic') return ['normal', 'wet', 'uneven', 'remove', 'herringbone', 'diagonal'];
+  return wallKindOf({ materialType: type }) === 'tile' ? ['normal', 'half', 'herringbone', 'diagonal'] : ['normal'];
+}
+
+const SITE: Record<Exclude<Scenario, 'half'>, { floor: FloorState; wet: boolean; pattern: PatternId; angleDeg: number }> = {
   normal: { floor: 'flat', wet: false, pattern: 'straight', angleDeg: 0 },
   wet: { floor: 'flat', wet: true, pattern: 'straight', angleDeg: 0 },
   uneven: { floor: 'uneven', wet: false, pattern: 'straight', angleDeg: 0 },
@@ -37,9 +49,58 @@ export interface SampleQuote {
   freeDelivery: boolean;
 }
 
-export function sampleQuote(a: { product: Product; formula: FormulaSet; supplies: Supplies; terms: ShopTerms; vatIncluded: boolean; scenario: Scenario }): SampleQuote {
+interface SampleInput {
+  product: Product;
+  formula: FormulaSet;
+  supplies: Supplies;
+  terms: ShopTerms;
+  vatIncluded: boolean;
+  scenario: Scenario;
+}
+
+const sum = (l: { costThb: number }[]) => l.reduce((s, x) => s + x.costThb, 0);
+
+/** How high the walls of the sample room are tiled when only half is. */
+const HALF_MM = 1200;
+
+/**
+ * One long wall of the sample room, through the very quote a customer gets (plan/quote.ts). That reads the catalogue
+ * the app runs on: this page's values stand in for it while the quote is worked out, and no longer.
+ */
+function sampleWallQuote(a: SampleInput): SampleQuote {
+  const { product, scenario } = a;
+  const was = catalog();
+  setCatalog({
+    shop: { ...demoCatalog.shop, terms: a.terms, vatIncluded: a.vatIncluded },
+    brands: [],
+    products: [product],
+    supplies: a.supplies,
+    formulas: { [product.materialType]: a.formula },
+  });
+  try {
+    const tile = wallKindOf(product) === 'tile';
+    const dir: Dir = scenario === 'diagonal' ? 'diagonal' : scenario === 'herringbone' || !tile ? 'across' : 'along';
+    const finish = { productId: product.id, pattern: scenario === 'herringbone' ? ('herringbone' as const) : ('straight' as const), patternSet: true, dir, start: 'auto' as const, jointMm: product.recommendedJointMm, groutId: a.supplies.groutColors[0]?.id ?? '', sparePercent: a.formula.sparePercent };
+    const { widthM, lengthM } = SAMPLE_ROOM;
+    const plan: Plan = {
+      ...newPlan(),
+      openings: [],
+      rooms: [{ id: 'r', name: '', poly: box(0, 0, widthM * 1000, lengthM * 1000), obstacles: [], finish: null, site: { wet: false }, walls: [{ edge: 0, fromMm: 0, toMm: scenario === 'half' ? HALF_MM : null, finish }] }],
+    };
+    const walls = wallGroups(plan, () => product.tile).flatMap((g) => g.parts.map((part) => ({ part, product, layout: layWall(part, product.tile, ceilingOf(plan)) })));
+    const q = planQuote(plan, [], [], walls);
+    const { deliveryThb, freeDelivery } = jobTerms(sum(q.labor), q.totals.materials + sum(q.supplies.filter((l) => l.id !== 'delivery')), a.terms);
+    const supplies: QuoteLine[] = freeDelivery && deliveryThb === 0 ? [...q.supplies, { id: 'delivery', qty: 1, unit: 'trip', priceThb: 0, costThb: 0, estimate: false }] : q.supplies;
+    return { areaM2: q.walls.reduce((s, w) => s + w.areaM2, 0), materials: q.materials, supplies, labor: q.labor, totals: q.totals, vatIncluded: a.vatIncluded, freeDelivery };
+  } finally {
+    setCatalog(was);
+  }
+}
+
+export function sampleQuote(a: SampleInput): SampleQuote {
+  if (a.product.usedOn === 'wall') return sampleWallQuote(a);
   const { widthM, lengthM, doorM } = SAMPLE_ROOM;
-  const site = SITE[a.scenario];
+  const site = SITE[a.scenario === 'half' ? 'normal' : a.scenario];
   const perimeterM = 2 * (widthM + lengthM);
   // a wet room has no skirting (its walls are tiled); its door opens onto another floor: one transition strip
   const edges = { skirtingMm: site.wet ? 0 : (perimeterM - doorM) * 1000, transitionMm: doorM * 1000 };
@@ -52,7 +113,6 @@ export function sampleQuote(a: { product: Product; formula: FormulaSet; supplies
     { jointMm: a.product.recommendedJointMm, sparePercent: a.formula.sparePercent, pattern: site.pattern, angleDeg: site.angleDeg },
     edges,
   );
-  const sum = (l: { costThb: number }[]) => l.reduce((s, x) => s + x.costThb, 0);
   const labor = [...q.labor];
   const supplies = [...q.supplies];
   const job = jobTerms(sum(labor), sum(q.materials) + sum(supplies), a.terms);
@@ -64,10 +124,10 @@ export function sampleQuote(a: { product: Product; formula: FormulaSet; supplies
   return { areaM2: q.areaM2, materials: q.materials, supplies, labor, totals, vatIncluded: a.vatIncluded, freeDelivery: job.freeDelivery };
 }
 
-/** The tile the sample is laid with: one the shop sells of this kind, on sale first, nearest a 60 × 60. */
+/** What the sample is made with: one the shop sells of this kind, on sale first; the tile nearest a 60 × 60, or the cheapest pack (one wall takes no 5-gallon can). */
 export function sampleProduct(rows: ListingRow[], type: MaterialTypeId): Product | null {
   const kind = rows.filter((r) => r.product.materialType === type);
   const live = kind.filter((r) => r.status === 'live');
-  const off = (p: Product) => Math.abs(p.tile.lengthMm - 600) + Math.abs(p.tile.widthMm - 600);
+  const off = (p: Product) => wallKindOf(p) !== 'tile' ? p.priceThb : Math.abs(p.tile.lengthMm - 600) + Math.abs(p.tile.widthMm - 600);
   return (live.length ? live : kind).map((r) => r.product).sort((a, b) => off(a) - off(b))[0] ?? null;
 }

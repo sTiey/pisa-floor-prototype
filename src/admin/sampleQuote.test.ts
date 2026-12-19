@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { catalog } from '../catalog/active';
 import { demoCatalog, products } from '../catalog/demo';
 import { resolveFormula } from '../catalog/formula';
 import type { ListingRow } from '../catalog/backoffice';
@@ -70,5 +71,36 @@ describe('the tile the sample is laid with', () => {
     expect(sampleProduct([row(other.id, 'live'), row(sixty.id, 'live')], sixty.materialType)!.id).toBe(sixty.id);
     expect(sampleProduct([row(other.id, 'live'), row(sixty.id, 'draft')], sixty.materialType)!.id).toBe(other.id);
     expect(sampleProduct([row(sixty.id, 'live')], 'wall-ceramic')).toBeNull();
+  });
+});
+
+describe('the sample of a wall finish: one wall, priced by the shop\'s values', () => {
+  const by = (type: string) => products.find((p) => p.materialType === type)!;
+  const of = (type: string, over: Partial<Parameters<typeof sampleQuote>[0]> = {}) => sampleQuote({ ...base, product: by(type), formula: demoCatalog.formulas[type], scenario: 'normal', ...over });
+
+  test('each kind is put up at its own rate, with what goes with it', () => {
+    const said = (type: string) => { const q = of(type); return [q.labor.map((l) => l.id), q.supplies.map((l) => l.id)]; };
+    expect(said('wall-ceramic')).toEqual([['lay', 'grouting'], ['adhesive', 'grout']]);
+    expect(said('wall-slat')).toEqual([['slat'], []]);
+    expect(said('wall-sheet')).toEqual([['sheet'], ['panel-glue']]);
+    expect(said('wall-roll')).toEqual([['paper'], []]);
+    expect(said('wall-coat')).toEqual([['paint'], ['primer']]);
+    expect(said('wall-plaster')).toEqual([['plaster'], []]);
+    expect(of('wall-slat').areaM2).toBeCloseTo(10.4, 3);
+  });
+
+  test('tiles half way up show the strip along their top', () => {
+    expect(of('wall-ceramic', { scenario: 'half' }).supplies.map((l) => l.id)).toContain('corner');
+  });
+
+  test('a rate, a supply or the terms of the shop\'s own show in it, and nothing of them stays behind', () => {
+    const was = catalog();
+    const formula = resolveFormula(demoCatalog.formulas['wall-roll'], { work: { paperFew: 2000 } }, '');
+    expect(of('wall-roll', { formula }).totals.labor).toBe(2000);
+    const q = of('wall-slat', { terms: { minimumLaborThb: 9000, deliveryThb: 500, freeDeliveryFromThb: 1 } });
+    expect(q.totals.labor).toBe(9000);
+    expect(q.supplies).toEqual([expect.objectContaining({ id: 'delivery', costThb: 0 })]);
+    expect(q.freeDelivery).toBe(true);
+    expect(catalog()).toBe(was);
   });
 });

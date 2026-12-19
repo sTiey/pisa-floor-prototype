@@ -26,7 +26,15 @@ export type ArtName =
   | 'waterproof'
   | 'waterproofMaterial'
   | 'minimum'
-  | 'wet';
+  | 'wet'
+  | 'slat'
+  | 'sheet'
+  | 'paint'
+  | 'plaster'
+  | 'paper'
+  | 'corner'
+  | 'panelGlue'
+  | 'primer';
 
 const ICON: Partial<Record<ArtName, LucideIcon>> = {
   spare: PackagePlus,
@@ -37,11 +45,25 @@ const ICON: Partial<Record<ArtName, LucideIcon>> = {
   waterproof: PaintRoller,
   minimum: ReceiptText,
   wet: ShowerHead,
+  paint: PaintRoller,
+  primer: PaintBucket,
 };
 
 const zig = (y: number) => `M3 ${y}l4.5-3 4.5 3 4.5-3 4.5 3`;
 
 const DRAWN: Partial<Record<ArtName, ReactNode>> = {
+  // ribs of a slatted board side by side, on their back
+  slat: <path d="M3 21h18M4.5 3h2.5v18M4.5 3v18M10.7 3h2.6v18M10.7 3v18M17 3h2.5v18M17 3v18" />,
+  // a big panel and the edge of the next, a nail of adhesive behind
+  sheet: <path d="M3 3h11v18H3zM17 3h4v18h-4M6 7l5 5M6 12l5 5" />,
+  // a trowel over a wall
+  plaster: <path d="M3 6h18v6H3zM12 12v3.5a2.5 2.5 0 0 0 5 0M4 17.5c2-1.2 3.5 1 5.5 0M4 21c3-1.5 5 1 8 0s5-1 8 0" />,
+  // a roll of wallpaper, a length of it hanging
+  paper: <path d="M4 6a2.5 2.5 0 0 1 5 0v15h11V6a2.5 2.5 0 0 0-2.5-2.5h-11M4 6v2h5M12.5 9.5h4M12.5 13.5h4" />,
+  // the strip over a corner where two tiled sides meet
+  corner: <path d="M12 3v15M12 3L4 6v15l8-3 8 3V6zM9.5 4v15M14.5 4v15" />,
+  // a tube of adhesive, its nozzle up
+  panelGlue: <path d="M8 9h8v12H8zM10 9l1-6h2l1 6M8 13h8M8 17h8" />,
   // a bag of tile adhesive: folded top, a label
   adhesive: <path d="M6.5 4h11l1.5 3.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7.5zM5 7.5h14M9.5 12.5h5M10.5 15.5h3" />,
   // the foot of a wall, the skirting strip along it, the floor

@@ -9,6 +9,7 @@ import { Seg, Stepper } from './controls';
 import { Overlay } from './Overlay';
 import { PatternThumb } from './PatternThumb';
 import { wallKindOf } from '../catalog/wallKinds';
+import { FinishPic } from './FinishPic';
 import { BOARD_MM } from '../plan/walls';
 import { cardsOf, WALL_HALF_OFFSET_MM } from './wallCards';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
@@ -151,7 +152,7 @@ export function WallPatternDeck(props: {
           <span className="deck-pic deck-drawn">
             {p.tile.lengthMm > BOARD_MM ? (
               // boards: the material with its joints (a slat's grooves), standing up or lying down
-              <span className={`finish-pic ${kind}${c.dir === 'along' ? ' flat' : ''}`} style={{ backgroundColor: fill, backgroundImage: p.maps ? `url(${p.maps.color})` : undefined, '--back': p.relief?.kind === 'ribs' ? (p.relief.baseHex ?? 'rgb(var(--black-rgb) / 0.22)') : undefined } as React.CSSProperties} />
+              <FinishPic p={p} flat={c.dir === 'along'} />
             ) : (
               <PatternThumb tile={p.tile} pattern={c.pattern} angleDeg={angleFor(c.pattern, c.dir, true)} fill={fill} material={p.maps} />
             )}

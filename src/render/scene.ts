@@ -21,6 +21,7 @@ import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
 import { CEILING_MM, ceilingOf, DOOR_H_MM, DOOR_WINDOW_MODELS, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
 import { wallFaces, type WallFace, type WallPart } from '../plan/walls';
+import { photoShape, seamless } from '../catalog/kindForm';
 import { isSkin, wallKindOf } from '../catalog/wallKinds';
 import { cutPlanes, faceMatrix, piecesOf, ribsOf } from './wallTiles';
 import { applyFit, fitView, type Insets } from './fit';
@@ -1532,6 +1533,10 @@ export class FloorScene {
     };
     const known = this.metered.get(p.id);
     if (known !== undefined) return set(known);
+    if (!p.maps && p.materialType === 'wall-coat') {
+      const c = new THREE.Color(p.texture.kind === 'wood' ? p.texture.light : p.texture.base);
+      return set(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+    }
     if (!p.maps) return requestFacePixels(p, 0, (px) => set(FloorScene.brightness(FloorScene.canvasOf(px.color, px.w, px.h))));
     this.texture(p.maps.color, true, (img) => set(FloorScene.brightness(img)));
   }
@@ -1660,15 +1665,25 @@ export class FloorScene {
     });
   }
 
+  /** A board's colour in the shade of its grooves. */
+  private static darker(p: Product): string {
+    return `#${new THREE.Color(p.texture.kind === 'wood' ? p.texture.dark : p.texture.base).multiplyScalar(0.45).getHexString()}`;
+  }
+
   /** A slatted board's ribs, each reading its own part of the material along its grain. */
   private ribGeometry(layout: Layout, p: Product, r: Extract<Relief, { kind: 'ribs' }>): THREE.BufferGeometry | null {
-    const depth = (p.thicknessMm - r.baseMm) / 1000, bevel = 0.0022, size = p.maps?.sizeMm ?? 1000;
+    const depth = (p.thicknessMm - r.baseMm) / 1000, bevel = 0.0022, size = p.maps?.sizeMm, W = p.tile.widthMm;
     const all = layout.pieces.flatMap((piece) =>
       ribsOf(piece, p.tile, r.count, r.gapMm).flatMap(({ outer, holes, rib }) => {
         const shape = new THREE.Shape(cleanPolygon(outer).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000)));
         if (cleanPolygon(outer).length < 3) return [];
         shape.holes = holes.map((h) => new THREE.Path(cleanPolygon(h).map((q) => new THREE.Vector2(q.x / 1000, q.y / 1000))));
-        const at = (x: number, y: number) => new THREE.Vector2(...surfaceUV(rotate({ x: x * 1000 - piece.cx, y: y * 1000 - piece.cy }, -piece.rotDeg), p.tile, size, piece.key * 31 + rib));
+        const at = (x: number, y: number) => {
+          const l = rotate({ x: x * 1000 - piece.cx, y: y * 1000 - piece.cy }, -piece.rotDeg);
+          // no material picture: its photo, or what is drawn for it, shows the board's width, each rib its own part of
+          // it, and runs on along the board (from another place on each). A photo is of the board standing up
+          return size ? new THREE.Vector2(...surfaceUV(l, p.tile, size, piece.key * 31 + rib)) : (([along, across]) => (p.faceImages?.length ? new THREE.Vector2(across, along) : new THREE.Vector2(along, across)))([l.x / W + (piece.key % 17) * 0.37, (l.y + W / 2) / W]);
+        };
         const g = new THREE.ExtrudeGeometry(shape, {
           depth: depth - bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 1,
           UVGenerator: {
@@ -1714,11 +1729,17 @@ export class FloorScene {
       normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
       roughness: ROUGHNESS[p.finish],
     }));
+    // a colour and nothing more: no picture to wait for
+    if (p.materialType === 'wall-coat') return mats;
+    const wrap = wallKindOf(p) === 'roll' ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping;
     let gone = false;
     for (const m of mats) m.addEventListener('dispose', () => (gone = true));
     requestFacePixels(p, face, (px: FacePixels) => {
       if (gone) return; // laid again meanwhile: these materials are gone
       const map = this.faceTexture(px.color, px.w, px.h, true), normal = this.faceTexture(px.normal, px.w, px.h, false);
+      // it covers more than one picture's worth: a wallpaper's repeats edge to edge, a material's is turned over at
+      // each edge so that none shows
+      if (seamless(p)) for (const t of [map, normal]) (t.wrapS = wrap), (t.wrapT = wrap);
       for (const mat of mats) {
         mat.map = map;
         mat.normalMap = normal;
@@ -1810,18 +1831,21 @@ export class FloorScene {
         if (whole) stand(whole, this.fullTiles).layers.set(UNSEEN);
       };
       const n = on.length + 1;
-      const kind = wallKindOf(it.product), relief = it.product.relief;
+      const kind = wallKindOf(it.product);
+      // a plain board with no material picture is one rib as wide as it is: its photo runs on along it just the same
+      const relief: Relief | undefined = it.product.relief ?? (kind === 'slat' && !it.product.maps ? { kind: 'ribs', count: 1, gapMm: 0, baseMm: 1 } : undefined);
       const flat = () => new THREE.ShapeGeometry(regionShapes(region));
       if (isSkin(kind)) {
         // wallpaper and paint: one skin over the wall, its picture running on across it from the left end and the
         // floor (a roll is as wide as its picture, so the strips meet in pattern)
-        const g = flat(), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), size = (it.product.maps?.sizeMm ?? 1000) / 1000;
+        const g = flat(), pos = g.getAttribute('position'), uv = g.getAttribute('uv'), size = (it.product.maps?.sizeMm ?? photoShape(it.product)?.widthMm ?? 1000) / 1000;
         for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / size, pos.getY(i) / size);
         put(g, this.tileMaterials(it.product, 0, n), 0.001);
       } else if (relief?.kind === 'ribs') {
         // slats: their back over the whole wall, the ribs standing on it
         const base = relief.baseMm / 1000;
-        const backs = relief.baseHex ? Array.from({ length: n }, () => new THREE.MeshStandardMaterial({ color: relief.baseHex, roughness: 0.95 })) : this.tileMaterials(it.product, 0, n);
+        const back = relief.baseHex ?? (it.product.maps ? undefined : FloorScene.darker(it.product));
+        const backs = back ? Array.from({ length: n }, () => new THREE.MeshStandardMaterial({ color: back, roughness: 0.95 })) : this.tileMaterials(it.product, 0, n);
         put(flat(), backs, base);
         const g = this.ribGeometry(it.layout, it.product, relief);
         if (g) put(g, this.tileMaterials(it.product, 0, n), base);

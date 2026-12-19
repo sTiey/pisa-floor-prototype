@@ -14,14 +14,14 @@ export function openDb(file: string): DatabaseSync {
 }
 
 /** Runs the migrations this database has not had yet, each in one transaction. */
-export function migrate(db: DatabaseSync): void {
+export function migrate(db: DatabaseSync, root = process.cwd()): void {
   const at = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
   for (let v = at; v < MIGRATIONS.length; v++) {
     db.exec('BEGIN');
     try {
       const m = MIGRATIONS[v];
       if (typeof m === 'string') db.exec(m);
-      else m(db);
+      else m(db, root);
       db.exec(`PRAGMA user_version = ${v + 1}`);
       db.exec('COMMIT');
     } catch (e) {

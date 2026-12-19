@@ -50,7 +50,7 @@ export interface Brand {
   logo?: string;
 }
 
-/** A kind of material, each quoted by its own formula set (formula.ts): 'ceramic', 'wall-ceramic' so far. */
+/** A kind of material, each quoted by its own formula set (formula.ts MATERIAL_TYPES). */
 export type MaterialTypeId = string;
 export type UsedOn = 'floor' | 'wall';
 

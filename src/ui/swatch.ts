@@ -4,8 +4,8 @@ import { loadFaceBitmap } from '../render/photoFaceLoad';
 import { drawSwatch } from './swatchDraw';
 
 const cache = new Map<string, string>();
-// photos in the key: a product given new photos (the back office) gets a new swatch
-const keyOf = (p: Product) => `${p.id}#${p.faceImages?.join('|') ?? ''}`;
+// photos in the key: a product given new photos (the back office) gets a new swatch; so does one drawn another way
+const keyOf = (p: Product) => `${p.id}#${p.faceImages?.join('|') ?? JSON.stringify([p.texture, p.tile, p.finish])}`;
 const pending = new Map<string, ((url: string) => void)[]>();
 let worker: Worker | null | undefined;
 

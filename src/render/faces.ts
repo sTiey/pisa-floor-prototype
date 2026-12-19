@@ -1,3 +1,4 @@
+import { drawnAs } from '../catalog/kindForm';
 import type { Product } from '../catalog/types';
 import { loadPhotoFace } from './photoFaceLoad';
 import { facePixels, type FacePixels } from './textures';
@@ -13,8 +14,8 @@ const pending = new Map<string, ((px: FacePixels) => void)[]>();
 // a few workers side by side: a product's faces (up to 12) come together, not one after another
 let workers: Worker[] | null | undefined;
 let turn = 0;
-// photos in the key: a product given new photos (the back office) is a new face, not the old one kept
-const keyOf = (p: Product, face: number) => `${p.id}#${face}#${p.faceImages?.join('|') ?? ''}`;
+// photos in the key: a product given new photos (the back office) is a new face, not the old one kept (so is one drawn another way)
+const keyOf = (p: Product, face: number) => `${p.id}#${face}#${p.faceImages?.join('|') ?? JSON.stringify([p.texture, p.tile, p.finish])}`;
 
 /** A face's pixels if already drawn. */
 export function facePixelsNow(p: Product, face: number): FacePixels | null {
@@ -22,7 +23,9 @@ export function facePixelsNow(p: Product, face: number): FacePixels | null {
 }
 
 /** Calls done with a face's pixels once drawn (at once if they are). */
-export function requestFacePixels(p: Product, face: number, done: (px: FacePixels) => void) {
+export function requestFacePixels(product: Product, face: number, done: (px: FacePixels) => void) {
+  // a roll or a board is drawn as the piece of it that repeats (kindForm.ts), not metres of it in one picture
+  const p = drawnAs(product);
   const key = keyOf(p, face);
   const hit = ready.get(key);
   if (hit) return done(hit);

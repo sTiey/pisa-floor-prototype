@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormulaPage, ListingRow, Person } from '../catalog/backoffice';
 import { resolveFormula } from '../catalog/formula';
 import { effectiveRules } from '../catalog/rules';
+import { formKindOf, photoShape } from '../catalog/kindForm';
 import type { Product } from '../catalog/types';
+import { wallKindOf } from '../catalog/wallKinds';
 import { averageHex } from '../render/textures';
 import { T } from '../text';
 import * as api from './api';
@@ -24,6 +26,8 @@ function cropAverage(src: ImageBitmap, r: Rect): string {
 
 /** The card picture made again from the product as the server now has it, and saved (the shop's name only labels rates: none needed). */
 export async function remakeCard(p: Product, page: FormulaPage, shopName: string): Promise<void> {
+  // a wall finish's card is its material itself (ui/FinishPic.tsx): no shot of a floor of it
+  if (wallKindOf(p) !== 'tile') return;
   const type = page.types.find((t) => t.id === p.materialType) ?? page.types[0];
   const rules = effectiveRules(p, resolveFormula(type.formula, page.overrides[type.id], shopName), page.supplies);
   await api.putCard(p.id, await renderCard(p, rules, page.supplies.groutColors));
@@ -43,6 +47,7 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
   // the product page shows the card being made on its large picture
   const setBusy = (b: boolean) => (setBusyState(b), props.onMaking(b));
   const [msg, setMsg] = useState('');
+  const kind = formKindOf(p), shape = photoShape(p);
   const fileRef = useRef<HTMLInputElement>(null);
   const forFace = useRef(1);
   const refresh = async () => {
@@ -65,7 +70,7 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
     if (!file) return;
     try {
       const src = await createImageBitmap(file);
-      setCrop({ face: forFace.current, src, r: fitCrop(src.width, src.height, p.tile) });
+      setCrop({ face: forFace.current, src, r: fitCrop(src.width, src.height, shape!) });
       setMsg('');
     } catch {
       setMsg(T.admin.errors.badPhoto);
@@ -97,13 +102,16 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
     }
   };
 
+  // a paint is a colour: nothing to photograph
+  if (!shape) return null;
+  const finish = kind !== 'tile', title = finish ? F.finishTitle : F.title;
   const none = !props.row.faceFiles.some(Boolean);
   // a Library product the shop cannot give photos: one line, not a gallery of empty squares (UX review)
   if (!canEdit && none)
     return (
       <section className="adm-dt-sec">
         <header>
-          <h2>{F.title}</h2>
+          <h2>{title}</h2>
         </header>
         <p className="adm-dt-sub adm-sec-note">{F.libraryNone}</p>
       </section>
@@ -111,8 +119,8 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
   return (
     <section className="adm-dt-sec">
       <header>
-        <h2>{F.title}</h2>
-        {canEdit && <small className="adm-lock">{F.note}</small>}
+        <h2>{title}</h2>
+        {canEdit && <small className="adm-lock">{finish ? F.finishNote[kind] : F.note}</small>}
       </header>
       <ul className="adm-faces">
         {props.row.faceFiles.map((file, i) => (
@@ -132,7 +140,7 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
               </span>
             )}
             <span className="adm-face-foot">
-              <span>{F.face(i + 1)}</span>
+              {props.row.faceFiles.length > 1 && <span>{F.face(i + 1)}</span>}
               {canEdit && file && (
                 <span className="adm-face-acts">
                   <button type="button" className="adm-link" disabled={busy} onClick={() => choose(i + 1)}>
@@ -148,7 +156,7 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
         ))}
       </ul>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => (void picked(e.target.files?.[0]), (e.target.value = ''))} />
-      {crop && <Cropper crop={crop} busy={busy} onChange={(r) => setCrop({ ...crop, r })} onUse={() => void use()} onCancel={() => (crop.src.close(), setCrop(null))} />}
+      {crop && <Cropper hint={finish ? F.dragFinish : F.dragHint} crop={crop} busy={busy} onChange={(r) => setCrop({ ...crop, r })} onUse={() => void use()} onCancel={() => (crop.src.close(), setCrop(null))} />}
       {msg && (
         <p className="adm-msg adm-bad" key={msg} role="alert">
           {msg}
@@ -159,7 +167,7 @@ export function FacePhotos(props: { me: Person; row: ListingRow; page: FormulaPa
 }
 
 /** The photo with a frame of the tile's shape: drag it onto the tile, the slider sizes it. */
-function Cropper(props: { crop: { src: ImageBitmap; r: Rect }; busy: boolean; onChange: (r: Rect) => void; onUse: () => void; onCancel: () => void }) {
+function Cropper(props: { hint: string; crop: { src: ImageBitmap; r: Rect }; busy: boolean; onChange: (r: Rect) => void; onUse: () => void; onCancel: () => void }) {
   const { src, r } = props.crop;
   // never wider than the space it sits in (UX review 6: 560 px ran off a 390 phone)
   const k = Math.min(1, Math.min(VIEW_PX, window.innerWidth - 72) / src.width);
@@ -176,7 +184,7 @@ function Cropper(props: { crop: { src: ImageBitmap; r: Rect }; busy: boolean; on
         <canvas ref={canvas} width={Math.round(src.width * k)} height={Math.round(src.height * k)} />
         <span
           className="adm-crop-frame"
-          aria-label={F.dragHint}
+          aria-label={props.hint}
           style={{ left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -204,7 +212,7 @@ function Cropper(props: { crop: { src: ImageBitmap; r: Rect }; busy: boolean; on
           }}
         />
       </label>
-      <p className="adm-note">{F.dragHint}</p>
+      <p className="adm-note">{props.hint}</p>
       <div className="adm-actions">
         <button type="button" className="adm-btn adm-primary" disabled={props.busy} onClick={props.onUse}>
           {F.use}

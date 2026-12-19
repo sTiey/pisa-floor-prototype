@@ -2,7 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Person, ProductInput } from '../src/catalog/backoffice';
 import type { ImportPreview } from '../src/catalog/importPreview';
 import { mapRow } from '../src/catalog/importMap';
-import { productFromInput } from '../src/catalog/productInput';
+import { formKindOf, settle } from '../src/catalog/kindForm';
+import { inputFromProduct, productFromInput } from '../src/catalog/productInput';
+import type { Product } from '../src/catalog/types';
 import { validateProduct } from '../src/catalog/validate';
 import { tx } from './tx';
 import { listListings, materialTypes, patchListing, pullFromLibrary, saveOwnProduct } from './repo';
@@ -24,7 +26,17 @@ type Plan =
   | { kind: 'error'; row: number; issues: string[] };
 
 const low = (s: string) => s.trim().toLowerCase();
-const COMPARE: (keyof ProductInput)[] = ['name', 'brandName', 'materialType', 'usedOn', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'rectified', 'finish', 'faces', 'jointMm'];
+const COMPARE: (keyof ProductInput)[] = ['name', 'brandName', 'materialType', 'usedOn', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'rectified', 'finish', 'faces', 'jointMm', 'pack', 'relief'];
+
+/** A row's figures over what the product is now: what a row leaves blank, or a sheet has no column for, stays. */
+function over(input: ProductInput, was: Product): ProductInput {
+  if (input.materialType !== was.materialType || formKindOf(was) === 'tile') return input;
+  const relief = input.relief?.kind === 'ribs' && was.relief?.kind === 'ribs' ? { ...was.relief, ...input.relief, baseMm: was.relief.baseMm } : (input.relief ?? (formKindOf(was) === 'slat' ? was.relief : undefined));
+  return { ...input, pack: input.pack ?? was.pack, texture: input.texture ?? was.texture, ...(relief ? { relief } : {}) };
+}
+
+/** A figure as the preview shows it changed. */
+const show = (v: unknown) => (v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]): Plan[] {
   const types = materialTypes(db);
@@ -38,17 +50,20 @@ function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]):
   const seen = new Set<string>();
   return rows.map((rec, i) => {
     const row = Number(rec._row) || i + 2;
-    const { input, issues } = mapRow(rec, types);
-    if (!input) return { kind: 'error', row, issues };
-    const code = low(input.code);
+    const { input: read, issues } = mapRow(rec, types);
+    if (!read) return { kind: 'error', row, issues };
+    const code = low(read.code);
+    const mine = own.get(code);
+    const input = settle(mine ? over(read, mine.product) : read);
     if (seen.has(code)) return { kind: 'error', row, issues: ['duplicate-code'] };
     seen.add(code);
     const check = validateProduct(productFromInput(input), { typeIds });
     if (check.length) return { kind: 'error', row, issues: check };
-    const mine = own.get(code);
     if (mine) {
-      const was: Record<string, unknown> = { ...productFromInputLike(mine.product, mine.brandName) };
-      const changes = COMPARE.filter((f) => String(was[f]) !== String(input[f])).map((f) => ({ field: f, from: String(was[f]), to: String(input[f]) }));
+      const was: Record<string, unknown> = { ...inputFromProduct(mine.product, mine.brandName) };
+      const changes = COMPARE.filter((f) => show(was[f]) !== show(input[f])).map((f) => ({ field: f as string, from: show(was[f]), to: show(input[f]) }));
+      const colour = (t: ProductInput['texture']) => (t && t.kind !== 'wood' ? t.base : '');
+      if (read.texture && colour(read.texture) !== colour(mine.product.texture)) changes.push({ field: 'hex', from: colour(mine.product.texture), to: colour(read.texture) });
       // the code stays as the shop wrote it first (matched case-blind, not renamed by the file)
       return changes.length ? { kind: 'update', row, input: { ...input, code: mine.product.code }, listingId: mine.listingId, changes } : { kind: 'same', row };
     }
@@ -61,30 +76,6 @@ function plan(db: DatabaseSync, shopId: string, rows: Record<string, string>[]):
     if (lib) return { kind: 'library', row, input, productId: lib.id };
     return { kind: 'add', row, input };
   });
-}
-
-/** The shop's product in the form's own terms, to compare a row with. */
-function productFromInputLike(p: import('../src/catalog/types').Product, brandName: string): Record<keyof ProductInput, unknown> {
-  return {
-    code: p.code,
-    name: p.name,
-    brandName,
-    materialType: p.materialType,
-    usedOn: p.usedOn,
-    look: p.look,
-    lengthMm: p.tile.lengthMm,
-    widthMm: p.tile.widthMm,
-    thicknessMm: p.thicknessMm,
-    pcsPerBox: p.pcsPerBox,
-    m2PerBox: p.m2PerBox,
-    priceThb: p.priceThb,
-    priceUnit: p.priceUnit,
-    rectified: p.rectified,
-    finish: p.finish,
-    faces: p.faces,
-    jointMm: p.recommendedJointMm,
-    texture: p.texture,
-  };
 }
 
 export function previewImport(db: DatabaseSync, shopId: string, rows: Record<string, string>[]): ImportPreview {

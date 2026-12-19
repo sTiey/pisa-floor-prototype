@@ -1,3 +1,4 @@
+import { seamless } from '../catalog/kindForm';
 import type { Finish, Product } from '../catalog/types';
 
 /*
@@ -98,7 +99,8 @@ function draw(p: Product, face: number, maxPx: number): { color: Canvas2D; heigh
   const spread = r.kind === 'wood' ? 0.26 : 0.1;
   const tone = 1 - spread / 2 + hash2(face, 3, seed) * spread;
   // Edge shade: the eased edge of the tile catches less light (about 1 mm rectified, 3 mm pressed).
-  const edge = p.rectified ? 1.2 : 3;
+  // (a skin over the whole wall has no edges; nor has the piece of a board drawn here along its length)
+  const edge = seamless(p) ? 0 : p.rectified ? 1.2 : 3;
 
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {

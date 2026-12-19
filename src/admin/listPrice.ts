@@ -1,4 +1,5 @@
 import { num } from '../catalog/importMap';
+import { photoShape } from '../catalog/kindForm';
 import type { Product } from '../catalog/types';
 
 /** A price typed in the list: above 0, or null (the old price is kept, never 0 or less saved by accident). */
@@ -7,8 +8,8 @@ export function readPrice(text: string): number | null {
   return v !== undefined && v > 0 ? v : null;
 }
 
-/** The product shows a real picture: material pictures, or at least one face photo. */
-export const hasPhoto = (p: Product, faceFiles: (string | null)[]) => !!p.maps || faceFiles.some(Boolean);
+/** The product shows as it is: material pictures, at least one face photo, or a paint, which is its colour. */
+export const hasPhoto = (p: Product, faceFiles: (string | null)[]) => !!p.maps || photoShape(p) === null || faceFiles.some(Boolean);
 
 /**
  * What leaving the price field does. Only a price typed differently from what the field opened with is saved: a field

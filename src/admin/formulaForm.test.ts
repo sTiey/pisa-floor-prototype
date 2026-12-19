@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { LABOR_RATES, type LaborKey } from '../engine/labor';
+import { demoCatalog } from '../catalog/demo';
 import { MATERIAL_TYPES } from '../catalog/formula';
 import { T } from '../text';
-import { LABOR_GROUPS, LAY_GRID, layKeyOf, lengthChange, removeAccessory, sizeClash, supplyPriceChange, moneyChange, nameChange, rateChange, rowsFor, setAccessory, setRate, setSpare, sizeChange } from './formulaForm';
+import { coverChange, laborKeysOf, setWallSupply, setWork, removeWallSupply, suppliesFor, workRowsFor, LABOR_GROUPS, LAY_GRID, layKeyOf, lengthChange, removeAccessory, sizeClash, supplyPriceChange, moneyChange, nameChange, rateChange, rowsFor, setAccessory, setRate, setSpare, sizeChange } from './formulaForm';
 
 const ceramic = MATERIAL_TYPES.find((t) => t.id === 'ceramic')!;
 
@@ -165,5 +166,32 @@ describe('a supply\'s name that says another size than it is', () => {
   test('a strip named 2.4 m set to 3 m is caught', () => {
     expect(sizeClash({ kind: 'skirting', name: 'บัวพื้น ยาว 2.4 ม.', unit: 'piece', lengthMm: 3000, priceThb: 1 })).toBe('2.4 ม.');
     expect(sizeClash({ kind: 'skirting', name: 'บัวพื้น ยาว 2.4 ม.', unit: 'piece', lengthMm: 2400, priceThb: 1 })).toBeNull();
+  });
+});
+
+describe('wall finishes on the page (2026-12-19)', () => {
+  const type = (id: string) => MATERIAL_TYPES.find((t) => t.id === id)!;
+  test('every kind has a rate with words for it, or the tiles\' own', () => {
+    for (const t of MATERIAL_TYPES.filter((x) => x.formula.work)) {
+      const rows = workRowsFor(t);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect([r.label, T.admin.formulas.workWhen[r.key], T.admin.formulas.perUnit[r.unit]].every(Boolean), r.key).toBe(true);
+    }
+    expect(laborKeysOf('always', 'wall-ceramic')).toEqual(['grouting']);
+    expect(laborKeysOf('special', 'wall-ceramic')).not.toContain('waterproof');
+  });
+  test('a rate of the shop\'s own, and back', () => {
+    const own = setWork(undefined, 'slat', 350, '2026-12-19');
+    expect(workRowsFor(type('wall-slat'), own)[0].value).toBe(350);
+    expect(workRowsFor(type('wall-slat'), setWork(own, 'slat', undefined, '2026-12-19'))[0].value).toBeUndefined();
+  });
+  test('what is sold with each kind; one changed is the shop\'s own figure, one taken off leaves the quote', () => {
+    expect(suppliesFor('wall-sheet')).toEqual({ tiles: [], walls: ['panel-glue'], groutColors: false });
+    const s = demoCatalog.supplies;
+    const dearer = setWallSupply(s, 'primer', { priceThb: 400 });
+    expect(dearer.walls!.find((w) => w.kind === 'primer')).toMatchObject({ priceThb: 400, covers: 30, source: T.admin.formulas.ownFigure });
+    expect(removeWallSupply(dearer, 'primer').walls!.map((w) => w.kind)).toEqual(['corner', 'panel-glue']);
+    expect(coverChange('0', '30')).toEqual({ kind: 'bad' });
+    expect(coverChange('25', '30')).toEqual({ kind: 'save', value: 25 });
   });
 });

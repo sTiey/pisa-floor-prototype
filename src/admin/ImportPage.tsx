@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Download, FileSpreadsheet, FolderOpen, LoaderCircle }
 import { useEffect, useRef, useState } from 'react';
 import type { ListingRow, Person } from '../catalog/backoffice';
 import { cellOf } from '../catalog/importMap';
+import { photoShape } from '../catalog/kindForm';
 import type { ImportPreview } from '../catalog/importPreview';
 import { averageHex } from '../render/textures';
 import { T } from '../text';
@@ -140,7 +141,12 @@ export function ImportPage(props: { me: Person }) {
           continue;
         }
         try {
-          const r = fitCrop(src.width, src.height, row.product.tile);
+          const shape = photoShape(row.product);
+          if (!shape) {
+            left.push({ name: x.file.name, reason: 'colour' });
+            continue;
+          }
+          const r = fitCrop(src.width, src.height, shape);
           const c = Object.assign(document.createElement('canvas'), { width: 24, height: 24 });
           c.getContext('2d')!.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, 24, 24);
           await api.putFace(row.product.id, x.face, await cropToJpeg(src, r), averageHex(c.getContext('2d')!.getImageData(0, 0, 24, 24).data));

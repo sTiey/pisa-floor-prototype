@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { libraryFromCsv, textureFor } from './library';
+import { textureFor } from '../src/catalog/drawnLook';
+import { libraryFromCsv } from './library';
 
 const csv = readFileSync('data/reference_catalog.csv', 'utf8');
 const lib = libraryFromCsv(csv);
@@ -25,10 +26,19 @@ describe('the Library from the reference catalogue (real Thai retail rows)', () 
     });
   });
 
-  test('only floor and wall tiles come in, as ceramic and wall-ceramic', () => {
-    expect(lib.products).toHaveLength(45);
-    expect(new Set(lib.products.map((p) => p.materialType))).toEqual(new Set(['ceramic', 'wall-ceramic']));
-    expect(lib.products.filter((p) => p.usedOn === 'wall').every((p) => p.materialType === 'wall-ceramic')).toBe(true);
+  test('floor and wall tiles, and what else goes on inside walls', () => {
+    expect(lib.products).toHaveLength(61);
+    expect(new Set(lib.products.map((p) => p.materialType))).toEqual(new Set(['ceramic', 'wall-ceramic', 'wall-slat', 'wall-sheet', 'wall-roll', 'wall-coat']));
+    expect(lib.products.filter((p) => p.materialType !== 'ceramic').every((p) => p.usedOn === 'wall')).toBe(true);
+  });
+
+  test('a wall finish with a price is ready to sell: what it is sold in, its ribs, its m2', () => {
+    const live = (type: string) => lib.products.filter((p) => p.materialType === type && p.status === 'live');
+    for (const t of ['wall-slat', 'wall-sheet', 'wall-roll', 'wall-coat']) expect(live(t).length).toBeGreaterThan(0);
+    expect(byCode('1246791')).toMatchObject({ look: 'wood', pack: 'pack', pcsPerBox: 3, m2PerBox: 1.336, relief: { kind: 'ribs', count: 5 } });
+    expect(byCode('1246791').source.defaults).toContain('ribs');
+    expect(byCode('1094954')).toMatchObject({ pack: 'roll', m2PerBox: 5.2 });
+    expect(byCode('14999')).toMatchObject({ pack: 'can', m2PerBox: 30 });
   });
 
   test('a plank is laid along its length: length is the long side', () => {

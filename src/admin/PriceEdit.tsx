@@ -9,7 +9,7 @@ export const priceText = (v: number) => `฿${fmt(v, v % 1 ? 2 : 0)}`;
 /** A product's price, edited in place (ValueEdit): a price of 0 or less is never saved. */
 export function PriceEdit(props: { r: ListingRow; onSave: (v: number) => Promise<boolean>; big?: boolean }) {
   const { product: p } = props.r;
-  const unit = `/${P.units[p.priceUnit]}`;
+  const unit = p.pack ? T.per[p.pack] : `/${P.units[p.priceUnit]}`;
   return (
     <ValueEdit
       start={String(p.priceThb)}

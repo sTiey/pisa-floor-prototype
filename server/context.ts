@@ -27,7 +27,7 @@ export function getContext(root: string): ServerCtx {
   const db = openDb(file);
   // a copy each time the back office opens, before any migration touches it: the newest 20 kept (code review I1)
   if (had) backupDb(db, path.join(path.dirname(file), 'backups'), 20);
-  migrate(db);
+  migrate(db, root);
   seedIfEmpty(db, root);
   return (g[KEY] = { db, uploadsDir, root });
 }

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FormulaPage, FormulaSave, LibraryRow, ListingPatch, ListingRow, ListingStatus, Person, ProductInput, ShopCard, ShopEdit, Stock } from '../src/catalog/backoffice';
 import { resolveFormula, type FormulaOverrides, type FormulaSet, type MaterialType } from '../src/catalog/formula';
-import type { Accessory, Brand, Catalog, GroutColor, Product, ShopInfo, ShopTerms, Supplies, TextureRecipe, UsedOn } from '../src/catalog/types';
+import { productFromInput } from '../src/catalog/productInput';
+import type { Accessory, Brand, Catalog, GroutColor, Product, ShopInfo, ShopTerms, Supplies, TextureRecipe, UsedOn, WallSupply, WallSupplyKind } from '../src/catalog/types';
 import { validateProduct } from '../src/catalog/validate';
 import { tx } from './tx';
-import { slug, textureFor } from './library';
+import { textureFor } from '../src/catalog/drawnLook';
+import { slug } from './library';
 
 /*
  * The back office's one way in and out of its data (spec 2026-12-12 §12): every route and the seed go
@@ -42,8 +44,8 @@ export function insertProduct(db: DatabaseSync, owner: string, p: Product, state
   db.prepare(
     `INSERT INTO products (id, owner, brand_id, code, name, material_type, used_on, look, length_mm, width_mm, thickness_mm,
       pcs_per_box, m2_per_box, list_price_thb, price_unit, rectified, finish, faces, joint_mm, texture, maps, rules,
-      card_image, status, issues, source, updated)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      card_image, status, issues, source, updated, pack, relief)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.id,
     owner,
@@ -72,6 +74,8 @@ export function insertProduct(db: DatabaseSync, owner: string, p: Product, state
     JSON.stringify(state.issues),
     state.source === undefined ? null : JSON.stringify(state.source),
     now(),
+    p.pack ?? null,
+    p.relief ? JSON.stringify(p.relief) : null,
   );
 }
 
@@ -83,13 +87,20 @@ export function insertListing(db: DatabaseSync, shopId: string, productId: strin
   return id;
 }
 
-export function setSupplies(db: DatabaseSync, shopId: string, accessories: Accessory[], grout: GroutColor[]): void {
+export function setSupplies(db: DatabaseSync, shopId: string, { accessories, groutColors: grout, walls = [] }: Supplies): void {
   db.prepare('DELETE FROM shop_supplies WHERE shop_id = ?').run(shopId);
   db.prepare('DELETE FROM shop_grout WHERE shop_id = ?').run(shopId);
   const a = db.prepare('INSERT INTO shop_supplies (shop_id, kind, name, unit, length_mm, bag_kg, price_thb) VALUES (?, ?, ?, ?, ?, ?, ?)');
   for (const x of accessories) a.run(shopId, x.kind, x.name, x.unit, x.lengthMm ?? null, x.bagKg ?? null, x.priceThb);
+  addWallSupplies(db, shopId, walls);
   const g = db.prepare('INSERT INTO shop_grout (shop_id, id, name, hex, sort) VALUES (?, ?, ?, ?, ?)');
   grout.forEach((x, i) => g.run(shopId, x.id, x.name, x.hex, i));
+}
+
+/** What goes with a wall's finish, kept with the shop's other supplies. */
+export function addWallSupplies(db: DatabaseSync, shopId: string, walls: WallSupply[]): void {
+  const add = db.prepare('INSERT OR IGNORE INTO shop_supplies (shop_id, kind, name, unit, price_thb, covers, source) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const x of walls) add.run(shopId, x.kind, x.name, x.unit, x.priceThb, x.covers, x.source);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -129,6 +140,8 @@ interface ProductDb {
   maps: string | null;
   rules: string | null;
   card_image: string | null;
+  pack: Product['pack'] | null;
+  relief: string | null;
   status: ListingRow['productStatus'];
   issues: string;
   updated: string;
@@ -162,7 +175,7 @@ interface ShopDb {
 }
 
 export const uploadUrl = (file: string) => `/uploads/${file}`;
-const typeIds = (db: DatabaseSync) => (db.prepare('SELECT id FROM material_types').all() as { id: string }[]).map((t) => t.id);
+const typeIds = (db: DatabaseSync) => (db.prepare('SELECT id FROM material_types ORDER BY sort').all() as { id: string }[]).map((t) => t.id);
 
 function faceFilesOf(db: DatabaseSync, productId: string, faces: number): (string | null)[] {
   const rows = db.prepare('SELECT face, file FROM product_faces WHERE product_id = ?').all(productId) as { face: number; file: string }[];
@@ -196,6 +209,8 @@ function toProduct(db: DatabaseSync, r: ProductDb, listing?: ListingDb): Product
     ...(r.maps ? { maps: JSON.parse(r.maps) as Product['maps'] } : {}),
     ...(photos.length ? { faceImages: photos.map(uploadUrl) } : {}),
     ...(r.card_image ? { cardImage: uploadUrl(r.card_image) } : {}),
+    ...(r.pack ? { pack: r.pack } : {}),
+    ...(r.relief ? { relief: JSON.parse(r.relief) as Product['relief'] } : {}),
     ...(listing?.stock === 'order' && listing.lead_days > 0 ? { leadDays: listing.lead_days } : {}),
     ...(rules || spare != null ? { rules: { ...rules, ...(spare != null ? { sparePercent: spare } : {}) } } : {}),
   };
@@ -230,11 +245,14 @@ function shopInfo(s: ShopDb): ShopInfo {
 }
 
 function suppliesOf(db: DatabaseSync, shopId: string): Supplies {
-  const acc = db.prepare('SELECT * FROM shop_supplies WHERE shop_id = ? ORDER BY kind').all(shopId) as { kind: Accessory['kind']; name: string; unit: Accessory['unit']; length_mm: number | null; bag_kg: number | null; price_thb: number }[];
+  const acc = db.prepare('SELECT * FROM shop_supplies WHERE shop_id = ? ORDER BY kind').all(shopId) as { kind: Accessory['kind'] | WallSupplyKind; name: string; unit: string; length_mm: number | null; bag_kg: number | null; price_thb: number; covers: number | null; source: string | null }[];
+  // a wall's say how far one goes; the rest are by their length or their weight
+  const walls = acc.filter((a) => a.covers != null).map((a): WallSupply => ({ kind: a.kind as WallSupplyKind, name: a.name, unit: a.unit as WallSupply['unit'], covers: a.covers!, priceThb: a.price_thb, source: a.source ?? '' }));
   const grout = db.prepare('SELECT id, name, hex FROM shop_grout WHERE shop_id = ? ORDER BY sort').all(shopId) as unknown as GroutColor[];
   return {
-    accessories: acc.map((a) => ({ kind: a.kind, name: a.name, unit: a.unit, ...(a.length_mm != null ? { lengthMm: a.length_mm } : {}), ...(a.bag_kg != null ? { bagKg: a.bag_kg } : {}), priceThb: a.price_thb })),
+    accessories: acc.filter((a) => a.covers == null).map((a) => ({ kind: a.kind as Accessory['kind'], name: a.name, unit: a.unit as Accessory['unit'], ...(a.length_mm != null ? { lengthMm: a.length_mm } : {}), ...(a.bag_kg != null ? { bagKg: a.bag_kg } : {}), priceThb: a.price_thb })),
     groutColors: grout.map((g) => ({ id: g.id, name: g.name, hex: g.hex })),
+    walls,
   };
 }
 
@@ -259,14 +277,16 @@ export function listShops(db: DatabaseSync): ShopCard[] {
     const info = shopInfo(s);
     const types = db
       .prepare(
-        "SELECT DISTINCT p.material_type AS t FROM listings l JOIN products p ON p.id = l.product_id WHERE l.shop_id = ? AND l.status = 'live' AND p.status = 'live' AND p.used_on = 'floor' ORDER BY t",
+        "SELECT DISTINCT p.material_type AS t FROM listings l JOIN products p ON p.id = l.product_id WHERE l.shop_id = ? AND l.status = 'live' AND p.status = 'live'",
       )
       .all(s.id) as { t: string }[];
+    const order = typeIds(db);
+    types.sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t));
     return { id: info.id, name: info.name, ...(info.logo ? { logo: info.logo } : {}), address: info.address, ...(info.lat != null ? { lat: info.lat, lng: info.lng } : {}), features: info.features, types: types.map((x) => x.t) };
   });
 }
 
-/** One shop's catalogue for the app: its live floor products at its prices, its supplies, its formula sets. */
+/** One shop's catalogue for the app: its live products, floors' and walls', at its prices, its supplies, its formula sets. */
 export function catalogFor(db: DatabaseSync, shopId: string): Catalog | null {
   const s = db.prepare('SELECT * FROM shops WHERE id = ?').get(shopId) as ShopDb | undefined;
   if (!s) return null;
@@ -274,8 +294,8 @@ export function catalogFor(db: DatabaseSync, shopId: string): Catalog | null {
     .prepare(
       `SELECT l.*, p.* , l.id AS listing_id, l.status AS listing_status, l.updated AS listing_updated
        FROM listings l JOIN products p ON p.id = l.product_id
-       WHERE l.shop_id = ? AND l.status = 'live' AND p.status = 'live' AND p.used_on = 'floor'
-       ORDER BY p.name`,
+       WHERE l.shop_id = ? AND l.status = 'live' AND p.status = 'live'
+       ORDER BY p.used_on, p.name`,
     )
     .all(shopId) as unknown as (ProductDb & ListingDb & { listing_id: string; listing_status: ListingStatus; listing_updated: string })[];
   const products = rows.map((r) =>
@@ -370,6 +390,8 @@ const inputFields = (p: Product, brandName: string) => ({
   finish: p.finish,
   faces: p.faces,
   jointMm: p.recommendedJointMm,
+  ...(p.pack ? { pack: p.pack } : {}),
+  ...(p.relief ? { relief: p.relief } : {}),
 });
 
 /** A shop's own product, new (no listingId) or changed: live when it passes the check, else a draft. */
@@ -382,26 +404,9 @@ function saveOwnProductNow(db: DatabaseSync, who: Person, shopId: string, input:
   const id = old?.id ?? `p-${shopId}-${randomUUID().slice(0, 8)}`;
   const clash = db.prepare('SELECT id FROM products WHERE owner = ? AND brand_id = ? AND code = ? AND id != ?').get(shopId, brandId, input.code.trim(), id);
   if (clash) throw new RepoError('conflict', `code ${input.code} is already one of the shop's products`);
-  const product: Product = {
-    id,
-    brandId,
-    code: input.code.trim(),
-    name: input.name.trim(),
-    materialType: input.materialType,
-    usedOn: input.usedOn,
-    look: input.look,
-    tile: { lengthMm: input.lengthMm, widthMm: input.widthMm },
-    thicknessMm: input.thicknessMm,
-    pcsPerBox: input.pcsPerBox,
-    m2PerBox: input.m2PerBox,
-    priceThb: input.priceThb,
-    priceUnit: input.priceUnit,
-    rectified: input.rectified,
-    finish: input.finish,
-    faces: input.faces,
-    recommendedJointMm: input.jointMm,
-    texture: input.texture ?? (old && faceFilesOf(db, old.id, old.faces).some(Boolean) ? (JSON.parse(old.texture) as TextureRecipe) : textureFor(input.look, input.code, input.name)),
-  };
+  // no colour given: its photos' own, else the one its name says
+  const texture = input.texture ?? (old && faceFilesOf(db, old.id, old.faces).some(Boolean) ? (JSON.parse(old.texture) as TextureRecipe) : textureFor(input.look, input.code, input.name));
+  const product = productFromInput({ ...input, texture }, id, brandId);
   const issues = validateProduct(product, { typeIds: typeIds(db) });
   const status = issues.length ? 'draft' : 'live';
   if (old) {
@@ -409,7 +414,7 @@ function saveOwnProductNow(db: DatabaseSync, who: Person, shopId: string, input:
     db.prepare(
       `UPDATE products SET brand_id = ?, code = ?, name = ?, material_type = ?, used_on = ?, look = ?, length_mm = ?, width_mm = ?,
         thickness_mm = ?, pcs_per_box = ?, m2_per_box = ?, list_price_thb = ?, price_unit = ?, rectified = ?, finish = ?, faces = ?,
-        joint_mm = ?, texture = ?, status = ?, issues = ?, updated = ? WHERE id = ?`,
+        joint_mm = ?, texture = ?, pack = ?, relief = ?, status = ?, issues = ?, updated = ? WHERE id = ?`,
     ).run(
       brandId,
       product.code,
@@ -429,6 +434,8 @@ function saveOwnProductNow(db: DatabaseSync, who: Person, shopId: string, input:
       product.faces,
       product.recommendedJointMm,
       JSON.stringify(product.texture),
+      product.pack ?? null,
+      product.relief ? JSON.stringify(product.relief) : null,
       status,
       JSON.stringify(issues),
       now(),
@@ -506,7 +513,7 @@ function saveFormulasNow(db: DatabaseSync, who: Person, shopId: string, f: Formu
   db.prepare('DELETE FROM shop_formulas WHERE shop_id = ?').run(shopId);
   const add = db.prepare('INSERT INTO shop_formulas (shop_id, material_type, overrides) VALUES (?, ?, ?)');
   for (const [type, o] of Object.entries(f.overrides)) add.run(shopId, type, JSON.stringify(o));
-  setSupplies(db, shopId, f.supplies.accessories, f.supplies.groutColors);
+  setSupplies(db, shopId, f.supplies);
   db.prepare('UPDATE shops SET terms = ?, vat_included = ? WHERE id = ?').run(JSON.stringify(f.terms), f.vatIncluded ? 1 : 0, shopId);
 }
 

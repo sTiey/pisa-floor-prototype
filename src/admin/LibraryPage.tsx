@@ -187,7 +187,7 @@ export function LibraryPage() {
                         <dt>{L.listPrice}</dt>
                         <dd>
                           {priceText(r.product.priceThb)}
-                          <small className="adm-unit-word">/{P.units[r.product.priceUnit]}</small>
+                          <small className="adm-unit-word">{r.product.pack ? T.per[r.product.pack] : `/${P.units[r.product.priceUnit]}`}</small>
                         </dd>
                       </div>
                     </dl>

@@ -97,3 +97,31 @@ describe('a sheet listing Library tiles the shop already sells (code review I5)'
     expect(previewImport(db, TK, [row('1245600', { แบรนด์: 'COTTO', 'ราคา (บาท)': String(sold.product.priceThb) })]).unchanged).toBe(1);
   });
 });
+
+describe('wall finishes in a sheet (2026-12-19)', () => {
+  const PAINT = { code: 'C1', name: 'เขียวเสจ', brand: 'b', material_type: 'wall-coat', m2_per_box: '35', price: '500', color: '#A7B19A' };
+  const SLAT = { code: 'S1', name: 'ระแนง', brand: 'b', material_type: 'ระแนง', length_mm: '2400', width_mm: '160', thickness_mm: '20', pcs_per_box: '2', price: '700', ribs: '5', gap_mm: '10', pack: 'กล่อง' };
+
+  test('only what a kind needs: no size for a paint, no pieces for a wallpaper', () => {
+    const db = fresh();
+    commitImport(db, owner, TK, [PAINT, SLAT, { code: 'R1', name: 'ลินิน', brand: 'b', material_type: 'วอลเปเปอร์', length_mm: '10000', width_mm: '530', price: '900' }], []);
+    const at = (code: string) => listListings(db, TK).find((r) => r.product.code === code)!;
+    expect(at('C1')).toMatchObject({ status: 'live', product: { pack: 'can', m2PerBox: 35, texture: { base: '#a7b19a' } } });
+    expect(at('S1')).toMatchObject({ status: 'live', product: { pack: 'box', relief: { count: 5, gapMm: 10 } } });
+    expect(at('R1')).toMatchObject({ status: 'live', product: { pack: 'roll', m2PerBox: 5.3 } });
+    expect(previewImport(db, TK, [PAINT, SLAT])).toMatchObject({ unchanged: 2, errors: [], update: [] });
+  });
+
+  test('a row with blanks keeps what the product has; a new colour is said', () => {
+    const db = fresh();
+    commitImport(db, owner, TK, [PAINT, SLAT], []);
+    const { ribs: _r, gap_mm: _g, pack: _p, ...bare } = SLAT;
+    expect(previewImport(db, TK, [bare])).toMatchObject({ unchanged: 1 });
+    expect(previewImport(db, TK, [{ ...PAINT, color: '#000000' }]).update[0].changes).toEqual([{ field: 'hex', from: '#a7b19a', to: '#000000' }]);
+  });
+
+  test('a paint with no colour, or one that cannot be read, is said', () => {
+    const errors = previewImport(fresh(), TK, [{ ...PAINT, color: '' }, { ...PAINT, code: 'C2', color: 'เขียว' }]).errors;
+    expect(errors.map((e) => e.issues)).toEqual([['missing:hex'], ['bad:hex']]);
+  });
+});

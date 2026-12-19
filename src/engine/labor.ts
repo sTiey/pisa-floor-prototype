@@ -4,7 +4,7 @@ export type FloorState = 'flat' | 'uneven' | 'overlay' | 'remove';
 
 export interface LaborRate {
   thb: number;
-  unit: 'm2' | 'm' | 'percent';
+  unit: 'm2' | 'm' | 'percent' | 'job' | 'roll';
   /** Where the number comes from; 'none' = no source found, shown as such. */
   source: string;
   seen: string;

@@ -3,24 +3,25 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormulaPage, FormulaSave, ListingRow } from '../catalog/backoffice';
 import { products as demoProducts } from '../catalog/demo';
 import { resolveFormula, type MaterialType } from '../catalog/formula';
-import type { AccessoryKind, GroutColor, MaterialTypeId, Product } from '../catalog/types';
+import { formKindOf } from '../catalog/kindForm';
+import type { AccessoryKind, GroutColor, MaterialTypeId, Product, WallSupplyKind } from '../catalog/types';
 import type { LaborKey } from '../engine/labor';
+import type { WallRate } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
 import { Art, type ArtName } from './FormulaArt';
-import { accessoryOf, LABOR_GROUPS, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, sizeChange, sizeClash, supplyPriceChange, type RateRow } from './formulaForm';
+import { accessoryOf, coverChange, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, removeWallSupply, suppliesFor, supplyPriceChange, wallSupplyOf, workRowsFor, type RateRow } from './formulaForm';
 import { priceText } from './PriceEdit';
-import { sampleProduct, sampleQuote, SCENARIOS, type Scenario } from './sampleQuote';
+import { KindPicker } from './ProductFields';
+import { sampleProduct, sampleQuote, scenariosFor, type Scenario } from './sampleQuote';
 import { jumpTo, Row, Section } from './Rows';
+import { sizeText } from './Thumb';
 import { Toast, type ToastMsg } from './Toast';
 import { ValueEdit } from './ValueEdit';
 
 const F = T.admin.formulas;
 const P = T.admin.products;
-const KINDS: AccessoryKind[] = ['adhesive', 'grout', 'skirting', 'transition'];
-const ALWAYS = LABOR_GROUPS.find((g) => g.id === 'always')!.keys;
-const SPECIAL = LABOR_GROUPS.find((g) => g.id === 'special')!.keys;
 const ART: Record<LaborKey, ArtName> = {
   layPorcelainSmall: 'tileSmall',
   layPorcelain: 'tileBig',
@@ -36,7 +37,9 @@ const ART: Record<LaborKey, ArtName> = {
   waterproofMaterial: 'waterproofMaterial',
   skirting: 'skirting',
 };
-const SCENARIO_ART: Record<Scenario, ArtName> = { normal: 'tileBig', wet: 'wet', uneven: 'screed', remove: 'remove', herringbone: 'herringbone', diagonal: 'diagonal' };
+const WORK_ART: Record<WallRate, ArtName> = { slat: 'slat', sheet: 'sheet', paint: 'paint', plaster: 'plaster', paperFew: 'paper', paperSome: 'paper', paperMany: 'paper' };
+const SUPPLY_ART: Record<WallSupplyKind, ArtName> = { corner: 'corner', 'panel-glue': 'panelGlue', primer: 'primer' };
+const SCENARIO_ART: Record<Scenario, ArtName> = { normal: 'tileBig', half: 'skirting', wet: 'wet', uneven: 'screed', remove: 'remove', herringbone: 'herringbone', diagonal: 'diagonal' };
 // the sample's tile when the shop sells none of the kind: a plain 60 × 60 of the demo catalogue
 const STAND_IN = demoProducts.find((p) => p.tile.lengthMm === 600 && p.tile.widthMm === 600) ?? demoProducts[0];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -120,11 +123,13 @@ export function FormulasPage() {
 
   /** From the sample quote to the value that made a line, unfolded first if folded away. */
   const jump = (id: string) => {
-    if ((SPECIAL as string[]).includes(id)) setSpecial(true);
+    if ((laborKeysOf('special', type) as string[]).includes(id)) setSpecial(true);
     setTimeout(() => jumpTo(id), 0);
   };
 
   const mt = page.types.find((t) => t.id === type) ?? page.types[0];
+  const kind = formKindOf({ materialType: mt.id }), onFloor = mt.usedOn === 'floor';
+  const ALWAYS = laborKeysOf('always', mt.id), SPECIAL = laborKeysOf('special', mt.id), sells = suppliesFor(mt.id);
   const rates = rowsFor(mt, page.overrides[mt.id]);
   const rowOf = (k: LaborKey) => rates.find((r) => r.key === k)!;
   const saveRate = (r: RateRow, v: number | null) =>
@@ -147,18 +152,20 @@ export function FormulasPage() {
       <header className="adm-fx-top">
         <h1 className="adm-h1">{T.admin.pages.formulas}</h1>
         <p className="adm-note">{F.note}</p>
+        {/* a shop with more than one kind sees one kind's values at a time: what the others go by only got in the way */}
+        {types.length > 1 && <KindPicker types={types} value={mt.id} label={F.pickType} onPick={(t) => (setType(t), setScenario('normal'))} />}
       </header>
 
       <div className="adm-fx-values">
-        <Section title={F.tiles} note={F.tilesNote} link={{ href: '#/products', label: F.toProducts }}>
-          {types.map((id) => {
-            const t = page.types.find((x) => x.id === id)!;
+        <Section title={kind === 'tile' ? F.tiles : mt.name} note={kind === 'tile' ? F.tilesNote : F.finishNote} link={{ href: '#/products', label: F.toProducts }}>
+          {[mt].map((t) => {
+            const id = t.id;
             const own = page.overrides[id]?.sparePercent;
             const v = own ?? t.formula.sparePercent;
-            const title = types.length > 1 ? F.spareOf(t.name) : F.spare;
+            const title = F.spare;
             const setIt = (x: number | undefined) => save(x === undefined ? title : `${title} ${x}%`, (s) => ({ ...s, overrides: { ...s.overrides, [id]: setSpare(s.overrides[id], x) } }));
             return (
-              <Row key={id} id={id === mt.id ? 'spare' : `spare-${id}`} art={<Art name="spare" />} title={title} when={F.spareWhen}>
+              <Row key={id} id="spare" art={<Art name="spare" />} title={title} when={F.spareWhenOf[kind] ?? F.spareWhen}>
                 <ValueEdit
                   look="rate"
                   start={String(v)}
@@ -183,8 +190,8 @@ export function FormulasPage() {
           })}
         </Section>
 
-        <Section title={F.supplies} note={F.suppliesNote}>
-          {KINDS.map((k) => {
+        <Section title={F.supplies} note={onFloor ? F.suppliesNote : sells.tiles.length + sells.walls.length ? F.suppliesNoteOf(mt.name) : F.suppliesNone(mt.name)}>
+          {sells.tiles.map((k) => {
             const a = accessoryOf(page.supplies, k);
             // a kind the shop does not sell is left out of the quote; a price puts it in
             const sold = page.supplies.accessories.some((x) => x.kind === k);
@@ -241,7 +248,47 @@ export function FormulasPage() {
               </Row>
             );
           })}
-          <GroutColors
+          {sells.walls.map((k) => {
+            const a = wallSupplyOf(page.supplies, k);
+            const sold = !!page.supplies.walls?.some((x) => x.kind === k);
+            const setA = (what: string, patch: Parameters<typeof setWallSupply>[2]) => save(what, (s) => ({ ...s, supplies: setWallSupply(s.supplies, k, patch) }));
+            const word = T.units[a.unit], unit = `/${word}`;
+            const goes = (k === 'corner' ? F.coversM : F.coversM2)(fmt(a.covers, a.covers % 1 ? 1 : 0), word);
+            return (
+              <Row
+                key={k}
+                id={k}
+                art={<Art name={SUPPLY_ART[k]} />}
+                title={F.kinds[k]}
+                detail={
+                  sold ? (
+                    <span className="adm-fx-item">
+                      <ValueEdit look="quiet" text start={a.name} change={nameChange} onSave={(name) => setA(F.kinds[k], { name })} label={F.edit(`${F.itemName} ${F.kinds[k]}`)} shown={a.name} bad={F.bad.name} />
+                      <ValueEdit look="quiet" start={String(a.covers)} change={coverChange} onSave={(covers) => setA(F.kinds[k], { covers })} label={F.edit(`${F.covers} ${F.kinds[k]}`)} shown={goes} spoken={goes} unit={k === 'corner' ? T.units.m : T.units.m2} bad={F.bad.covers} />
+                    </span>
+                  ) : (
+                    <small className="adm-fx-when">{F.notSoldHint}</small>
+                  )
+                }
+                when={sold ? F.supplyWhen[k] : undefined}
+              >
+                <ValueEdit
+                  look="rate"
+                  start={sold ? String(a.priceThb) : ''}
+                  change={supplyPriceChange}
+                  onSave={(priceThb) => (priceThb === null ? save(F.kinds[k], (s) => ({ ...s, supplies: removeWallSupply(s.supplies, k) })) : setA(`${F.priceOf(F.kinds[k])} ${priceText(priceThb)}`, { priceThb }))}
+                  label={F.edit(F.priceOf(F.kinds[k]))}
+                  spoken={sold ? `${priceText(a.priceThb)}${unit}` : F.notSold}
+                  shown={sold ? <Money v={a.priceThb} unit={unit} /> : <b className="adm-fx-none">{F.notSold}</b>}
+                  prefix="฿"
+                  unit={unit}
+                  bad={F.bad.supplyPrice}
+                  help={sold ? F.stopSelling : undefined}
+                />
+              </Row>
+            );
+          })}
+          {sells.groutColors && <GroutColors
             list={page.supplies.groutColors}
             onSave={(groutColors, loud = true) => save(F.groutColors, (s) => ({ ...s, supplies: { ...s.supplies, groutColors } }), loud)}
             onRemoved={(color, at, list) =>
@@ -252,7 +299,7 @@ export function FormulasPage() {
                 act: { label: F.undo, run: () => void save(F.groutColors, (s) => ({ ...s, supplies: { ...s.supplies, groutColors: [...list.slice(0, at), color, ...list.slice(at)] } }), true) },
               })
             }
-          />
+          />}
           <Row
             id="delivery"
             art={<Art name="delivery" />}
@@ -294,21 +341,17 @@ export function FormulasPage() {
         </Section>
 
         <Section title={F.labor} note={F.laborNote}>
-          {types.length > 1 && (
-            <div className="adm-fx-type">
-              <span>{F.typeOf}</span>
-              <div className="adm-seg adm-seg-text" role="radiogroup" aria-label={F.typeOf}>
-                {types.map((id) => (
-                  <button key={id} type="button" role="radio" aria-checked={id === mt.id} onClick={() => setType(id)}>
-                    {page.types.find((t) => t.id === id)?.name ?? id}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <LayGrid rowOf={rowOf} onSave={saveRate} />
-          {ALWAYS.map(rateRow)}
-          <div className={special ? 'adm-fx-special open' : 'adm-fx-special'}>
+          {workRowsFor(mt, page.overrides[mt.id]).map((r) => (
+            <Row key={r.key} id={r.key} art={<Art name={WORK_ART[r.key]} />} title={r.label} when={F.workWhen[r.key]}>
+              <Rate
+                r={r}
+                onSave={(v) => save(v === null ? r.label : `${r.label} ${fmt(v, v % 1 ? 2 : 0)}`, (s) => ({ ...s, overrides: { ...s.overrides, [mt.id]: setWork(s.overrides[mt.id], r.key, v ?? undefined, today()) } }))}
+              />
+            </Row>
+          ))}
+          {kind === 'tile' && <LayGrid rowOf={rowOf} onSave={saveRate} />}
+          {kind === 'tile' && ALWAYS.map(rateRow)}
+          {kind === 'tile' && <div className={special ? 'adm-fx-special open' : 'adm-fx-special'}>
             <button type="button" className="adm-fx-special-head" aria-expanded={special} aria-controls="fx-special" onClick={() => setSpecial(!special)}>
               <ChevronDown size={18} aria-hidden="true" className="adm-fx-caret" />
               <span className="adm-fx-what">
@@ -327,7 +370,7 @@ export function FormulasPage() {
                 {SPECIAL.map(rateRow)}
               </div>
             )}
-          </div>
+          </div>}
           <Row id="minimum" art={<Art name="minimum" />} title={F.minimum} when={F.minimumWhen}>
             <ValueEdit
               look="rate"
@@ -357,7 +400,8 @@ export function FormulasPage() {
         </Section>
       </div>
 
-      <SampleQuote page={page} mt={mt} product={product} scenario={scenario} onScenario={setScenario} onJump={jump} />
+      {/* another kind is another quote, not this one changed */}
+      <SampleQuote key={mt.id} page={page} mt={mt} product={product} scenario={scenario} onScenario={setScenario} onJump={jump} />
       <Toast toast={toast} onClose={() => setToast(null)} />
     </section>
   );
@@ -371,7 +415,7 @@ const Money = (props: { v: number; unit?: string }) => (
 );
 
 /** A labour rate: the shop's own (it says so under the number) or the standard one, whose source shows while editing. */
-function Rate(props: { r: RateRow; onSave: (v: number | null) => Promise<boolean> }) {
+function Rate(props: { r: RateRow<string>; onSave: (v: number | null) => Promise<boolean> }) {
   const { r } = props;
   const own = r.value !== undefined;
   const v = r.value ?? r.base.thb;
@@ -444,7 +488,8 @@ function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: RateRow, 
 function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Product | null; scenario: Scenario; onScenario: (s: Scenario) => void; onJump: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const { page, mt } = props;
-  const product = props.product ?? STAND_IN;
+  const product = props.product ?? demoProducts.find((p) => p.materialType === mt.id) ?? STAND_IN;
+  const onWall = mt.usedOn === 'wall', scenarios = scenariosFor(mt.id);
   const formula = resolveFormula(mt.formula, page.overrides[mt.id], '');
   const q = sampleQuote({ product, formula, supplies: page.supplies, terms: page.terms, vatIncluded: page.vatIncluded, scenario: props.scenario });
   const layKey = layKeyOf(product.tile, product.rectified);
@@ -460,9 +505,9 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
   type Line = { key: string; to: string; name: string; small?: string; cost: number };
   const blocks: { title: string; total: number; lines: Line[] }[] = [
     {
-      title: T.blocks.materials,
+      title: formKindOf(product) === 'tile' ? T.blocks.materials : mt.name,
       total: q.totals.materials,
-      lines: q.materials.map((l) => ({ key: 'tiles', to: 'spare', name: `${product.name} ${T.sizeCm(product.tile.lengthMm, product.tile.widthMm)}`, small: F.sample.boxes(l.qty, priceText(l.priceThb), formula.sparePercent), cost: l.costThb })),
+      lines: q.materials.map((l) => ({ key: 'tiles', to: 'spare', name: `${product.name} ${sizeText(product)}`, small: F.sample.boxes(l.qty, T.units[l.unit], priceText(l.priceThb), formula.sparePercent), cost: l.costThb })),
     },
     {
       title: T.blocks.supplies,
@@ -470,7 +515,7 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
       lines: q.supplies.map((l) => ({
         key: l.id,
         to: l.id,
-        name: l.id === 'delivery' ? T.delivery : accessoryOf(page.supplies, l.id as AccessoryKind).name,
+        name: l.id === 'delivery' ? T.delivery : (page.supplies.walls?.find((w) => w.kind === l.id)?.name ?? accessoryOf(page.supplies, l.id as AccessoryKind).name),
         small: l.id !== 'delivery' ? qty(l.qty, T.units[l.unit], l.priceThb) : q.freeDelivery ? F.sample.free(priceText(page.terms.freeDeliveryFromThb)) : undefined,
         cost: l.costThb,
       })),
@@ -480,9 +525,9 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
       total: q.totals.labor,
       lines: q.labor.map((l) => ({
         key: l.id,
-        to: l.id === 'lay' ? layKey : l.id,
+        to: l.id === 'lay' ? layKey : l.id === 'paper' ? (l.qty <= 5 ? 'paperFew' : l.qty <= 10 ? 'paperSome' : 'paperMany') : l.id,
         name: T.labor[l.id] ?? l.id,
-        small: l.id === 'minimum' ? undefined : qty(l.qty, T.units[l.unit], l.rateThb),
+        small: l.id === 'minimum' ? undefined : l.id === 'paper' && l.qty <= 10 ? `${l.qty} ${T.units.roll}` : qty(l.qty, T.units[l.unit], l.rateThb),
         cost: l.costThb,
       })),
     },
@@ -500,7 +545,7 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
       <div className="adm-fx-sample-head">
         <div>
           <h2>{F.sample.title}</h2>
-          <small>{F.sample.room(fmt(q.areaM2, 0))}</small>
+          <small>{onWall ? F.sample.wall(fmt(q.areaM2, 1)) : F.sample.room(fmt(q.areaM2, 0))}</small>
         </div>
         <div className="adm-fx-sample-sum" aria-live="polite">
           <b key={totalMoved ? q.totals.all : 'total'} className={totalMoved ? 'changed' : undefined}>
@@ -520,17 +565,19 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
       </div>
       <div className="adm-fx-sample-body" id="fx-sample-body">
         {!props.product && <p className="adm-fx-when">{F.sample.noTile}</p>}
+        {scenarios.length > 1 && <>
         <p className="adm-fx-kinds-label" id="fx-kinds">
           {F.sample.kind}
         </p>
         <div className="adm-fx-kinds" role="radiogroup" aria-labelledby="fx-kinds">
-          {SCENARIOS.map((s) => (
+          {scenarios.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={props.scenario === s} onClick={() => props.onScenario(s)}>
               <Art name={SCENARIO_ART[s]} small />
               {F.sample.kinds[s]}
             </button>
           ))}
         </div>
+        </>}
         {blocks.map((b) => (
           <section key={b.title} className="adm-fx-block">
             <header>

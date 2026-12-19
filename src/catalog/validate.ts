@@ -1,4 +1,5 @@
 import { allowedPatterns } from '../engine/layout';
+import { formKindOf } from './kindForm';
 import type { Product } from './types';
 
 export type ProductIssue =
@@ -8,6 +9,9 @@ export type ProductIssue =
   | 'bad-size'
   | 'width-over-length'
   | 'bad-pack'
+  | 'bad-pieces'
+  | 'bad-cover'
+  | 'bad-ribs'
   | 'm2-per-box-mismatch'
   | 'bad-price'
   | 'bad-faces'
@@ -24,10 +28,16 @@ export function validateProduct(p: Product, ctx: { typeIds: string[] }): Product
   if (!p.code?.trim()) out.push('no-code');
   if (!p.name?.trim()) out.push('no-name');
   const { lengthMm: L, widthMm: W } = p.tile;
+  const kind = formKindOf(p), byCover = kind === 'paint' || kind === 'plaster';
+  if (byCover && !(p.m2PerBox > 0)) out.push('bad-cover');
+  // ribs with nothing left between them once their grooves are cut, or no grooves at all
+  if (p.relief?.kind === 'ribs' && !(p.relief.gapMm > 0 && p.relief.count >= 1 && W / p.relief.count > p.relief.gapMm)) out.push('bad-ribs');
   if (!(L > 0 && W > 0)) out.push('bad-size');
   if (W > L) out.push('width-over-length');
-  if (!(p.pcsPerBox >= 1 && Number.isInteger(p.pcsPerBox) && p.m2PerBox > 0)) out.push('bad-pack');
-  else if (L > 0 && W > 0 && Math.abs((p.pcsPerBox * L * W) / 1e6 - p.m2PerBox) > 0.01 * p.m2PerBox) out.push('m2-per-box-mismatch');
+  // (a board's or a roll's m2 is worked out from its size: kindForm.ts)
+  if (kind !== 'tile' && !byCover && !(p.pcsPerBox >= 1 && Number.isInteger(p.pcsPerBox))) out.push('bad-pieces');
+  if (kind === 'tile' && !(p.pcsPerBox >= 1 && Number.isInteger(p.pcsPerBox) && p.m2PerBox > 0)) out.push('bad-pack');
+  else if (kind === 'tile' && L > 0 && W > 0 && Math.abs((p.pcsPerBox * L * W) / 1e6 - p.m2PerBox) > 0.01 * p.m2PerBox) out.push('m2-per-box-mismatch');
   if (!(p.priceThb > 0)) out.push('bad-price');
   if (!(p.faces >= 1 && Number.isInteger(p.faces))) out.push('bad-faces');
   const r = p.rules;

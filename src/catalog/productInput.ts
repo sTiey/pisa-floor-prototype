@@ -1,8 +1,10 @@
 import type { ProductInput } from './backoffice';
+import { settle } from './kindForm';
 import type { Product } from './types';
 
-/** What a shop types in, as the product the app and the check see. */
-export function productFromInput(i: ProductInput, id = 'form', brandId = 'form'): Product {
+/** What a shop types in, as the product the app and the check see: its kind's own figures put in (kindForm.ts). */
+export function productFromInput(typed: ProductInput, id = 'form', brandId = 'form'): Product {
+  const i = settle(typed);
   return {
     id,
     brandId,
@@ -22,6 +24,8 @@ export function productFromInput(i: ProductInput, id = 'form', brandId = 'form')
     faces: i.faces,
     recommendedJointMm: i.jointMm,
     texture: i.texture ?? { kind: 'cement', base: '#cccccc', spread: 0 },
+    ...(i.pack ? { pack: i.pack } : {}),
+    ...(i.relief ? { relief: i.relief } : {}),
   };
 }
 
@@ -46,5 +50,7 @@ export function inputFromProduct(p: Product, brandName: string): ProductInput {
     faces: p.faces,
     jointMm: p.recommendedJointMm,
     texture: p.texture,
+    ...(p.pack ? { pack: p.pack } : {}),
+    ...(p.relief ? { relief: p.relief } : {}),
   };
 }

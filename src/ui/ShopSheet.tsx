@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { brandOf, catalog as shopCatalog, pricePerBox, rulesOf } from '../catalog/active';
 import type { Brand, Look, Product, UsedOn } from '../catalog/types';
 import { isSkin, wallKindOf } from '../catalog/wallKinds';
+import { FinishPic } from './FinishPic';
 import { T } from '../text';
 import { boxesFor, brandLine, lookOf, lookRows, NO_FILTER, shopList, shopLooks, type ShopFilter, type ShopLook } from './shop';
 import { useSwatch } from './swatch';
@@ -41,17 +42,8 @@ const shotUrl = (p: Product) => p.cardImage ?? `${import.meta.env.BASE_URL}shop/
 
 function Pic(props: { p: Product; className: string; badge?: boolean; children?: ReactNode }) {
   // a wall finish that is not tiles: its own material, not a floor of it (slats show their grooves)
-  if (wallKindOf(props.p) !== 'tile') return <FinishPic {...props} />;
+  if (wallKindOf(props.p) !== 'tile') return <FinishPic p={props.p} className={props.className} children={props.children} />;
   return <TilePic {...props} />;
-}
-
-function FinishPic({ p, className, children }: { p: Product; className: string; children?: ReactNode }) {
-  const kind = wallKindOf(p);
-  return (
-    <span className={`${className} finish-pic ${kind}${p.relief?.kind === 'soft' ? ' soft' : ''}`} style={{ backgroundColor: p.texture.kind === 'wood' ? p.texture.light : p.texture.base, backgroundImage: p.maps ? `url(${p.maps.color})` : undefined, '--back': p.relief?.kind === 'ribs' ? (p.relief.baseHex ?? 'rgb(var(--black-rgb) / 0.22)') : undefined } as CSSProperties}>
-      {children}
-    </span>
-  );
 }
 
 function TilePic(props: { p: Product; className: string; badge?: boolean; children?: ReactNode }) {

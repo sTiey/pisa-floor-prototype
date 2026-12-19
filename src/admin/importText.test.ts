@@ -14,7 +14,7 @@ describe('the import preview in the shop\'s words (UX review 9)', () => {
   });
 
   test('an unreadable kind of material says which kinds there are', () => {
-    expect(issueText('bad:materialType')).toContain('เซรามิก/พอร์ซเลน');
+    expect(issueText('bad:materialType')).toContain('กระเบื้องพื้น');
     expect(issueText('bad:materialType')).toContain('กระเบื้องผนัง');
   });
 

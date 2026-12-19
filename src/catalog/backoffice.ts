@@ -1,5 +1,5 @@
 import type { FormulaOverrides, MaterialType } from './formula';
-import type { Finish, Look, MaterialTypeId, Product, ShopTerms, Supplies, TextureRecipe, UsedOn } from './types';
+import type { Finish, Look, MaterialTypeId, PackUnit, Product, Relief, ShopTerms, Supplies, TextureRecipe, UsedOn } from './types';
 
 /*
  * What the back office server and its screens pass between them (types only). The people stand in for
@@ -52,6 +52,9 @@ export interface ProductInput {
   faces: number;
   jointMm: number;
   texture?: TextureRecipe;
+  /** Wall finishes: what one is sold in, and how its face stands out. */
+  pack?: PackUnit;
+  relief?: Relief;
 }
 
 /** What a shop sets on any product it sells, the Library's included. */

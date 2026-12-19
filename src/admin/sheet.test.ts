@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { MATERIAL_TYPES } from '../catalog/formula';
 import { mapRow } from '../catalog/importMap';
+import { productFromInput } from '../catalog/productInput';
+import { validateProduct } from '../catalog/validate';
 import { decodeText, templateCsv, toRecords } from './sheet';
 import { parseCsv } from '../catalog/csv';
 
@@ -24,11 +26,12 @@ describe('reading a file a shop sends', () => {
     ]);
   });
 
-  test('the template reads back as two good products (a floor tile, a wall tile)', () => {
+  test('the template reads back as a good product of each kind', () => {
     const { rows } = toRecords(parseCsv(templateCsv()));
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(MATERIAL_TYPES.length);
     const mapped = rows.map((r) => mapRow(r, MATERIAL_TYPES));
-    expect(mapped.map((m) => m.issues)).toEqual([[], []]);
-    expect(mapped.map((m) => m.input!.usedOn)).toEqual(['floor', 'wall']);
+    expect(mapped.map((m) => m.issues)).toEqual(rows.map(() => []));
+    expect(mapped.map((m) => m.input!.materialType)).toEqual(MATERIAL_TYPES.map((t) => t.id));
+    for (const m of mapped) expect(validateProduct(productFromInput(m.input!), { typeIds: MATERIAL_TYPES.map((t) => t.id) })).toEqual([]);
   });
 });

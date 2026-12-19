@@ -1,11 +1,14 @@
+import { demoCatalog } from '../catalog/demo';
 import type { FormulaOverrides, MaterialType } from '../catalog/formula';
-import type { Accessory, AccessoryKind, Supplies } from '../catalog/types';
+import { formKindOf } from '../catalog/kindForm';
+import type { Accessory, AccessoryKind, MaterialTypeId, Supplies, WallSupply, WallSupplyKind } from '../catalog/types';
+import type { WallRate } from '../engine/wallWork';
 import type { LaborKey, LaborRate } from '../engine/labor';
 import { T } from '../text';
 
 /** One labour line on the rates page: its name, the platform's rate (with its source), and the shop's own if set. */
-export interface RateRow {
-  key: LaborKey;
+export interface RateRow<K extends string = LaborKey> {
+  key: K;
   label: string;
   unit: LaborRate['unit'];
   base: LaborRate;
@@ -17,6 +20,11 @@ export function rowsFor(t: MaterialType, o?: FormulaOverrides): RateRow[] {
     const base = t.formula.labor[key];
     return { key, label: labelOf(key), unit: base.unit, base, ...(o?.labor?.[key] !== undefined ? { value: o.labor[key] } : {}) };
   });
+}
+
+/** Putting up a wall finish that is not tiles: what it is charged by, the shop's own if set. */
+export function workRowsFor(t: MaterialType, o?: FormulaOverrides): RateRow<WallRate>[] {
+  return (Object.entries(t.formula.work ?? {}) as [WallRate, LaborRate][]).map(([key, base]) => ({ key, label: T.admin.formulas.work[key], unit: base.unit, base, ...(o?.work?.[key] !== undefined ? { value: o.work[key] } : {}) }));
 }
 
 /** A labour line's name; a laying rate also says which tiles it is for (its cell in the grid). */
@@ -33,6 +41,14 @@ export function setRate(o: FormulaOverrides | undefined, key: LaborKey, v: numbe
   if (v === undefined) delete labor[key];
   else labor[key] = v;
   return { ...o, labor, seen: today };
+}
+
+/** The shop's price for putting a wall finish up (undefined = back to the platform's); dated today. */
+export function setWork(o: FormulaOverrides | undefined, key: WallRate, v: number | undefined, today: string): FormulaOverrides {
+  const work = { ...o?.work };
+  if (v === undefined) delete work[key];
+  else work[key] = v;
+  return { ...o, work, seen: today };
 }
 
 export function setSpare(o: FormulaOverrides | undefined, v: number | undefined): FormulaOverrides {
@@ -63,6 +79,18 @@ export const LABOR_GROUPS: { id: 'always' | 'special'; keys: LaborKey[] }[] = [
 export function layKeyOf(tile: { lengthMm: number }, rectified: boolean): LaborKey {
   const cell = LAY_GRID[rectified ? 1 : 0];
   return tile.lengthMm <= 300 ? cell.small : cell.big;
+}
+
+/** A wall has no skirting, no old floor to take up, nothing to level or waterproof (plan/wallQuote.ts). */
+const ON_WALLS: LaborKey[] = ['grouting', 'layLarge', 'herringbone', 'diagonal'];
+export const laborKeysOf = (id: 'always' | 'special', type: MaterialTypeId) => LABOR_GROUPS.find((g) => g.id === id)!.keys.filter((k) => type === 'ceramic' || ON_WALLS.includes(k));
+
+/** What a shop sells with each kind of material, in the quote's order. */
+export function suppliesFor(type: MaterialTypeId): { tiles: AccessoryKind[]; walls: WallSupplyKind[]; groutColors: boolean } {
+  if (type === 'ceramic') return { tiles: KIND_ORDER, walls: [], groutColors: true };
+  const kind = formKindOf({ materialType: type });
+  if (kind === 'tile') return { tiles: ['adhesive', 'grout'], walls: ['corner'], groutColors: true };
+  return { tiles: [], walls: kind === 'sheet' ? ['panel-glue'] : kind === 'paint' ? ['primer'] : [], groutColors: false };
 }
 
 /** What leaving a field does: nothing, refuse what was typed (the old value stays; `why` when the field's own words do not say it), or save. */
@@ -142,6 +170,24 @@ export function setAccessory(s: Supplies, kind: AccessoryKind, patch: Partial<Ac
 
 /** The shop stops selling one kind: its line leaves the quote. */
 export const removeAccessory = (s: Supplies, kind: AccessoryKind): Supplies => ({ ...s, accessories: s.accessories.filter((a) => a.kind !== kind) });
+
+/** The shop's wall supply of one kind as it stands, or what a new one starts from. */
+export const wallSupplyOf = (s: Supplies, kind: WallSupplyKind): WallSupply => s.walls?.find((w) => w.kind === kind) ?? { ...demoCatalog.supplies.walls!.find((w) => w.kind === kind)!, priceThb: 0 };
+
+/** One wall supply changed (or added): its figures are the shop's own from then on. */
+export function setWallSupply(s: Supplies, kind: WallSupplyKind, patch: Partial<WallSupply>): Supplies {
+  const rest = (s.walls ?? []).filter((w) => w.kind !== kind);
+  return { ...s, walls: [...rest, { ...wallSupplyOf(s, kind), ...patch, kind, source: T.admin.formulas.ownFigure }] };
+}
+
+export const removeWallSupply = (s: Supplies, kind: WallSupplyKind): Supplies => ({ ...s, walls: (s.walls ?? []).filter((w) => w.kind !== kind) });
+
+/** How far one strip, tube or can goes: above 0, up to 500 (m or m2). */
+export function coverChange(text: string, opened: string): Change<number> {
+  if (text.trim() === opened.trim()) return { kind: 'none' };
+  const v = readNum(text);
+  return v !== undefined && v > 0 && v <= 500 ? { kind: 'save', value: v } : { kind: 'bad' };
+}
 
 /**
  * The size a supply's name says when it is not the size it is set to (a bag named "20 กก." set to 5 kg printed

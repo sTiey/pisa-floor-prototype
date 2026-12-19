@@ -5,9 +5,10 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { recolorWithoutPhotos } from './repo';
+import { addWalls } from './seed';
 
-/** A migration: SQL, or a step in code for what SQL cannot work out. */
-export type Migration = string | ((db: DatabaseSync) => void);
+/** A migration: SQL, or a step in code for what SQL cannot work out (`root`: the project's folder). */
+export type Migration = string | ((db: DatabaseSync, root: string) => void);
 
 export const MIGRATIONS: Migration[] = [
   `
@@ -134,4 +135,13 @@ export const MIGRATIONS: Migration[] = [
   `,
   // 2026-12-14: products with no photo drawn in the colour their name says (UX review 4: a black tile showed light grey)
   (db) => recolorWithoutPhotos(db),
+  // 2026-12-19: what else goes on walls (boards, wallpaper, paint): what it is sold in, how its face stands out, and
+  // how far a strip, a tube or a can sold with it goes
+  `
+  ALTER TABLE products ADD COLUMN pack TEXT;
+  ALTER TABLE products ADD COLUMN relief TEXT;
+  ALTER TABLE shop_supplies ADD COLUMN covers REAL;
+  ALTER TABLE shop_supplies ADD COLUMN source TEXT;
+  `,
+  (db, root) => addWalls(db, root),
 ];

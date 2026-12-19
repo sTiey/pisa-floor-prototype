@@ -1,7 +1,8 @@
 import { T } from '../text';
 import type { ProductInput } from './backoffice';
 import type { MaterialType } from './formula';
-import type { Finish, Look } from './types';
+import { formKindOf, PACKS } from './kindForm';
+import type { Finish, Look, PackUnit, Relief } from './types';
 
 /*
  * One row of a shop's sheet into a product (spec 2026-12-12 §8): the headers may be the back office's own
@@ -9,7 +10,7 @@ import type { Finish, Look } from './types';
  * app's own Thai words or plain English. Used by the browser (template) and the server (preview, commit).
  */
 
-export type Field = Exclude<keyof ProductInput, 'texture'>;
+export type Field = Exclude<keyof ProductInput, 'texture' | 'relief'> | 'ribs' | 'gapMm' | 'soft' | 'hex';
 const F = T.admin.products.fields;
 
 /** The headers each field is read from (case and spaces ignored). The first is the template's. */
@@ -31,6 +32,12 @@ export const COLUMNS: Record<Field, string[]> = {
   finish: [F.finish, 'finish'],
   faces: [F.faces, 'จำนวนลาย', 'faces', 'variation_faces'],
   jointMm: [F.jointMm, 'ร่องยาแนว', 'joint_mm', 'recommended_joint_mm'],
+  // walls: a colour of paint, boards with ribs, padded panels
+  pack: [F.pack, 'pack'],
+  hex: [F.hex, 'สี', 'color', 'hex'],
+  ribs: [F.ribs, 'จำนวนซี่', 'ribs'],
+  gapMm: [F.gapMm, 'ร่องระหว่างซี่', 'gap_mm'],
+  soft: [F.soft, 'บุนุ่ม', 'soft'],
 };
 
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, '');
@@ -52,9 +59,22 @@ export function unitOf(raw: string): 'box' | 'm2' | 'piece' | null {
   return null;
 }
 
+/** What one is sold in, by its Thai or English name. */
+function packOf(raw: string): PackUnit | undefined {
+  const k = key(raw);
+  return (Object.keys(T.per) as PackUnit[]).find((u) => k === u || k === key(T.units[u]));
+}
+
+/** A colour as typed: #a7b19a, with or without its #. */
+export function hexOf(raw: string): string | undefined {
+  const m = raw.trim().match(/^#?([0-9a-f]{6})$/i);
+  return m ? `#${m[1].toLowerCase()}` : undefined;
+}
+
 function typeOf(raw: string, types: MaterialType[]): MaterialType | undefined {
   const k = key(raw);
-  if (k === 'floor') return types.find((t) => t.id === 'ceramic');
+  // (the floor tiles' kind was called by its material until 2026-12-19: files made then still read)
+  if (['floor', 'เซรามิก/พอร์ซเลน', 'เซรามิก', 'พอร์ซเลน'].includes(k)) return types.find((t) => t.id === 'ceramic');
   if (k === 'wall') return types.find((t) => t.id === 'wall-ceramic');
   return types.find((t) => key(t.id) === k || key(t.name) === k);
 }
@@ -106,15 +126,20 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
   const typeRaw = need('materialType');
   const type = typeRaw ? typeOf(typeRaw, types) : undefined;
   if (typeRaw && !type) issues.push('bad:materialType');
-  const a = number('lengthMm', true) ?? 0, b = number('widthMm', true) ?? 0;
+  // what a kind has no use for is neither asked for nor read (kindForm.ts fills it in)
+  const kind = type ? formKindOf({ materialType: type.id }) : 'tile';
+  const byCover = kind === 'paint' || kind === 'plaster';
+  const a = byCover ? 0 : (number('lengthMm', true) ?? 0), b = byCover ? 0 : (number('widthMm', true) ?? 0);
   const lengthMm = Math.max(a, b), widthMm = Math.min(a, b);
   let pcsPerBox = number('pcsPerBox', false) ?? 0;
-  let m2PerBox = number('m2PerBox', false) ?? 0;
+  let m2PerBox = number('m2PerBox', byCover) ?? 0;
   const area = (lengthMm * widthMm) / 1e6;
   if (!pcsPerBox && m2PerBox && area) pcsPerBox = Math.round(m2PerBox / area);
   if (!m2PerBox && pcsPerBox && area) m2PerBox = Math.round(pcsPerBox * area * 100) / 100;
-  if (!pcsPerBox && !m2PerBox && !issues.some((i) => i.endsWith('PerBox'))) issues.push('missing:pcsPerBox');
-  const unit = unitOf(cell('priceUnit'));
+  if (kind !== 'tile' && kind !== 'roll' && !pcsPerBox) pcsPerBox = 1; // boards are sold one by one unless it says
+  if (kind !== 'roll' && !byCover && !pcsPerBox && !m2PerBox && !issues.some((i) => i.endsWith('PerBox'))) issues.push('missing:pcsPerBox');
+  // a wall finish is priced by what it is sold in
+  const unit = kind === 'tile' ? unitOf(cell('priceUnit')) : 'box';
   if (!unit) issues.push('bad:priceUnit');
   // a price per piece is kept per box (spec 2026-12-12 §13.1): x pieces per box
   const priceThb = (number('priceThb', true) ?? 0) * (unit === 'piece' ? pcsPerBox : 1);
@@ -130,6 +155,14 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
   if (!finish) issues.push('bad:finish');
   const rectified = yes(cell('rectified'));
   const usedRaw = key(cell('usedOn'));
+  const packRaw = cell('pack');
+  const pack = packRaw ? packOf(packRaw) : undefined;
+  if (kind !== 'tile' && packRaw && !(pack && PACKS[kind].includes(pack))) issues.push('bad:pack');
+  const hexRaw = cell('hex'), hex = hexOf(hexRaw);
+  if (byCover && (hexRaw ? !hex : kind === 'paint')) issues.push(hexRaw ? 'bad:hex' : 'missing:hex');
+  const ribs = kind === 'slat' ? (number('ribs', false) ?? 0) : 0;
+  const gapMm = ribs > 0 ? (number('gapMm', true) ?? 0) : 0;
+  const relief: Relief | undefined = ribs > 0 ? { kind: 'ribs', count: ribs, gapMm, baseMm: 0 } : kind === 'sheet' && yes(cell('soft')) ? { kind: 'soft', softMm: 0 } : undefined;
   const usedOn = usedRaw === 'wall' || usedRaw === 'ผนัง' ? 'wall' : usedRaw === 'floor' || usedRaw === 'พื้น' ? 'floor' : (type?.usedOn ?? 'floor');
   const faces = Math.max(1, Math.round(number('faces', false) ?? 1));
   const jointMm = number('jointMm', false) ?? (rectified ? 2 : 3);
@@ -155,9 +188,12 @@ export function mapRow(rec: Record<string, string>, types: MaterialType[]): { in
       finish: finish!,
       faces,
       jointMm,
+      ...(kind !== 'tile' && pack ? { pack } : {}),
+      ...(relief ? { relief } : {}),
+      ...(byCover && hex ? { texture: { kind: 'cement' as const, base: hex, spread: 0 } } : {}),
     },
   };
 }
 
 /** The template's columns, in order. */
-export const TEMPLATE_FIELDS: Field[] = ['code', 'name', 'brandName', 'materialType', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'finish', 'rectified', 'faces', 'jointMm'];
+export const TEMPLATE_FIELDS: Field[] = ['code', 'name', 'brandName', 'materialType', 'look', 'lengthMm', 'widthMm', 'thicknessMm', 'pcsPerBox', 'm2PerBox', 'priceThb', 'priceUnit', 'finish', 'rectified', 'faces', 'jointMm', 'pack', 'hex', 'ribs', 'gapMm', 'soft'];

@@ -1033,6 +1033,9 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .finish-pic { background-size: cover; background-position: center; }
 .finish-pic.slat::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, var(--back) 0 2px, transparent 2px 11px); }
 .finish-pic.slat { background-size: 220% 220%; }
+/* a photo shows the board's own grooves; a board may have none */
+.finish-pic.slat.photo, .finish-pic.coat.photo { background-size: cover; }
+.finish-pic.slat.photo::before, .finish-pic.slat.plain::before { content: none; }
 .finish-pic.soft::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 50% 0 / 2px 100% no-repeat, linear-gradient(rgb(var(--black-rgb) / 0.2) 0 0) 0 50% / 100% 2px no-repeat; }
 .finish-pic.coat { background-size: 60%; }
 .shop-float { position: relative; min-width: 0; margin: -10px calc(-1 * var(--sp-3)) -12px; pointer-events: auto; }
@@ -1192,10 +1195,9 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .deck-drawn ~ .deck-name .deck-label { white-space: normal; } /* a wall's names run longer: two lines, not cut short */
 .deck-drawn .finish-pic { position: relative; display: block; width: 100%; height: 100%; }
 .finish-pic.slat.flat::before { background: repeating-linear-gradient(to bottom, var(--back) 0 2px, transparent 2px 11px); }
-.finish-pic.sheet::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
-.finish-pic.sheet.flat::before { background: repeating-linear-gradient(to bottom, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
-.shop-pic.sheet::before, .lb-pic.sheet::before, .shop-hero.sheet::before { content: none; }
-.shop-pic.sheet.soft::before, .lb-pic.sheet.soft::before, .shop-hero.sheet.soft::before { content: ''; }
+/* boards laid beside each other: on a pattern's card only (a product's own card is one board) */
+.deck-drawn .finish-pic.board:not(.soft)::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
+.deck-drawn .finish-pic.board.flat:not(.soft)::before { background: repeating-linear-gradient(to bottom, transparent 0 31px, rgb(var(--black-rgb) / 0.35) 31px 32px); }
 .deck-drawn svg { display: block; width: 100%; height: 100%; }
 .deck-card .shop-veil { height: 46%; }
 .deck-card[aria-pressed='true'] { box-shadow: var(--float-shadow-on); }

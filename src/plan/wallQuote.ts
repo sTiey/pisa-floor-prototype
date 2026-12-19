@@ -7,7 +7,7 @@ import type { QuoteLine } from '../engine/estimate';
 import { estimateLabor, type LaborLine } from '../engine/labor';
 import { adhesiveKgPerM2, countTiles, groutKgPerM2, type TileCount } from '../engine/quantity';
 import type { Layout } from '../engine/types';
-import { COATS, paperLabor, WALL_RATES, type WallRate } from '../engine/wallWork';
+import { COATS, paperLabor, WALL_RATES } from '../engine/wallWork';
 import type { Finish } from '../project/model';
 import { sameFinish } from './floors';
 import { mergedLayout } from './stairs';
@@ -54,13 +54,17 @@ export interface WallWork {
 /** A wall's tiles are laid at the shop's wall rates, a floor tile's too; a shop with none set: the platform's. */
 const wallFormula = (): FormulaSet => catalog().formulas['wall-ceramic'] ?? demoCatalog.formulas['wall-ceramic'];
 
-const line = (id: WallRate, m2: number): LaborLine => ({ id, qty: m2, unit: 'm2', rateThb: WALL_RATES[id].thb, costThb: m2 * WALL_RATES[id].thb, source: WALL_RATES[id].source, seen: WALL_RATES[id].seen });
+/** The shop's rate for putting up one kind of finish, else the platform's. */
+function line(id: 'slat' | 'sheet' | 'paint' | 'plaster', p: Product, m2: number): LaborLine {
+  const r = catalog().formulas[p.materialType]?.work?.[id] ?? WALL_RATES[id];
+  return { id, qty: m2, unit: 'm2', rateThb: r.thb, costThb: m2 * r.thb, source: r.source, seen: r.seen };
+}
 
 function laborOf(p: Product, f: Finish, areaM2: number): LaborLine[] {
   const kind = wallKindOf(p);
   if (kind === 'roll') return []; // by the job: paperLabor
-  if (kind === 'coat') return [line(coatOf(p), areaM2)];
-  if (kind !== 'tile') return [line(kind, areaM2)];
+  if (kind === 'coat') return [line(coatOf(p), p, areaM2)];
+  if (kind !== 'tile') return [line(kind, p, areaM2)];
   // a plastered wall, true: nothing to take off, level or waterproof
   return estimateLabor({ areaM2, perimeterM: 0, skirtingM: 0, tile: p.tile, rectified: p.rectified, pattern: f.pattern, angleDeg: wallAngle(f), floor: 'flat', wet: false }, wallFormula().labor);
 }
@@ -168,6 +172,6 @@ export function wallWork(plan: Plan, walls: LaidWall[]): WallWork {
     l.qty = Math.ceil(l.qty - 1e-9);
     l.costThb = l.qty * l.priceThb;
   }
-  const paper = paperLabor(of('roll').reduce((t, { s }) => t + s.count!.totalTiles, 0));
+  const paper = paperLabor(of('roll').reduce((t, { s }) => t + s.count!.totalTiles, 0), catalog().formulas['wall-roll']?.work);
   return { sets, supplies, jobLabor: paper ? [paper] : [] };
 }
