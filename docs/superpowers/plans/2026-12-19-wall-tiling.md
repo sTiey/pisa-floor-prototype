@@ -141,7 +141,7 @@ setWallPick(roomId: string | null, edges: number[], face: boolean): void   // or
 ### Task 8: Shops and back office
 
 **Files:** `server/{schema,repo,seed}.ts` + tests, `catalog/formula.ts`, admin supplies, `scripts/shop-shots.mjs`
-- [ ] Catalogue sends wall tiles; migration: wall spare 15 → 5 only where untouched, trim added to each shop's supplies; run twice = no change; shop card pictures; commit
+- [x] (all wall finishes, not tiles alone: spec section 15) Catalogue sends wall tiles; migration: wall spare 15 → 5 only where untouched, trim added to each shop's supplies; run twice = no change; shop card pictures; commit
 
 ### Task 9: Whole check
 - [ ] When ไท้ says it passes: full suite, `FUZZ=4000`, tap-audit with the wall steps, tap-gestures, independent UX review, CLAUDE.md, then ask ไท้ about merging
