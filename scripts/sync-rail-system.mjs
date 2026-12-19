@@ -113,12 +113,16 @@ for (const code of [...codes].sort()) {
   fs.copyFileSync(from, path.join(GLB_OUT, `${code.replace(/[^\w().-]/g, '_')}.glb`));
   bytes += fs.statSync(from).size;
 }
+// and the parts of every other rail Pisa makes (designs brought in from Pisa, 2026-12-19): the frames, posts, caps and
+// the pickets there are files for; src/rail/parts.json lists them
+execFileSync(process.execPath, ['scripts/rail-parts.mjs', PISA], { stdio: 'inherit' });
+const copied = fs.readdirSync(GLB_OUT).filter((f) => f.endsWith('.glb'));
 // the posts' corners rounded, so the rim lights run down them (scripts/round-posts.py, on these copies only)
 const BLENDER = process.env.BLENDER || 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe';
-const posts = [...codes].filter((c) => c.startsWith('STC-')).map((c) => path.join(GLB_OUT, `${c.replace(/[^\w().-]/g, '_')}.glb`));
+const posts = copied.filter((f) => f.startsWith('STC-')).map((f) => path.join(GLB_OUT, f));
 execFileSync(BLENDER, ['-b', '--factory-startup', '--python', path.resolve('scripts/round-posts.py'), '--', ...posts], { stdio: 'ignore' });
 // big parts (the oval picket, 13 MB) Draco-compressed for phones (scripts/compress-glb.py, on these copies only)
-const big = [...codes].map((c) => path.join(GLB_OUT, `${c.replace(/[^\w().-]/g, '_')}.glb`)).filter((f) => fs.statSync(f).size > 3e6);
+const big = copied.map((f) => path.join(GLB_OUT, f)).filter((f) => fs.statSync(f).size > 3e6);
 if (big.length) execFileSync(BLENDER, ['-b', '--factory-startup', '--python', path.resolve('scripts/compress-glb.py'), '--', ...big], { stdio: 'ignore' });
 // some parts are Draco-compressed: three's decoder, served beside them
 fs.mkdirSync(path.join(GLB_OUT, 'draco'));
@@ -176,4 +180,6 @@ fs.writeFileSync(
   path.join(OUT, 'flight.json'),
   JSON.stringify({ _about: 'made by scripts/sync-rail-system.mjs · seg 1 of each stair shape at 32.71°: post foot to post foot = [k, c] · k·o + c metres', ...flight }, null, 1),
 );
+// where every rail's main posts stand, for the steps and the balcony floors (src/rail/posts.json)
+execFileSync(process.execPath, ['scripts/rail-posts.mjs', `${PISA}/Stc`], { stdio: 'inherit' });
 console.log(`rail system synced: ${Object.keys(FILES).length} files · ${codes.size} parts (${(bytes / 1e6).toFixed(1)} MB): ${[...codes].sort().join(' ')}`);

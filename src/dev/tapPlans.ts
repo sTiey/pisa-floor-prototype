@@ -1,6 +1,8 @@
 import { defaultStair, stairPlan } from '../engine/stair';
 import { cleanOpenings } from '../plan/adjacency';
 import { presetRoom } from '../plan/names';
+import { placeBalcony, placeStair } from '../plan/rails';
+import { balconyOfShape, stairOfShape } from '../rail/design';
 import { box, defaultFinish, newPlan, type Opening, type Plan, type PlanRoom, type RoomPreset } from '../plan/types';
 
 /**
@@ -8,7 +10,7 @@ import { box, defaultFinish, newPlan, type Opening, type Plan, type PlanRoom, ty
  * (100 mm between rooms). `tiles`: every room laid with a tile and its pattern picked (the price step opens);
  * 'unset': a tile in every room, its pattern not picked yet.
  */
-export type TapPlanName = 'one' | 'condo' | 'bath' | 'hall' | 'things';
+export type TapPlanName = 'one' | 'condo' | 'bath' | 'hall' | 'things' | 'rails';
 
 const room = (id: string, x: number, y: number, w: number, d: number): PlanRoom => ({ ...newPlan().rooms[0], id, poly: box(x, y, w, d) });
 
@@ -32,6 +34,14 @@ export function tapPlan(name: TapPlanName, tiles: boolean | 'unset' = false): Pl
       { id: 's1', kind: 'stair' as const, x: 6000 - 100 - sp.w, y: 100, w: sp.w, d: sp.d, tiledUnder: false, stair: st },
     ];
     plan = { ...base, rooms: [{ ...r, obstacles, holes: [box(1800, 1500, 900, 900).reverse()] }] };
+  }
+  else if (name === 'rails') {
+    // a room with a Pisa stair in its corner and a balcony with a Pisa rail off its front wall
+    const bare = { ...base, rooms: [room('r1', 0, 0, 6000, 5000)] };
+    const st = placeStair(bare, 'r1', { x: 1200, y: 4200 }, stairOfShape('L_STAIR'))!;
+    const bal = placeBalcony(st.plan, 'r1', 0, 4000, balconyOfShape('U_SHAPE'))!;
+    const fix = (s: string) => s.replaceAll(st.id, 's1').replaceAll(bal.id, 'r2');
+    plan = JSON.parse(fix(JSON.stringify(bal.plan))) as Plan;
   }
   else {
     // living room, bedroom to its right, kitchen and bathroom below it

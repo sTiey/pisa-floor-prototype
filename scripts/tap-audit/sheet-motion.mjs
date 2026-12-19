@@ -120,7 +120,7 @@ if (bad.length) console.log('FLASH at', bad.join(', '), 'ms');
       window.__log.push({ t: Math.round(performance.now() - t0), h: s ? Math.round(s.getBoundingClientRect().height) : 0 });
     }).observe(c);
   });
-  const at = await p.evaluate(() => window.__tap.spot('dom:step:3'));
+  const at = await p.evaluate(() => window.__tap.spot('dom:step:6'));
   await p.touchscreen.tap(at.x, at.y);
   await p.waitForTimeout(900);
   await shot('price-open');

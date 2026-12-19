@@ -29,35 +29,35 @@
 **Files:** `src/render/eyeShot.ts` (+test), `src/render/scene.ts`
 **Produces:** `eyeOnStair(room, id)`, `eyeOnBalcony(plan, id)`: `EyeView | null`; `FloorScene.shots(samples, faces, eyes)` gives `eyes: Record<id, jpeg>`; `QuoteShots.eyes`
 - [x] Test: the eye is inside the room, 40 cm off walls and off every obstacle, for a stair against any wall and a balcony off any wall
-- [ ] (made, waiting for Tai) The full room on the main camera (layer UNSEEN), ceiling cut over the stair, the shaft above it, sky outside; a still of one stair, one balcony; **show Tai**
+- [x] (made, waiting for Tai) The full room on the main camera (layer UNSEEN), ceiling cut over the stair, the shaft above it, sky outside; a still of one stair, one balcony; **show Tai**
 
 ### Task 2: Posts table and shapes
 **Files:** `scripts/rail-posts.test.ts`-style generator → `src/rail/posts.json`; `src/rail/{design,posts,stairBody,balcony}.ts` + tests
 **Produces:** `postsOf(shape, look, lengthsCm): Post[]` (mm, first post at the origin) · `stairFrom(p: PlacedStair): StairPlan` for five shapes · `balconySize(p: PlacedBalcony): { w: number; d: number; open: boolean[] }` · `validDesign(x): x is RailDesign`
-- [ ] Table equals the calculators within 1 mm on random lengths, every shape and rail
-- [ ] Five shapes × random lengths: end and landing posts within 3 cm of a tread or landing; risers ≤ 200 mm, equal in a flight; footprint = union of steps; U middle < 14 cm → well 0; U_STEP landing split by the posts' difference
-- [ ] Balcony width = front posts + 140 mm; sides without a rail → wing wall
+- [x] Table equals the calculators within 1 mm on random lengths, every shape and rail
+- [x] Five shapes × random lengths: end and landing posts within 3 cm of a tread or landing; risers ≤ 200 mm, equal in a flight; footprint = union of steps; U middle < 14 cm → well 0; U_STEP landing split by the posts' difference
+- [x] Balcony width = front posts + 140 mm; sides without a rail → wing wall
 
 ### Task 3: The rail drawn from a design
 **Files:** `src/render/pisaRailBuild.ts`, `pisaRail.ts`, `scripts/sync-rail-parts.mjs`, `public/rail/*`
-- [ ] `buildRail(shape, lengths, look)`; pieces = `buildSet`'s, mid-posts cut to the tread; a missing part → `KN-003RD` / the plain post, and `missingParts(look): string[]`
-- [ ] Frame parts for all 14 rails from the Drive folder, Draco over 3 MB; colours by `colors.json`
+- [x] `buildRail(shape, lengths, look)`; pieces = `buildSet`'s, mid-posts cut to the tread; a missing part → `KN-003RD` / the plain post, and `missingParts(look): string[]`
+- [x] Frame parts for all 14 rails from the Drive folder, Draco over 3 MB; colours by `colors.json`
 
 ### Task 4: On the plan
 **Files:** `src/engine/types.ts`, `src/plan/{types,place,edit,adjacency,storage,balcony,stairs}.ts` + tests, `src/plan/planFuzz.test.ts`
-- [ ] `placeStair`, `placeBalcony`, `setRun(plan, id, i, cm) → { plan, maxCm? }`, move, turn, mirror, change shape, change look; room edits stop where the rail still fits; `FUZZ=4000`
+- [x] `placeStair`, `placeBalcony`, `setRun(plan, id, i, cm) → { plan, maxCm? }`, move, turn, mirror, change shape, change look; room edits stop where the rail still fits; `FUZZ=4000`
 
 ### Task 5: Step 2 on screen
 **Files:** `src/ui/steps.ts`, `src/ui/RailSheet.tsx`, `src/App.tsx`, `src/render/annotations.ts`, `src/text.ts`, `src/styles.css`, `tapTarget.ts`
-- [ ] Tray, sheet (shapes, my designs), amber spots, lengths on the plan and in 3D with the keypad, card tools, no prices; 360/390/1280
+- [x] Tray, sheet (shapes, my designs), amber spots, lengths on the plan and in 3D with the keypad, card tools, no prices; 360/390/1280
 
 ### Task 6: To the designer and back
 **Files:** `src/rail/{source,samples}.ts` + test, `rail-mock.html`, `src/rail/mock.tsx`
-- [ ] Eight samples; a real page load out and back; only the piece being edited changes; empty-handed → same plan; one undo after coming back
+- [x] Eight samples; a real page load out and back; only the piece being edited changes; empty-handed → same plan; one undo after coming back
 
 ### Task 7: Quote
 **Files:** `src/ui/{QuotePage,SummaryStep}.tsx`, `src/render/scene.ts`
-- [ ] Rail cards with the eye-level picture, shape, runs, rail, pickets, colours; the "not in this total" note; plans without rails unchanged
+- [x] Rail cards with the eye-level picture, shape, runs, rail, pickets, colours; the "not in this total" note; plans without rails unchanged
 
 ### Task 8: Whole check
 - [ ] Full suite, `FUZZ=4000`, tap audit with the new step, independent UX review, then Tai

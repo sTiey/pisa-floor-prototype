@@ -217,13 +217,22 @@ function outlineOn(plan: Plan, hostId: string, edge: number, rail: PlacedBalcony
   return null;
 }
 
-/** The doorway from the house onto a balcony: wide, in the middle of it. */
+/**
+ * The doorway from the house onto a balcony: wide, in the middle of it or as near as the wall lets it. A side split in
+ * two is one wall to hang on but two edges: the doorway is in the one with the most of the balcony on it.
+ */
 function wayOut(plan: Plan, hostId: string, edge: number, balconyId: string, poly: Polygon, id: string): Opening {
-  const e = edgeGeom(plan.rooms.find((r) => r.id === hostId)!.poly, edge), b = bbox(poly);
-  const [lo, hi] = e.axis === 'x' ? [b.minX, b.maxX] : [b.minY, b.maxY];
-  const w = Math.round(Math.min(WAY_OUT_MM, (hi - lo) * 0.7));
-  const s = [distOnEdge(e, lo), distOnEdge(e, hi)];
-  return { id, kind: 'door', roomA: hostId, edgeA: edge, roomB: balconyId, widthMm: w, offsetMm: Math.round(Math.min(...s) + (hi - lo - w) / 2) };
+  const host = plan.rooms.find((r) => r.id === hostId)!.poly, e0 = edgeGeom(host, edge), b = bbox(poly);
+  const [lo, hi] = e0.axis === 'x' ? [b.minX, b.maxX] : [b.minY, b.maxY];
+  const on = (i: number) => {
+    const q = edgeGeom(host, i);
+    return q.axis === e0.axis && Math.abs(q.pos - e0.pos) < 0.5 && sideOf(q) === sideOf(e0) ? Math.min(hi, q.hi) - Math.max(lo, q.lo) : -1;
+  };
+  const at = host.reduce((m, _, i) => (on(i) > on(m) + 0.5 ? i : m), edge), e = edgeGeom(host, at);
+  const from = Math.max(lo, e.lo), to = Math.min(hi, e.hi);
+  const w = Math.round(Math.min(WAY_OUT_MM, (hi - lo) * 0.7, to - from));
+  const start = Math.max(from, Math.min(to - w, (lo + hi - w) / 2)), s = [distOnEdge(e, start), distOnEdge(e, start + w)];
+  return { id, kind: 'door', roomA: hostId, edgeA: at, roomB: balconyId, widthMm: w, offsetMm: Math.round(Math.min(...s)) };
 }
 
 /** A balcony put on an outside wall, its middle where the finger came down or as near as it fits. */

@@ -182,10 +182,12 @@ function expected(id, step) {
   if ((m = /^obstacle:(.+)$/.exec(id))) return (s) => s.sel?.kind === 'obstacle' && s.sel.id === m[1];
   if (/^stair:/.test(id)) return (s) => s.sheet === 'stairTile';
   if ((m = /^room:(.+)$/.exec(id)))
-    // steps by their place in src/ui/steps.ts (plan 0, extras 1, tile 2, pattern 3, price 4): on the pattern step a
+    // steps by their place in src/ui/steps.ts (plan 0, stair and balcony 1, tile 2, pattern 3, the walls' 4 and 5, price 6): on the pattern step a
     // room tapped is the one whose patterns are up (it was judged as the price step's, from when there were three)
     return step === 0
       ? (s) => s.roomId === m[1] && s.roomCard
+      : step === 1
+        ? (s) => s.roomId === m[1]
       : step === 2
         ? (s) => s.roomId === m[1] && (s.roomCard || s.sheet === 'tile')
         : step === 3

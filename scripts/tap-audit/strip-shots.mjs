@@ -40,7 +40,7 @@ const tapSpot = async (id) => {
   await p.touchscreen.tap(at.x, at.y);
 };
 // the tile step, then a room tapped: the strip comes up
-await tapSpot('dom:step:1');
+await tapSpot('dom:step:2');
 await p.waitForTimeout(800);
 if (await p.$('.shop-float')) {
   await p.touchscreen.tap(195, 120);

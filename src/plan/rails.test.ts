@@ -67,6 +67,15 @@ test('a stair is put down clear of a doorway while it can be', () => {
   expect(o.x >= 1500 || o.x + o.w <= 600 || o.y >= 700).toBe(true);
 });
 
+test('a balcony across a side split in two: its doorway in the half with the most of it', () => {
+  const p = { ...plan(), rooms: [{ ...plan().rooms[0], poly: [{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 5000 }, { x: 0, y: 5000 }] }] };
+  const r = placeBalcony(p, 'r', 0, 2600, balcony('STRAIGHT', { lengths: [250] }))!, d = r.plan.openings.find((o) => o.roomB === r.id)!;
+  expect(d.edgeA).toBe(1);
+  expect(d.offsetMm).toBeGreaterThanOrEqual(0);
+  const far = changeBalcony(r.plan, r.id, {}, -3000)!;
+  expect(far.openings.filter((o) => o.roomB === r.id)).toHaveLength(1);
+});
+
 describe('a rail put in place of another', () => {
   test('an old stair and an old balcony become ones with a rail, where they stood, tiles kept', () => {
     const finish = { productId: 'x' } as never;

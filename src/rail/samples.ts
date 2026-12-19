@@ -16,7 +16,7 @@ const PLAIN = [{ id: 'KN-003RD' }];
 const OVAL = [{ id: 'KN-003RD' }, { id: 'KN-75DLE', usePlat: true }];
 
 const make = (id: string, name: string, shape: RailShape, look: Pick<RailLook, 'handrail' | 'spec' | 'patterns' | 'colors'> & Partial<RailLook>, lengths = startLengths(shape)): RailDesign => ({
-  id, name, savedAt: '2026-12-19T09:00:00.000Z', itemType: ['STRAIGHT', 'L_SHAPE', 'U_SHAPE'].includes(shape) ? 'balcony' : 'stair', shape, lengths,
+  id, name, savedAt: '2026-12-01T09:00:00.000Z', itemType: ['STRAIGHT', 'L_SHAPE', 'U_SHAPE'].includes(shape) ? 'balcony' : 'stair', shape, lengths,
   pillarSize: '3', postCap: 'NONE', upgradeMode: 'NONE', designMode: 'prefab', ...look,
 });
 

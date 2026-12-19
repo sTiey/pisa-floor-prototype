@@ -443,7 +443,7 @@ for (const how of ['twist', 'twist and pinch', 'pinch']) {
   await p.reload();
   await p.waitForFunction(() => !!window.__tap && window.__tap.targets().some((t) => t.layer === '3d'));
   await p.evaluate(() => window.__tap.settle());
-  const at = await p.evaluate(() => window.__tap.spot('dom:step:3'));
+  const at = await p.evaluate(() => window.__tap.spot('dom:step:6'));
   await p.touchscreen.tap(at.x, at.y);
   // the step opens it
   await p.waitForSelector('.sheet.shop .sheet-grab');

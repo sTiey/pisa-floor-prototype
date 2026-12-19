@@ -1119,7 +1119,8 @@ export default function App() {
     returned = null;
     const { trip, design } = b, now = trip.pieceId ? railOf(plan, trip.pieceId) : null;
     if (!design) return now && trip.pieceId ? showPiece(plan, trip.kind, trip.pieceId) : undefined;
-    if (!now || !trip.pieceId) return void take(trip.kind, placedFrom(design));
+    // (nowhere has the room for it: said, and its card is the first of the designs, beside the shapes)
+    if (!now || !trip.pieceId) return take(trip.kind, placedFrom(design)) ? undefined : pickRail(trip.kind, 'new');
     const r = replaceRail(plan, trip.pieceId, withDesign(now, design, false));
     if (r) {
       commit(r.plan);
@@ -2249,7 +2250,7 @@ export default function App() {
             onWalls(step)
               ? { title: room.name, sub: step === STEP.wallPattern ? (wallsLeft.length ? T.walls.left(wallsLeft.length) : wallNow ? productOf(wallNow.finish.productId).name : T.walls.tapPattern) : !wallFace ? T.walls.tap : wallNow ? productOf(wallNow.finish.productId).name : T.walls.painted }
               : step === STEP.extras
-              ? arm ? { title: `${kindName(arm.kind)} ${T.rail.shapes[arm.rail.shape]}`, sub: arm.kind === 'stair' ? T.rail.tapStair : T.rail.tapBalcony } : pieceNote ?? { title: T.rail.pick, sub: anyPiece ? T.rail.pickMore : T.rail.pickSub }
+              ? arm ? { title: `${kindName(arm.kind)} ${T.rail.shapes[arm.rail.shape]}`, sub: arm.kind === 'stair' ? T.rail.tapStair : T.rail.tapBalcony } : pieceNote ?? (anyPiece ? { title: T.rail.placed(railPieces(plan).length), sub: T.rail.pickMore } : { title: T.rail.pick, sub: T.rail.pickSub })
               : step === STEP.tile || step === STEP.pattern
                 ? // what this step needs (Tai 2026-12-11): the room being chosen for, and how many are left (all done: its
                   // size; both on one line were cut short beside the buttons)
