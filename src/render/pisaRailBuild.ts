@@ -6,6 +6,11 @@ import { buildSet as balconySet } from '../vendor/railSystem/balcony.mjs';
 import { buildSet as stairSet } from '../vendor/railSystem/stair.mjs';
 import { readData } from '../vendor/railSystem/data.mjs';
 import type { Piece, Seg } from '../vendor/railSystem';
+import { stairOf, stepTopAt } from '../engine/stair';
+import { pillarsOf } from '../rail/balcony';
+import type { PlacedBalcony, PlacedStair } from '../rail/design';
+import { hasPart, patternsFor } from '../rail/parts';
+import type { RailStairPlan } from '../rail/stairBody';
 import type { RailRun } from './pisaRail';
 import { faceTheEye, railLight, steelMaterial } from './steel';
 import { lightIndoors } from './interiorLight';
@@ -78,7 +83,7 @@ const stairSets = (n: Pt3[]) => {
   return quiet(() => stairSet({ ...SPEC, name: 'stair', ...set, slope: RAIL_SLOPE }));
 };
 /** The calculators' sets for a run, each with the app post its first post stands on and the post it runs to. */
-export function setsOf(run: RailRun): { segs: Seg[]; from: Pt3; to: Pt3; mirror: boolean }[] {
+export function setsOf(run: Extract<RailRun, { nodes: unknown }>): { segs: Seg[]; from: Pt3; to: Pt3; mirror: boolean }[] {
   const n = run.nodes;
   if (run.kind === 'balcony') {
     // one straight side per edge, each with the post at its start; an open run's last side has both
@@ -253,8 +258,68 @@ function material(code: string, accent: boolean): THREE.Material {
   return m;
 }
 
+/** A post's foot moved down (or up) by `by` metres, its top where it was: cut on site to the step it stands on. */
+function cutFoot(src: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
+  const g = src.clone(), pos = g.getAttribute('position') as THREE.BufferAttribute;
+  g.computeBoundingBox();
+  const low = g.boundingBox!.min.y + 0.3;
+  for (let i = 0; i < pos.count; i++) if (pos.getY(i) < low) pos.setY(i, pos.getY(i) - by);
+  return g;
+}
+
+/**
+ * Pieces as meshes, instanced, set on the plan by `frame`. `floorAt`: the height (m) of what a post stands on at a spot
+ * of the plan's world, where posts are cut to it (a stair's steps); none: as the calculators leave them.
+ */
+async function assemble(all: { p: Piece; slope: number }[], frame: THREE.Matrix4, colors: Record<Role, string>, castShadow: boolean, floorAt?: (x: number, z: number) => number | null): Promise<THREE.Group> {
+  const out = new THREE.Group();
+  const infos = new Map(await Promise.all([...new Set(all.map((a) => a.p.code))].map(async (c) => [c, await part(c)] as const)));
+  const batches = new Map<string, { geo: THREE.BufferGeometry; role: Role; at: THREE.Matrix4[] }>();
+  for (const { p, slope } of all) {
+    const info = infos.get(p.code)!;
+    const role = roleOf(p.pieceId);
+    const root = rootMatrix(p, info);
+    for (const end of p.jointLen ? (['ล่าง', 'บน'] as const) : [null]) {
+      const eo = (end && p.endOff?.[end]) || [0, 0, 0];
+      const m = frame.clone().multiply(new THREE.Matrix4().makeTranslation(eo[0], eo[1], eo[2] ?? 0)).multiply(root);
+      let cut = 0;
+      if (floorAt && /^(post_|mid_post)/.test(p.pieceId)) {
+        const foot = new THREE.Vector3(0, info.minY, 0).applyMatrix4(m), on = floorAt(foot.x, foot.z);
+        if (on !== null && Math.abs(foot.y - on) > 0.0005) cut = Math.round((foot.y - on) * 1e4) / 1e4;
+      }
+      // a mirrored part (every picket is: mirrorZ; a stair turning left): three turns a mesh's faces round
+      // for a mirrored object, never for one instance, so its faces showed inside out (pale grey pickets);
+      // the mirror goes into a copy of the part instead
+      const flip = m.determinant() < 0;
+      const key = (end ? `${p.code}|${p.jointLen}|${slope}|${end}|${role}` : `${p.code}|${role}`) + (flip ? '|mirror' : '') + (cut ? `|${cut}` : '');
+      let b = batches.get(key);
+      if (!b) {
+        const whole = end ? jointEnd(info.geo, p.jointLen!, slope, end) : info.geo;
+        const geo = cut ? cutFoot(whole, cut) : whole;
+        batches.set(key, (b = { geo: flip ? mirrored(geo) : geo, role, at: [] }));
+      }
+      b.at.push(flip ? m.multiply(new THREE.Matrix4().makeScale(1, 1, -1)) : m);
+    }
+  }
+  for (const b of batches.values()) {
+    const code = colors[b.role];
+    const mesh = new THREE.InstancedMesh(b.geo, [material(code, false), material(code, true)], b.at.length);
+    b.at.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.computeBoundingSphere();
+    // the sun's shadow only from a balcony's rail, out in the sun: a stair's rail stands inside, where no
+    // sun falls (interiorLight.ts), and cast through the walls' own shadow its pickets lit stripes into it
+    // (Tai 2026-12-11 "แสงลอดออกมาหรือเปล่า")
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    out.add(mesh);
+  }
+  return out;
+}
+
 /** A run's rail as meshes, in the plan's world (metres, X = x, Z = -y), its parts instanced. */
 export async function buildRail(run: RailRun): Promise<THREE.Group> {
+  if (run.kind === 'placed-stair') return placedStair(run);
+  if (run.kind === 'placed-balcony') return placedBalcony(run);
   const out = new THREE.Group();
   const colors = themeColors(SPEC.colorTheme);
   for (const set of setsOf(run)) {
@@ -268,42 +333,55 @@ export async function buildRail(run: RailRun): Promise<THREE.Group> {
       .multiply(new THREE.Matrix4().makeRotationY(Math.atan2(dy, dx)))
       .multiply(new THREE.Matrix4().makeScale(1, 1, set.mirror ? -1 : 1))
       .multiply(new THREE.Matrix4().makeTranslation(-p0[0], -p0[1] - foot0, -p0[2]));
-    const infos = new Map(await Promise.all([...new Set(all.map((a) => a.p.code))].map(async (c) => [c, await part(c)] as const)));
-    const batches = new Map<string, { geo: THREE.BufferGeometry; role: Role; at: THREE.Matrix4[] }>();
-    for (const { p, slope } of all) {
-      const info = infos.get(p.code)!;
-      const role = roleOf(p.pieceId);
-      const root = rootMatrix(p, info);
-      for (const end of p.jointLen ? (['ล่าง', 'บน'] as const) : [null]) {
-        const eo = (end && p.endOff?.[end]) || [0, 0, 0];
-        const m = frame.clone().multiply(new THREE.Matrix4().makeTranslation(eo[0], eo[1], eo[2] ?? 0)).multiply(root);
-        // a mirrored part (every picket is: mirrorZ; a stair turning left): three turns a mesh's faces round
-        // for a mirrored object, never for one instance, so its faces showed inside out (pale grey pickets);
-        // the mirror goes into a copy of the part instead
-        const flip = m.determinant() < 0;
-        const key = (end ? `${p.code}|${p.jointLen}|${slope}|${end}|${role}` : `${p.code}|${role}`) + (flip ? '|mirror' : '');
-        let b = batches.get(key);
-        if (!b) {
-          const geo = end ? jointEnd(info.geo, p.jointLen!, slope, end) : info.geo;
-          batches.set(key, (b = { geo: flip ? mirrored(geo) : geo, role, at: [] }));
-        }
-        b.at.push(flip ? m.multiply(new THREE.Matrix4().makeScale(1, 1, -1)) : m);
-      }
-    }
-    for (const b of batches.values()) {
-      const code = colors[b.role];
-      const mesh = new THREE.InstancedMesh(b.geo, [material(code, false), material(code, true)], b.at.length);
-      b.at.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.computeBoundingSphere();
-      // the sun's shadow only from a balcony's rail, out in the sun: a stair's rail stands inside, where no
-      // sun falls (interiorLight.ts), and cast through the walls' own shadow its pickets lit stripes into it
-      // (Tai 2026-12-11 "แสงลอดออกมาหรือเปล่า")
-      mesh.castShadow = run.kind === 'balcony';
-      mesh.receiveShadow = true;
-      out.add(mesh);
-    }
+    out.add(await assemble(all, frame, colors, run.kind === 'balcony'));
   }
   return out;
+}
+
+// ---- a rail as designed in Pisa (rail/design.ts): the calculators given its own shape, lengths and parts ----
+
+/** The calculators' set for a placed rail: exactly what Pisa builds for it, but for parts there is no file of. */
+export function segsOf(rail: PlacedStair | PlacedBalcony): Seg[] {
+  const stair = 'rot' in rail, { look, shape } = rail;
+  // the standard oval on a short level run across a landing read as a capsule (Tai 2026-12-11): plain pickets there;
+  // a design from Pisa says where its pickets go (`segments`) and keeps it
+  const short = (shape === 'U_STAIR' || shape === 'U_STEP') && rail.lengths[1] < 100;
+  const patterns = patternsFor(look, stair ? 'stair' : 'balcony').map((p) => (short && p.usePlat && p.segments === undefined ? { ...p, segments: [1, 3] } : p));
+  const set = {
+    name: 'rail', shape, handrail: look.handrail, spec: look.spec, pillar: look.pillarSize, postCap: look.postCap, patterns,
+    segments: rail.lengths.map((l) => l / 100), slope: RAIL_SLOPE,
+    ...Object.fromEntries((rail.skipPicket ?? []).flatMap((v, i) => (v ? [[`skipPicketSeg${i + 1}`, true]] : []))),
+  };
+  const segs = quiet(() => (stair ? stairSet(set) : balconySet({ ...set, pillarCount: pillarsOf(rail as PlacedBalcony) })));
+  // whatever else there is no file of is left out rather than stopping the whole rail
+  return segs.map((s) => ({ ...s, parts: s.parts.filter((p) => hasPart(p.code)) }));
+}
+const colorsOf = (c: PlacedStair['look']['colors']): Record<Role, string> => {
+  const std = themeColors(SPEC.colorTheme);
+  return { topRail: COLORS[c.topRail] ? c.topRail : std.topRail, botRail: COLORS[c.botRail] ? c.botRail : std.botRail, picket: COLORS[c.picket] ? c.picket : std.picket, post: COLORS[c.post] ? c.post : std.post };
+};
+
+async function placedStair({ rail, at }: Extract<RailRun, { kind: 'placed-stair' }>): Promise<THREE.Group> {
+  const segs = segsOf(rail), st = stairOf({ kind: 'stair', rail })! as RailStairPlan;
+  const p0 = post(segs, 'post_bot');
+  const foot0 = (await part(segs[0].parts.find((p) => p.pieceId === 'post_bot')!.code)).minY;
+  const { run } = st;
+  const frame = new THREE.Matrix4()
+    .makeTranslation((at.x + run.at.x) / 1000, run.foot / 1000, -(at.y + run.at.y) / 1000)
+    .multiply(new THREE.Matrix4().makeRotationY(Math.atan2(run.dir.y, run.dir.x)))
+    .multiply(new THREE.Matrix4().makeScale(1, 1, rail.turn === 'LEFT' ? -1 : 1))
+    .multiply(new THREE.Matrix4().makeTranslation(-p0[0], -p0[1] - foot0, -p0[2]));
+  return assemble(segs.flatMap((s) => s.parts.map((p) => ({ p, slope: s.slope }))), frame, colorsOf(rail.look.colors), false, (x, z) => {
+    const top = stepTopAt(st, x * 1000 - at.x, -z * 1000 - at.y);
+    return top === null ? null : top / 1000;
+  });
+}
+
+async function placedBalcony({ rail, origin, out }: Extract<RailRun, { kind: 'placed-balcony' }>): Promise<THREE.Group> {
+  const segs = segsOf(rail), m = rail.mirrored ? -1 : 1;
+  // their x along the front (to the right for one looking out), their z back to the house
+  const frame = new THREE.Matrix4().makeBasis(new THREE.Vector3(m * out.y, 0, m * out.x), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-out.x, 0, out.y)).setPosition(origin.x / 1000, 0, -origin.y / 1000);
+  return assemble(segs.flatMap((s) => s.parts.map((p) => ({ p, slope: s.slope }))), frame, colorsOf(rail.look.colors), true);
 }
 
 /**

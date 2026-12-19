@@ -3,6 +3,7 @@ import { obstaclePath } from '../engine/region';
 import { stairOf } from '../engine/stair';
 import type { Polygon, Pt } from '../engine/types';
 import { balconyRails } from '../plan/balcony';
+import { balconyFrame } from '../plan/rails';
 import { edgeGeom } from '../plan/poly';
 import type { Plan, PlanRoom } from '../plan/types';
 
@@ -81,14 +82,15 @@ export function eyeOnStair(room: PlanRoom, id: string): EyeView | null {
 
 /** A balcony from the room it opens off: through the doorway to its front rail, the room's floor and walls round it. */
 export function eyeOnBalcony(plan: Plan, id: string): EyeView | null {
-  const run = balconyRails(plan, id)[0];
+  const placed = balconyFrame(plan, id);
+  const n = placed ? placed.floor.posts.map(placed.at) : balconyRails(plan, id)[0]?.nodes;
   const door = plan.openings.find((x) => x.roomA === id || x.roomB === id);
   const home = plan.rooms.find((r) => r.id === (door?.roomA === id ? door.roomB : door?.roomA));
   const A = plan.rooms.find((r) => r.id === door?.roomA);
-  if (!run || !door || !home || !A) return null;
+  if (!n?.length || !door || !home || !A) return null;
   const e = edgeGeom(A.poly, door.edgeA), m = door.offsetMm + door.widthMm / 2;
   const mid = { x: e.a.x + e.t.x * m, y: e.a.y + e.t.y * m };
-  const n = run.nodes, c = { x: n.reduce((s, p) => s + p.x, 0) / n.length, y: n.reduce((s, p) => s + p.y, 0) / n.length };
+  const c = { x: n.reduce((s, p) => s + p.x, 0) / n.length, y: n.reduce((s, p) => s + p.y, 0) / n.length };
   // out of the house through the doorway
   const out = { x: c.x - mid.x, y: c.y - mid.y }, sx = Math.abs(e.normal.x) * Math.sign(out.x || 1), sy = Math.abs(e.normal.y) * Math.sign(out.y || 1);
   const q = best(standing(home), (p) => {

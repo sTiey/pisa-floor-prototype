@@ -39,8 +39,9 @@ import { contactShade, footShadow, gridFloor, shadowGround, skyBackdrop, studioB
 import { floorOf, hides, lookedAt, type Floor } from './wallCut';
 import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
 import { balconyRails, isBalcony } from '../plan/balcony';
+import { balconyFrame, type BalconyFrame } from '../plan/rails';
 import { mergedLayout, stairStatus, type StairFloor } from '../plan/stairs';
-import { pisaProductModel, pisaRail, type RailRun } from './pisaRail';
+import { pisaProductModel, pisaRail, railsLoaded, type RailRun } from './pisaRail';
 
 /** Draw again once a rail's parts have loaded (set by the scene). */
 let railLoaded = () => {};
@@ -154,6 +155,13 @@ function stairMesh(o: Obstacle, st: StairPlan, selected: boolean, state: 'tiled'
   const v2 = (x: number, y: number) => new THREE.Vector2((o.x + x) / 1000, (o.y + y) / 1000);
   st.steps.forEach((s, i) => {
     const w = (s.x1 - s.x0) / 1000, d = (s.y1 - s.y0) / 1000, h = (s.top - B) / 1000;
+    if (s.poly) {
+      // a landing round a corner or across a U: one block in its own outline, its board as the treads' (no nosing)
+      const up = (from: number, high: number) => new THREE.ExtrudeGeometry(new THREE.Shape(s.poly!.map((p) => v2(p.x, p.y))), { depth: high, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, from, 0);
+      g.add(new THREE.Mesh(planarUV(up(0, h), PLASTER_M), mat));
+      if (state === 'open') g.add(new THREE.Mesh(up(h, B / 1000), board));
+      return;
+    }
     // square-edged, so the steps' sides meet in one flat face (rounded, each step showed as a slab of its
     // own, the seams Tai saw on the walls); the boards on top carry the rounded edges that catch the light
     const body = new THREE.Mesh(planarUV(new THREE.BoxGeometry(w, h, d), PLASTER_M), mat);
@@ -189,7 +197,8 @@ function stairMesh(o: Obstacle, st: StairPlan, selected: boolean, state: 'tiled'
     bottom.position.set((o.x + (x0 + x1) / 2) / 1000, 0.003, -(o.y + (y0 + y1) / 2) / 1000);
     g.add(bottom);
   }
-  if (st.rail.length > 1) {
+  if (o.rail) g.add(pisaRail({ kind: 'placed-stair', rail: o.rail, at: { x: o.x, y: o.y } }, railLoaded));
+  else if (st.rail.length > 1) {
     const nodes = st.rail.map((n) => ({ ...n, x: o.x + n.x, y: o.y + n.y }));
     g.add(pisaRail({ kind: 'stair', nodes, mirror: o.stair?.turn === 'LEFT' }, railLoaded));
   }
@@ -1233,7 +1242,14 @@ export class FloorScene {
     this.layFeet();
     for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster(), stairStatus(room, o)));
     // a balcony's Pisa rail round its open sides (balcony.ts); it stands whether the walls do or not
-    for (const room of plan.rooms.filter(isBalcony))
+    for (const room of plan.rooms) {
+      const f = balconyFrame(plan, room.id);
+      if (!f) continue;
+      this.roomGroup.add(pisaRail({ kind: 'placed-balcony', rail: f.rail, origin: f.at(f.floor.origin), out: f.out }, railLoaded));
+      // the sides with no rail are walls, the house's own going on out (unless a room stands there already)
+      for (const w of f.floor.walls) this.wingWall(plan, f, w);
+    }
+    for (const room of plan.rooms.filter((r) => isBalcony(r) && !r.rail))
       for (const run of balconyRails(plan, room.id)) {
         // the rail's frame has the balcony on the right of the run: turn the run round if it is on the left
         const [a, b] = run.nodes, d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -1333,6 +1349,20 @@ export class FloorScene {
     this.drawSelection();
     this.probeChanged();
     this.dirty = true;
+  }
+
+  /** A balcony's side with no rail (rail/balcony.ts): a plastered wall from the house out, painted, for the picture only. */
+  private wingWall(plan: Plan, f: BalconyFrame, w: { side: 'left' | 'right'; y0: number; y1: number }) {
+    const T = plan.wallMm.inner, x = w.side === 'left' ? -T / 2 : f.floor.w + T / 2;
+    const a = f.at({ x, y: w.y0 }), b = f.at({ x, y: w.y1 }), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    // another room's wall stands there
+    if (plan.rooms.some((r) => r.id !== f.room.id && pointInPolygon(f.at({ x: w.side === 'left' ? -T * 1.5 : f.floor.w + T * 1.5, y: (w.y0 + w.y1) / 2 }), r.poly))) return;
+    const L = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
+    const mesh = new THREE.Mesh(planarUV(new RoundedBoxGeometry(L, WALL_H, T / 1000, 2, EDGE_R), PLASTER_M), this.plaster());
+    mesh.position.set(m.x / 1000, WALL_H / 2, -m.y / 1000);
+    mesh.rotation.y = Math.atan2(b.y - a.y, b.x - a.x);
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.roomGroup.add(mesh);
   }
 
   /** The selected room's outline, drawn on its floor. */
@@ -2492,6 +2522,7 @@ export class FloorScene {
   async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], faces: { key: string; face: WallFace }[] = [], eyes: { key: string; view: EyeView }[] = []): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string>; walls: Record<string, string>; eyes: Record<string, string> }> {
     // the light thrown back round the rooms looked at first: taken before it, the walls came out dark,
     // each downlight a bright scallop on them
+    await railsLoaded();
     if (this.probeStale) await this.bakeProbe();
     while (this.probeBaking) await new Promise((r) => setTimeout(r, 30));
     const W = this.host.clientWidth, H = this.host.clientHeight;
