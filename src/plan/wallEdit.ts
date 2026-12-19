@@ -26,41 +26,22 @@ export function withWalls(r: PlanRoom, walls: WallTile[] | undefined): PlanRoom 
   return walls?.length ? { ...rest, walls: [...walls].sort((a, b) => a.edge - b.edge) } : rest;
 }
 
-/** Puts a moulding on walls of a room, or takes it off (null). */
-export function setTrims(plan: Plan, roomId: string, edges: number[], productId: string | null): Plan {
-  return {
-    ...plan,
-    rooms: plan.rooms.map((r) => {
-      if (r.id !== roomId) return r;
-      return withTrims(r, (r.trims ?? []).filter((t) => !edges.includes(t.edge)).concat(productId ? edges.map((edge) => ({ edge, productId })) : []));
-    }),
-  };
-}
-
-export function withTrims(r: PlanRoom, trims: PlanRoom['trims']): PlanRoom {
-  const { trims: _was, ...rest } = r;
-  return trims?.length ? { ...rest, trims: [...trims].sort((a, b) => a.edge - b.edge) } : rest;
-}
-
 const faces = (e: EdgeGeom) => `${e.axis}${Math.sign(e.axis === 'x' ? e.normal.y : e.normal.x)}`;
 
 type Look = Omit<WallTile, 'edge'>;
-const same = (a: Look, b: Look) => a.fromMm === b.fromMm && a.toMm === b.toMm && a.band === b.band && sameFinish(a.finish, b.finish);
+const same = (a: Look | undefined, b: Look | undefined) => !!a && !!b && a.fromMm === b.fromMm && a.toMm === b.toMm && a.band === b.band && sameFinish(a.finish, b.finish);
 
 /**
  * The tiled walls of `from` on the edges of `to` (the same room, reshaped). Edges that face the same ways in
  * turn: the same numbers. Else each edge takes the tile of the old edge that faced its way beside it, the
  * nearest line first; one with no such edge (a short wall an edit made) takes its neighbours' if they agree.
  */
-export const matchWalls = (from: PlanRoom, to: Pick<PlanRoom, 'poly'>): WallTile[] | undefined => matchEdges(from, to, from.walls, same);
-export const matchTrims = (from: PlanRoom, to: Pick<PlanRoom, 'poly'>): PlanRoom['trims'] => matchEdges(from, to, from.trims, (a, b) => a.productId === b.productId);
-
-function matchEdges<W extends { edge: number }>(from: PlanRoom, to: Pick<PlanRoom, 'poly'>, items: W[] | undefined, alike: (a: W, b: W) => boolean): W[] | undefined {
-  if (!items?.length) return undefined;
+export function matchWalls(from: PlanRoom, to: Pick<PlanRoom, 'poly'>): WallTile[] | undefined {
+  if (!from.walls?.length) return undefined;
   const was = from.poly.map((_, i) => edgeGeom(from.poly, i)), now = to.poly.map((_, i) => edgeGeom(to.poly, i));
-  if (was.length === now.length && was.every((e, i) => faces(e) === faces(now[i]))) return items;
-  const tileOf = (i: number) => items.find((w) => w.edge === i);
-  const got = now.map((f): { look?: W; fresh: boolean } => {
+  if (was.length === now.length && was.every((e, i) => faces(e) === faces(now[i]))) return from.walls;
+  const tileOf = (i: number) => from.walls!.find((w) => w.edge === i);
+  const got = now.map((f): { look?: Look; fresh: boolean } => {
     let best: { i: number; miss: number } | null = null;
     was.forEach((e, i) => {
       if (faces(e) !== faces(f) || Math.min(e.hi, f.hi) - Math.max(e.lo, f.lo) < 1) return;
@@ -70,9 +51,9 @@ function matchEdges<W extends { edge: number }>(from: PlanRoom, to: Pick<PlanRoo
     return best ? { look: tileOf((best as { i: number }).i), fresh: false } : { fresh: true };
   });
   const n = got.length;
-  const out = got.flatMap((g, i): W[] => {
+  const out = got.flatMap((g, i): WallTile[] => {
     const a = got[(i + n - 1) % n].look, b = got[(i + 1) % n].look;
-    const look = g.fresh ? (a && b && alike(a, b) ? a : undefined) : g.look;
+    const look = g.fresh ? (same(a, b) ? a : undefined) : g.look;
     return look ? [{ ...look, edge: i }] : [];
   });
   return out.length ? out : undefined;
@@ -82,6 +63,6 @@ function matchEdges<W extends { edge: number }>(from: PlanRoom, to: Pick<PlanRoo
 export function carryWalls(before: Plan, rooms: PlanRoom[]): PlanRoom[] {
   return rooms.map((r) => {
     const was = before.rooms.find((x) => x.id === r.id);
-    return !was || was.poly === r.poly || !(was.walls?.length || was.trims?.length) ? r : withTrims(withWalls(r, matchWalls(was, r)), matchTrims(was, r));
+    return !was?.walls?.length || was.poly === r.poly ? r : withWalls(r, matchWalls(was, r));
   });
 }

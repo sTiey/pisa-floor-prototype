@@ -1,6 +1,5 @@
 import type { FormulaSet } from './formula';
 import type { PatternId, TileSize } from '../engine/types';
-import type { MouldStyle } from '../plan/moldings';
 
 export type Look = 'wood' | 'stone' | 'plain';
 export type Finish = 'polished' | 'gloss' | 'matte' | 'structured';
@@ -84,8 +83,6 @@ export interface Product {
   faceImages?: string[];
   /** Its face stands out (an inside wall's slats and soft panels); unset: flat. */
   relief?: Relief;
-  /** A moulding: how it goes on a wall (plan/moldings.ts). */
-  mould?: MouldStyle;
   /** What one is sold in; unset: a box. */
   pack?: PackUnit;
   /** The shop card's picture (a close-up shot from the 3D scene). */
@@ -95,7 +92,7 @@ export interface Product {
   rules?: ProductRules;
 }
 
-export type PackUnit = 'box' | 'pack' | 'sheet' | 'roll' | 'can' | 'stick';
+export type PackUnit = 'box' | 'pack' | 'sheet' | 'roll' | 'can';
 
 /**
  * ribs: `count` ribs across the board's width with `gapMm` between them, standing on a back `baseMm` thick

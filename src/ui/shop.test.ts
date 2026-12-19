@@ -21,7 +21,7 @@ describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filte
     expect(floor).toHaveLength(20);
     expect(floor.every((p) => p.usedOn === 'floor')).toBe(true);
     const looks = shopLooks(products, 'wall');
-    expect(looks).toEqual(['slat', 'sheet', 'roll', 'coat', 'trim', 'tile', 'floor']);
+    expect(looks).toEqual(['slat', 'sheet', 'roll', 'coat', 'tile', 'floor']);
     for (const look of looks) {
       const group = shopList(products, { ...NO_FILTER, on: 'wall', look });
       expect(group.length).toBeGreaterThanOrEqual(3);

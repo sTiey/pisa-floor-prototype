@@ -21,7 +21,6 @@ function validPlan(p: Plan): boolean {
       str(r?.id) && str(r.name) && Array.isArray(r.poly) && r.poly.every((q) => num(q?.x) && num(q?.y)) && isSimpleOrthogonal(r.poly) &&
       (r.holes === undefined || (Array.isArray(r.holes) && r.holes.every((h) => Array.isArray(h) && h.every((q) => num(q?.x) && num(q?.y))) && validRoomShape(r.poly, r.holes))) &&
       (r.walls === undefined || (Array.isArray(r.walls) && r.walls.every((w) => Number.isInteger(w?.edge) && w.edge >= 0 && w.edge < r.poly.length && num(w.fromMm) && (w.toMm === null || num(w.toMm)) && (w.band === undefined || w.band === 'half' || w.band === 'counter') && str(w.finish?.productId)))) &&
-      (r.trims === undefined || (Array.isArray(r.trims) && r.trims.every((t) => Number.isInteger(t?.edge) && t.edge >= 0 && t.edge < r.poly.length && str(t.productId)))) &&
       Array.isArray(r.obstacles) && (r.finish === null || str(r.finish?.productId)) && (r.noTile === undefined || typeof r.noTile === 'boolean') && typeof r.site?.wet === 'boolean',
   );
   const ids = new Set(p.rooms.map((r) => r.id));
@@ -41,7 +40,6 @@ export function keepTiles(p: Plan, keep: (productId: string) => boolean): Plan {
     rooms: p.rooms.map((r) => ({
       ...r,
       finish: r.finish && !keep(r.finish.productId) ? null : r.finish,
-      ...(r.trims ? { trims: r.trims.filter((t) => keep(t.productId)) } : {}),
       ...(r.walls ? { walls: r.walls.filter((w) => keep(w.finish.productId)) } : {}),
       obstacles: r.obstacles.map((o) => {
         if (!o.finish || keep(o.finish.productId)) return o;

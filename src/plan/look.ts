@@ -1,5 +1,5 @@
 import type { Plan } from './types';
-import { matchTrims, matchWalls } from './wallEdit';
+import { matchWalls } from './wallEdit';
 
 /*
  * What a room is dressed in, as against its shape. Undo (on the plan step only) takes back shape edits:
@@ -10,7 +10,7 @@ import { matchTrims, matchWalls } from './wallEdit';
 
 /** The plan with every later-step choice blanked: two plans the same here differ only in looks. */
 function shape(p: Plan): unknown {
-  return { ...p, floorState: null, rooms: p.rooms.map((r) => ({ ...r, finish: null, noTile: undefined, site: null, walls: undefined, trims: undefined })) };
+  return { ...p, floorState: null, rooms: p.rooms.map((r) => ({ ...r, finish: null, noTile: undefined, site: null, walls: undefined })) };
 }
 
 /** Whether `next` changes only later-step choices of `prev`. */
@@ -31,7 +31,7 @@ export function keepLook(target: Plan, now: Plan): Plan {
       const c = now.rooms.find((x) => x.id === r.id);
       if (!c) return r;
       // the walls' tiles as they are now, on the edges the room had then (wallEdit.ts)
-      return { ...r, walls: matchWalls(c, r), trims: matchTrims(c, r), finish: c.finish, noTile: c.noTile, site: { ...c.site, wet: c.preset !== r.preset ? r.site.wet : c.site.wet } };
+      return { ...r, walls: matchWalls(c, r), finish: c.finish, noTile: c.noTile, site: { ...c.site, wet: c.preset !== r.preset ? r.site.wet : c.site.wet } };
     }),
   };
 }

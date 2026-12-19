@@ -38,8 +38,6 @@ export interface PlanRoom {
   finish: Finish | null;
   /** Its tiled walls; a wall with none is painted. */
   walls?: WallTile[];
-  /** Mouldings over its walls' finish (plan/moldings.ts), by outline edge. */
-  trims?: { edge: number; productId: string }[];
   /** Chosen on the tile step: this room is not tiled (with no `finish`). See plan/progress.ts. */
   noTile?: boolean;
   /** floor overrides the plan's floorState for this room. */

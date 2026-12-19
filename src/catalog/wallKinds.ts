@@ -5,11 +5,10 @@ import type { Product } from './types';
  * the rest): that decides how it is drawn, which ways it can be laid and how it is counted.
  */
 
-/** slat: narrow ribbed boards · sheet: boards and panels · roll: wallpaper · coat: paint and plaster · tile: tiles and stone set on adhesive ·
- * trim: mouldings put on over any of them. */
-export type WallKind = 'slat' | 'sheet' | 'roll' | 'coat' | 'trim' | 'tile';
+/** slat: narrow ribbed boards · sheet: boards and panels · roll: wallpaper · coat: paint and plaster · tile: tiles and stone set on adhesive. */
+export type WallKind = 'slat' | 'sheet' | 'roll' | 'coat' | 'tile';
 
-const KIND: Record<string, WallKind> = { 'wall-slat': 'slat', 'wall-sheet': 'sheet', 'wall-roll': 'roll', 'wall-coat': 'coat', 'wall-trim': 'trim' };
+const KIND: Record<string, WallKind> = { 'wall-slat': 'slat', 'wall-sheet': 'sheet', 'wall-roll': 'roll', 'wall-coat': 'coat' };
 
 export const wallKindOf = (p: Pick<Product, 'materialType'>): WallKind => KIND[p.materialType] ?? 'tile';
 

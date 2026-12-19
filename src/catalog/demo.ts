@@ -321,13 +321,6 @@ const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
     priceThb: 500, priceUnit: 'm2', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
     texture: { kind: 'cement', base: '#a19d96', spread: 0.2 }, maps: realMaps('plain/warm-cement', 2400),
   },
-  // ---- mouldings (a 2.4 m stick; no price row for wall mouldings in the reference: the skirting stick's of this demo)
-  ...([['half', 'กรอบครึ่ง'], ['full', 'กรอบเต็ม'], ['cornice', 'บัวเพดาน']] as const).map(([mould, name]): Omit<Product, 'code' | 'usedOn'> => ({
-    id: `a-trim-${mould}`, materialType: 'wall-trim', brandId: 'a', name, look: 'plain', mould,
-    tile: { lengthMm: 2400, widthMm: 30 }, thicknessMm: 16, pcsPerBox: 1, m2PerBox: 0.072, pack: 'stick',
-    priceThb: 149, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
-    texture: { kind: 'cement', base: '#e9e6df', spread: 0 }, maps: wallMaps('paint-fog', 700),
-  })),
 ];
 
 /** The demo's floor tiles, ceramic or porcelain, then its wall tiles and what else goes on inside walls; a product's code is its id. */

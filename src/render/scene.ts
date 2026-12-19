@@ -20,7 +20,6 @@ import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
 import { CEILING_MM, ceilingOf, DOOR_H_MM, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
-import { FRAME_MM, type Moulding, type Rect } from '../plan/moldings';
 import { wallFaces, type WallFace, type WallPart } from '../plan/walls';
 import { isSkin, wallKindOf } from '../catalog/wallKinds';
 import { cutPlanes, faceMatrix, piecesOf, ribsOf } from './wallTiles';
@@ -573,14 +572,6 @@ export interface WallItem {
   layout: Layout;
   product: Product;
   groutHex: string;
-}
-
-/** A wall's mouldings: what of them, how thick what they are put on is, and their paint. */
-export interface TrimItem {
-  face: WallFace;
-  moulding: Moulding;
-  onMm: number;
-  hex: string;
 }
 
 export class FloorScene {
@@ -1750,7 +1741,7 @@ export class FloorScene {
    * tiles are drawn once for each, cut off at that piece's ends and at the height it stands now. The mirror,
    * the probe and the shadows see them whole, as they see the walls.
    */
-  setWallTiles(items: WallItem[], showCuts: boolean, trims: TrimItem[] = []) {
+  setWallTiles(items: WallItem[], showCuts: boolean) {
     this.clear(this.wallTiles);
     this.clear(this.fullTiles);
     this.wallCuts = [];
@@ -1758,7 +1749,26 @@ export class FloorScene {
       const { face, region } = it.part;
       const t = it.product.thicknessMm / 1000;
       this.meter(it.product);
-      const { put, on } = this.standOn(face);
+      const at = faceMatrix(face);
+      const on = piecesOf(face, this.walls);
+      const put = (g: THREE.BufferGeometry, mats: THREE.Material[], lift: number) => {
+        const stand = (mat: THREE.Material, group: THREE.Group) => {
+          const m = new THREE.Mesh(g, mat);
+          m.applyMatrix4(at);
+          m.translateZ(lift);
+          m.receiveShadow = true;
+          group.add(m);
+          return m;
+        };
+        on.forEach((pc, i) => {
+          const planes = cutPlanes(face, pc);
+          mats[i].clippingPlanes = planes;
+          const mesh = stand(mats[i], this.wallTiles);
+          this.wallCuts.push({ mesh, wall: pc.wall, top: planes[0] });
+        });
+        const whole = mats[on.length];
+        if (whole) stand(whole, this.fullTiles).layers.set(UNSEEN);
+      };
       const n = on.length + 1;
       const kind = wallKindOf(it.product), relief = it.product.relief;
       const flat = () => new THREE.ShapeGeometry(regionShapes(region));
@@ -1780,11 +1790,6 @@ export class FloorScene {
         this.tileGeometries(it.layout, it.product).forEach((g, f) => g && put(g, this.tileMaterials(it.product, f, n), 0));
       }
       if (showCuts) for (const m of this.cutMarks(it.layout)) put(m.geometry, on.map(() => (m.material as THREE.Material).clone()), t + 0.002);
-    }
-    for (const tr of trims) {
-      const { put, on } = this.standOn(tr.face);
-      const g = this.mouldGeometry(tr.moulding);
-      if (g) put(g, Array.from({ length: on.length + 1 }, () => new THREE.MeshStandardMaterial({ color: tr.hex, roughness: 0.55 })), tr.onMm / 1000);
     }
     // no skirting on a wall tiled from the floor, as the quote has none there
     // (wallpaper and paint go down behind it)
@@ -1808,51 +1813,6 @@ export class FloorScene {
   private fullTiles = new THREE.Group();
   /** Each wall's tiles on one piece of it (an index into `walls`), and the plane that cuts them off at the height it stands. */
   private wallCuts: { mesh: THREE.Mesh; wall: number; top: THREE.Plane }[] = [];
-
-  /**
-   * How to stand things on a wall: geometry in the wall's own plane (m), a material for each solid piece behind it
-   * and one more for the wall whole, `lift` out from its face.
-   */
-  private standOn(face: WallFace) {
-    const at = faceMatrix(face), on = piecesOf(face, this.walls);
-    const put = (g: THREE.BufferGeometry, mats: THREE.Material[], lift: number) => {
-      const stand = (mat: THREE.Material, group: THREE.Group) => {
-        const m = new THREE.Mesh(g, mat);
-        m.applyMatrix4(at);
-        m.translateZ(lift);
-        m.receiveShadow = true;
-        group.add(m);
-        return m;
-      };
-      on.forEach((pc, i) => {
-        const planes = cutPlanes(face, pc);
-        mats[i].clippingPlanes = planes;
-        const mesh = stand(mats[i], this.wallTiles);
-        this.wallCuts.push({ mesh, wall: pc.wall, top: planes[0] });
-      });
-      const whole = mats[on.length];
-      if (whole) stand(whole, this.fullTiles).layers.set(UNSEEN);
-    };
-    return { put, on };
-  }
-
-  /** A wall's mouldings as solid strips, mitred at a frame's corners, their edges rounded over. */
-  private mouldGeometry(m: Moulding): THREE.BufferGeometry | null {
-    const P = (x: number, y: number) => new THREE.Vector2(x / 1000, y / 1000);
-    const ring = (r: Rect, by: number) => [P(r.x + by, r.y + by), P(r.x + r.w - by, r.y + by), P(r.x + r.w - by, r.y + r.h - by), P(r.x + by, r.y + r.h - by)];
-    const solid = (s: THREE.Shape, depth: number, round: number) =>
-      new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: round, bevelSize: round, bevelOffset: -round, bevelSegments: 3, curveSegments: 1 });
-    const frames = m.frames.map((f) => {
-      const s = new THREE.Shape(ring(f, 0));
-      s.holes = [new THREE.Path([...ring(f, FRAME_MM)].reverse())];
-      return solid(s, 0.007, 0.007);
-    });
-    const all = [...frames, ...m.rails.map((r) => solid(new THREE.Shape(ring(r, 0)), 0.012, 0.01))];
-    if (!all.length) return null;
-    const g = mergeGeometries(all);
-    for (const x of all) x.dispose();
-    return g;
-  }
 
   /**
    * The walls picked on the wall step, framed in amber (`frame`). `face`: one wall, kept standing, the camera turned to
