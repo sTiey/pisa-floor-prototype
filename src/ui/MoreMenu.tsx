@@ -20,7 +20,8 @@ export function MoreMenu(props: {
   /** Only on the plan step. */
   coach: boolean;
   onView(mode: 'room' | 'top'): void;
-  onWalls(): void;
+  /** undefined: not offered (the wall steps: the walls always stand). */
+  onWalls?(): void;
   onCuts(): void;
   onCoach(): void;
   onRestart(): void;
@@ -80,7 +81,7 @@ export function MoreMenu(props: {
       <div className="float-card-row more-tiles">
         {tile('room', T.toolRoom, ICON.room, () => props.onView('room'))}
         {tile('top', T.toolTop, ICON.top, () => props.onView('top'))}
-        {tile('walls', T.toolWalls, ICON.walls, props.onWalls, props.walls)}
+        {props.onWalls && tile('walls', T.toolWalls, ICON.walls, props.onWalls, props.walls)}
         {props.cuts !== undefined && tile('cuts', T.toolCuts, ICON.cuts, props.onCuts, props.cuts)}
       </div>
       <div className="more-rows">

@@ -7,12 +7,13 @@ import { EDGE_TAP_MM, tapKinds, targetId, tapTarget, type Pickers, type TapState
 import { STEP } from './steps';
 
 /** Pickers that answer as told, whatever the finger's spot (the floor point is the one under it). */
-function fake(o: Partial<{ handle: string; mark: { kind: 'dim' | 'opening'; key: string }; obstacle: string; room: string; floor: Pt }>): Pickers {
+function fake(o: Partial<{ handle: string; mark: { kind: 'dim' | 'opening'; key: string }; obstacle: string; room: string; floor: Pt; wall: { roomId: string; edge: number } }>): Pickers {
   return {
     pickHandle: () => o.handle ?? null,
     pickAnnotation: () => o.mark ?? null,
     pickObstacle: () => o.obstacle ?? null,
     pickRoom: () => o.room ?? null,
+    pickWall: () => o.wall ?? null,
     floorPoint: () => o.floor ?? null,
   };
 }
@@ -71,6 +72,15 @@ test('the tile step: a column is not a stair, the room answers', () => {
   const col = { id: 'c1', kind: 'column' as const, x: 500, y: 500, w: 300, d: 300, tiledUnder: false };
   const withCol: Plan = { ...plan, rooms: [{ ...room, obstacles: [col] }] };
   expect(tapTarget(fake({ obstacle: 'c1', floor: middle, room: room.id }), at(STEP.tile, { plan: withCol, room: withCol.rooms[0] }), 0, 0)).toEqual({ kind: 'room', key: room.id });
+});
+
+test('the wall steps: the wall standing there, else the room; a wall answers on no other step', () => {
+  const wall = { roomId: room.id, edge: 2 };
+  for (const s of [STEP.wallTile, STEP.wallPattern]) {
+    expect(tapTarget(fake({ wall, floor: middle, room: room.id }), at(s), 0, 0)).toEqual({ kind: 'wall', key: `${room.id}:2` });
+    expect(tapTarget(fake({ handle: 'e0', floor: middle, room: room.id }), at(s), 0, 0)).toEqual({ kind: 'room', key: room.id });
+  }
+  for (const s of [STEP.plan, STEP.extras, STEP.tile, STEP.pattern, STEP.price]) expect(tapTarget(fake({ wall, floor: middle, room: room.id }), at(s), 0, 0).kind).not.toBe('wall');
 });
 
 test('the price step: the room', () => {

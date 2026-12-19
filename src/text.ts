@@ -8,7 +8,18 @@ import type { PatternId, StartMode } from './engine/types';
 export const T = {
   viewRoom: 'ภาพ 3D',
   // Tai 2026-12-10: five steps (his words)
-  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้อง', 'แพทเทิร์น', 'สรุปราคา'],
+  // (Tai 2026-12-19: the walls in two steps of their own, like the floor's; the floor's named as the floor's)
+  steps: ['วางแปลน', 'ของเสริม', 'กระเบื้องพื้น', 'แพทเทิร์นพื้น', 'กระเบื้องผนัง', 'แพทเทิร์นผนัง', 'สรุปราคา'],
+  // ---- the walls (2026-12-19, not yet through the Gemini word round)
+  walls: {
+    tap: 'แตะผนังที่อยากปู',
+    painted: 'ผนังทาสี',
+    whole: 'ทั้งห้อง',
+    off: 'เอากระเบื้องผนังออก',
+    skip: 'ข้าม',
+    wallN: (n: number) => `ผนัง ${n}`,
+    tiles: 'กระเบื้องผนัง',
+  },
   // ---- plan editor (round 4 words, picked by Antigravity: docs/thai-words-review.md)
   roomN: (n: number) => `ห้อง ${n}`,
   /** rooms not yet named, as a kind: the caption over their number circles */
@@ -189,7 +200,7 @@ export const T = {
     /** Days to order a tile in (not yet through the Gemini word round). */
     orderIn: (n: number) => `สั่งได้ใน ${n} วัน`,
     byTile: 'ลาย',
-    looks: { wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ' } satisfies Record<Look, string>,
+    looks: { wall: 'ผนัง', wood: 'ไม้', stone: 'หิน', plain: 'อื่นๆ' } satisfies Record<Look | 'wall', string>,
     all: 'ทั้งหมด',
     filter: 'ตัวกรอง',
     seeAll: 'ดูทั้งหมด',

@@ -956,6 +956,12 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
    pill and ⋯ have it), 8 between cards. The strip runs edge to edge with 10 px of room above and below for the
    cards' shadows; the float's margins take that room back so the cards sit 6 over the bar, one piece with it (Tai
    2026-12-11; the dock's gap is 8). */
+/* the wall picked, what goes with its tile (2026-12-19): small pills over the strip, floating like its cards */
+.wall-tools { display: flex; gap: var(--sp-2); pointer-events: auto; overflow-x: auto; margin: 0 calc(-1 * var(--sp-3)); padding: 4px var(--sp-3) 8px; scrollbar-width: none; }
+.wall-tools::-webkit-scrollbar { display: none; }
+.wall-tools button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: rgb(var(--white-rgb) / 0.94); color: var(--c-ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; box-shadow: var(--float-shadow); transition: background-color var(--dur-quick), color var(--dur-quick); }
+.wall-tools button::after { content: ''; position: absolute; inset: -4px 0; } /* 44 px for the finger */
+.wall-tools button[aria-pressed='true'] { background: var(--c-navy); color: var(--c-white); }
 .shop-float { position: relative; min-width: 0; margin: -10px calc(-1 * var(--sp-3)) -12px; pointer-events: auto; }
 .shop-float > .shop-strip { min-width: 0; }
 /* the left gutter: edge 12 · dots 4 · 12 · first card (the dots on the bar's left edge); top and bottom alike, so

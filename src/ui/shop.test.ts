@@ -1,18 +1,30 @@
 import { describe, expect, it, test } from 'vitest';
 import { pricePerBox } from '../catalog/active';
 import { brands, products } from '../catalog/demo';
-import { boxesFor, brandLine, filterCount, lookRows, NO_FILTER, shopList, sizeKey, sizeOptions } from './shop';
+import { boxesFor, brandLine, filterCount, lookOf, lookRows, NO_FILTER, shopList, shopLooks, sizeKey, sizeOptions } from './shop';
 
 describe('the tile shop (Tai 2026-12-08: look at the tiles, a brand is one filter)', () => {
-  test('the demo shop has five brands and twenty tiles', () => {
+  test('the demo shop has five brands, twenty floor tiles and four wall tiles', () => {
     expect(brands).toHaveLength(5);
-    expect(products).toHaveLength(20);
+    expect(products.filter((p) => p.usedOn === 'floor')).toHaveLength(20);
+    expect(products.filter((p) => p.usedOn === 'wall')).toHaveLength(4);
   });
 
   test('no filter: every tile, cheapest first', () => {
     const list = shopList(products, NO_FILTER);
     expect(list).toHaveLength(20);
     for (let i = 1; i < list.length; i++) expect(pricePerBox(list[i])).toBeGreaterThanOrEqual(pricePerBox(list[i - 1]));
+  });
+
+  test('a floor is offered no wall tile; a wall its own first, then the floor tiles', () => {
+    const floor = shopLooks(products, 'floor').flatMap((look) => shopList(products, { ...NO_FILTER, look }));
+    expect(floor).toHaveLength(20);
+    expect(floor.every((p) => p.usedOn === 'floor')).toBe(true);
+    expect(shopLooks(products, 'wall')).toEqual(['wall', 'wood', 'stone', 'plain']);
+    expect(shopList(products, { ...NO_FILTER, on: 'wall', look: 'wall' }).map(lookOf)).toEqual(['wall', 'wall', 'wall', 'wall']);
+    expect(shopList(products, { ...NO_FILTER, on: 'wall' })).toHaveLength(24);
+    // a shop with no wall tiles still has its floor tiles for the wall
+    expect(shopLooks(products.filter((p) => p.usedOn === 'floor'), 'wall')).toEqual(['wood', 'stone', 'plain']);
   });
 
   test('a look, brands and sizes narrow it; dearest first turns it round', () => {

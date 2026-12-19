@@ -6,7 +6,7 @@ import type { StairFloor } from '../plan/stairs';
 import type { Plan } from '../plan/types';
 import type { Insets } from '../render/fit';
 import type { DimSpec, DoorSpec, Outline, Spots } from '../render/annotations';
-import { FloorScene, type Handle, type ViewMode } from '../render/scene';
+import { FloorScene, type Handle, type ViewMode, type WallItem } from '../render/scene';
 
 export interface FloorItem {
   group: FloorGroup;
@@ -14,6 +14,8 @@ export interface FloorItem {
   product: Product;
   groutHex: string;
 }
+
+const NO_WALLS: WallItem[] = [];
 
 /** A tiled stair: its steps laid (the quote's own layouts), its tile. */
 export interface StairItem {
@@ -32,6 +34,12 @@ export function Viewer(props: {
   groups: FloorGroup[];
   floors: FloorItem[];
   stairs?: StairItem[];
+  /** The tiled walls, each laid. */
+  wallTiles?: WallItem[];
+  /** The wall steps: the room in focus is fitted with its walls. */
+  tall?: boolean;
+  /** The walls picked on the wall steps; `face`: one, the camera turned to it. */
+  wallPick?: { roomId: string; edges: number[]; face: boolean; frame: boolean } | null;
   showCuts: boolean;
   walls: boolean;
   selected: string | null;
@@ -67,6 +75,10 @@ export function Viewer(props: {
   const stairs = props.stairs;
   useEffect(() => scene?.setFloors(floors, showCuts, stairs), [scene, plan, floors, showCuts, stairs]);
   useEffect(() => scene?.setWalls(walls), [scene, walls]);
+  useEffect(() => scene?.setTall(!!props.tall), [scene, props.tall]);
+  const { wallTiles = NO_WALLS, wallPick = null } = props;
+  useEffect(() => scene?.setWallTiles(wallTiles, showCuts), [scene, plan, wallTiles, showCuts]);
+  useEffect(() => scene?.setWallPick(wallPick), [scene, plan, wallPick]);
   useEffect(() => scene?.setSelected(selected), [scene, selected]);
   useEffect(() => scene?.setSelectedRoom(selectedRoom), [scene, selectedRoom]);
   useEffect(() => scene?.setHandles(handles), [scene, handles]);

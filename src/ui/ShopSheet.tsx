@@ -1,9 +1,9 @@
 import { BadgeCheck, Check, ChevronLeft, ChevronRight, CircleCheck, Copy, LayoutGrid } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { brandOf, catalog as shopCatalog, pricePerBox, rulesOf } from '../catalog/active';
-import type { Brand, Look, Product } from '../catalog/types';
+import type { Brand, Product, UsedOn } from '../catalog/types';
 import { T } from '../text';
-import { boxesFor, brandLine, lookRows, NO_FILTER, shopList, type ShopFilter } from './shop';
+import { boxesFor, brandLine, lookOf, lookRows, NO_FILTER, shopList, shopLooks, type ShopFilter, type ShopLook } from './shop';
 import { useSwatch } from './swatch';
 import { Overlay } from './Overlay';
 import { buzzOnArm, PullCue, pullProgress } from './PullCue';
@@ -27,8 +27,6 @@ const CARD_PRESS = pressFeedback({ delayMs: 70 });
 /** What the catalog shows; `back: null`, a tile's details opened from the strip: back closes the catalog. */
 type View = { at: 'tiles' } | { at: 'brand'; id: string } | { at: 'detail'; id: string; back: View | null };
 
-/** The looks, in the order a swipe up goes through them (Tai 2026-12-11: up and down change the look). */
-const LOOKS: Look[] = ['wood', 'stone', 'plain'];
 /** A brand's mark until brands send their logos: its letter on its colour (the demo brands are "แบรนด์ A"…). */
 const markOf = (b: Brand) => b.name.replace(/^แบรนด์\s*/, '').slice(0, 2);
 
@@ -157,13 +155,17 @@ export function ShopSheet(props: {
   /** Use this room's tile and pattern in others too; undefined with one room. */
   onApply?: () => void;
   onClose: () => void;
+  /** What is being tiled: a wall's shop has the wall tiles first (Tai 2026-12-19), and no words over the strip (its tools are there). */
+  on?: UsedOn;
   /** Going (its leaving look, a moment before it is gone; ui/Presence.tsx): the cards drop away, nothing answers. */
   leaving?: boolean;
 }) {
-  const { current } = props;
+  const { current, on = 'floor' } = props;
+  // the looks, in the order a swipe up goes through them (Tai 2026-12-11: up and down change the look)
+  const LOOKS = shopLooks(shopCatalog().products, on);
   const [view, setView] = useState<View>({ at: 'tiles' });
   // always one look (a swipe goes from it to the next): the room's tile's, else wood
-  const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, look: current?.look ?? 'wood' }));
+  const [f, setF] = useState<ShopFilter>(() => ({ ...NO_FILTER, on, look: current ? lookOf(current) : LOOKS[0] }));
   // which way the last look change went, for the strip's slide in
   const [went, setWent] = useState<'up' | 'down' | null>(null);
   // the whole catalog, in the middle of the screen (Tai 2026-12-11): what a pull past the strip's start opens
@@ -325,13 +327,13 @@ export function ShopSheet(props: {
     </div>
   );
 
-  const look = (v: Look, dir: 'up' | 'down' | null = null) => {
+  const look = (v: ShopLook, dir: 'up' | 'down' | null = null) => {
     setWent(dir);
     setF({ ...f, look: v });
   };
   /** A swipe up on the strip: the next look; down: the one before (Tai 2026-12-11; sideways still slides the tiles). */
   /** The look one step on (+1: a swipe up) or back (-1: a swipe down) from the one shown. */
-  const lookStep = (d: 1 | -1) => LOOKS[(Math.max(0, LOOKS.indexOf(f.look as Look)) + d + LOOKS.length) % LOOKS.length];
+  const lookStep = (d: 1 | -1) => LOOKS[(Math.max(0, LOOKS.indexOf(f.look as ShopLook)) + d + LOOKS.length) % LOOKS.length];
   const swipe = (dy: number) => look(lookStep(dy < 0 ? 1 : -1), dy < 0 ? 'up' : 'down');
   // the strip opens on the tiles: the one laid if it is there, else the first; what is left of them (the looks,
   // the filter, "not tiled") is a slide to the left away
@@ -500,17 +502,17 @@ export function ShopSheet(props: {
       );
     } else if (view.at === 'brand') {
       const b = shopCatalog().brands.find((x) => x.id === view.id)!;
-      const mine = shopList(shopCatalog().products, { ...NO_FILTER, brands: [b.id] });
+      const mine = shopList(shopCatalog().products, { ...NO_FILTER, on, brands: [b.id] });
       head = catHead(b.name, () => setView({ at: 'tiles' }), brandLine(b.tagline, T.shop.count(mine.length)));
       body = lookbook(mine);
     } else {
       head = null;
       body = LOOKS.map((v) => {
-        const items = shopList(shopCatalog().products, { ...NO_FILTER, look: v });
+        const items = shopList(shopCatalog().products, { ...NO_FILTER, on, look: v });
         return items.length ? (
-          <section key={v} className="cat-sec" aria-label={T.looks[v]}>
+          <section key={v} className="cat-sec" aria-label={v === 'wall' ? T.walls.tiles : T.looks[v]}>
             <header className="lb-head">
-              <h3>{T.looks[v]}</h3>
+              <h3>{v === 'wall' ? T.walls.tiles : T.looks[v]}</h3>
               <span>{T.shop.count(items.length)}</span>
             </header>
             {lookbook(items)}
@@ -566,8 +568,8 @@ export function ShopSheet(props: {
         {/* the looks, quietly (Tai 2026-12-11: the capsule was clutter): a few words for two seconds when the strip
             opens or the look changes, then only three dots at the left edge, the look shown the long one, in the
             order a swipe goes (up: the one below) */}
-        <span key={`hint-${f.look}`} className="shop-hint" aria-live="polite">
-          {T.shop.swipeLooks(T.shop.looks[f.look as Look])}
+        <span key={`hint-${f.look}`} className={on === 'wall' ? 'sr-only' : 'shop-hint'} aria-live="polite">
+          {T.shop.swipeLooks(T.shop.looks[f.look as ShopLook])}
         </span>
         <span className="shop-dots" aria-hidden="true" style={pull ? { opacity: Math.max(0, 1 - 3 * pull) } : undefined}>
           {LOOKS.map((v) => (

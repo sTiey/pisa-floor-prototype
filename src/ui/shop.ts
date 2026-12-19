@@ -1,15 +1,26 @@
 import { pricePerBox } from '../catalog/active';
-import type { Look, Product } from '../catalog/types';
+import type { Look, Product, UsedOn } from '../catalog/types';
 
 /** What narrows the tile shop: a look (the row of chips), and brands and sizes (behind the filter button). */
 export interface ShopFilter {
-  look: Look | 'all';
+  /** What is being tiled: a floor takes floor tiles only; a wall takes wall tiles and floor tiles (spec 2026-12-19 §8). */
+  on: UsedOn;
+  /** 'wall': the wall tiles, whatever they look like (a wall's first group); the looks are the floor tiles. */
+  look: ShopLook | 'all';
   brands: string[];
   sizes: string[];
   sort: 'price-asc' | 'price-desc';
 }
 
-export const NO_FILTER: ShopFilter = { look: 'all', brands: [], sizes: [], sort: 'price-asc' };
+export type ShopLook = Look | 'wall';
+
+/** Which groups the shop has for a floor or a wall, in the order a swipe goes; a wall's starts with the wall tiles, if the shop sells any. */
+export const shopLooks = (list: Product[], on: UsedOn): ShopLook[] => [...(on === 'wall' && list.some((p) => p.usedOn === 'wall') ? (['wall'] as const) : []), 'wood', 'stone', 'plain'];
+
+/** The group a tile is in. */
+export const lookOf = (p: Product): ShopLook => (p.usedOn === 'wall' ? 'wall' : p.look);
+
+export const NO_FILTER: ShopFilter = { on: 'floor', look: 'all', brands: [], sizes: [], sort: 'price-asc' };
 
 /** A tile's size as the shop names it, short side first, in cm: "20x120". */
 export function sizeKey(p: Product): string {
@@ -26,7 +37,7 @@ export function sizeOptions(list: Product[]): string[] {
 export function shopList(list: Product[], f: ShopFilter): Product[] {
   const dir = f.sort === 'price-asc' ? 1 : -1;
   return list
-    .filter((p) => (f.look === 'all' || p.look === f.look) && (!f.brands.length || f.brands.includes(p.brandId)) && (!f.sizes.length || f.sizes.includes(sizeKey(p))))
+    .filter((p) => (f.look === 'all' ? f.on === 'wall' || p.usedOn === 'floor' : lookOf(p) === f.look) && (!f.brands.length || f.brands.includes(p.brandId)) && (!f.sizes.length || f.sizes.includes(sizeKey(p))))
     .sort((a, b) => dir * (pricePerBox(a) - pricePerBox(b)));
 }
 

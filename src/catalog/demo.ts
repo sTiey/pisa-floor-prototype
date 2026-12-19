@@ -220,8 +220,43 @@ const tiles: DemoTile[] = [
   },
 ];
 
-/** Every demo tile is a floor tile, ceramic or porcelain; its code is its id. */
-export const products: Product[] = tiles.map((t) => ({ ...t, code: t.id, materialType: 'ceramic', usedOn: 'floor' }));
+/** Wall tiles (2026-12-19): glazed ceramic, made-up names; sizes, packing and prices from the wall rows of data/reference_catalog.csv. */
+const wallTiles: DemoTile[] = [
+  {
+    id: 'c-wall-white-2540', brandId: 'c', name: 'ขาวเงา', look: 'plain',
+    tile: { lengthMm: 400, widthMm: 250 }, thicknessMm: 9, pcsPerBox: 10, m2PerBox: 1,
+    priceThb: 289, priceUnit: 'box', rectified: false, finish: 'gloss', faces: 1, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#f2f1ec', spread: 0.02 },
+    maps: realMaps('plain/white', STONE_MM),
+  },
+  {
+    id: 'a-wall-beige-3060', brandId: 'a', name: 'หินอ่อนเบจ', look: 'stone',
+    tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 9, pcsPerBox: 8, m2PerBox: 1.44,
+    priceThb: 899, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 8, recommendedJointMm: 2,
+    texture: { kind: 'marble', base: '#e3d6c1', vein: '#b79f7d', veins: 3 },
+    maps: realMaps('stone/travertine', STONE_MM),
+  },
+  {
+    id: 'd-wall-mist-3060', brandId: 'd', name: 'เทาหมอก', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 9, pcsPerBox: 8, m2PerBox: 1.44,
+    priceThb: 719, priceUnit: 'box', rectified: true, finish: 'gloss', faces: 2, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#b4b8b9', spread: 0.06 },
+    maps: realMaps('plain/misty-grey', CEMENT_MM),
+  },
+  {
+    id: 'e-wall-cream-3060', brandId: 'e', name: 'ขาวนวล', look: 'plain',
+    tile: { lengthMm: 600, widthMm: 300 }, thicknessMm: 9, pcsPerBox: 8, m2PerBox: 1.44,
+    priceThb: 559, priceUnit: 'box', rectified: true, finish: 'matte', faces: 2, recommendedJointMm: 2,
+    texture: { kind: 'cement', base: '#ece7dc', spread: 0.03 },
+    maps: realMaps('plain/white-cream', STONE_MM),
+  },
+];
+
+/** The demo's floor tiles, ceramic or porcelain, then its wall tiles; a tile's code is its id. */
+export const products: Product[] = [
+  ...tiles.map((t): Product => ({ ...t, code: t.id, materialType: 'ceramic', usedOn: 'floor' })),
+  ...wallTiles.map((t): Product => ({ ...t, code: t.id, materialType: 'wall-ceramic', usedOn: 'wall' })),
+];
 
 /**
  * The sample shop (made up): the demo tiles of all five brands, the setting materials brand B used to
@@ -240,5 +275,5 @@ export const demoCatalog: Catalog = {
   brands,
   products,
   supplies: { accessories: acc(250, 60, 149), groutColors: grout },
-  formulas: { ceramic: MATERIAL_TYPES.find((t) => t.id === 'ceramic')!.formula },
+  formulas: Object.fromEntries(MATERIAL_TYPES.map((t) => [t.id, t.formula])),
 };

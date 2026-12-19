@@ -19,7 +19,9 @@ import { Annotations, BASE_Y, GROUND_Y, PlanWalls, type DimSpec, type DoorSpec, 
 import { edgeGeom, onFloor, ringsOf } from '../plan/poly';
 import type { FloorGroup } from '../plan/floors';
 import { roomStatus } from '../plan/progress';
-import { WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
+import { CEILING_MM, ceilingOf, DOOR_H_MM, PISA_DOOR_H_MM, WINDOW_H_MM, WINDOW_INSET_MM, WINDOW_SASH_MM, WINDOW_SILL_MM, type Opening, type Plan } from '../plan/types';
+import { wallFaces, type WallFace, type WallPart } from '../plan/walls';
+import { cutPlanes, faceMatrix, piecesOf } from './wallTiles';
 import { applyFit, fitView, type Insets } from './fit';
 import { cleanPolygon, pieceShapes, regionShapes } from './shapes';
 import { surfaceUV } from './surfaceUV';
@@ -47,14 +49,15 @@ let railLoaded = () => {};
  * are back-facing and drop out: the room is always open towards the viewer.
  */
 
-const WALL_H = 2.6;
-const DOOR_H = 2.0;
+/** The rooms' height (m): the plan's own (Plan.ceilingMm), set with each plan. */
+let WALL_H = CEILING_MM / 1000;
+const DOOR_H = DOOR_H_MM / 1000;
 /**
  * Pisa's single door, frame and all (PISA_DOOR_MM wide, PISA_DOOR_H high), set in its doorway (Tai 2026-12-11, a
  * photo: not standing out from the wall as the window's grille does): the doorway its frame's size, the frame's
  * face (PISA_DOOR_FRONT_M ahead of its origin) flush with the wall's outer face, its handle outside.
  */
-const PISA_DOOR_H = 2.061;
+const PISA_DOOR_H = PISA_DOOR_H_MM / 1000;
 const PISA_DOOR_FRONT_M = 0.024;
 /**
  * Pisa's window as built (spe-product-blender's window, its own frame): the top of its lower inner bar, which the
@@ -65,7 +68,7 @@ const WIN_PLATE_M = 0.093;
 /** Height a wall drops to when it stands between the camera and the room, and when walls are switched off. */
 const WALL_CUT_H = 0.3;
 const WALL_DOWN_H = 0.06;
-const OBSTACLE_H: Record<Obstacle['kind'], number> = { column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 };
+const obstacleH = (kind: Obstacle['kind']): number => ({ column: WALL_H, 'column-round': WALL_H, cabinet: 0.85, stair: 0.72, bathtub: 0.55 })[kind];
 // A floor's mean roughness by its finish, every material alike (a scanned roughness picture is scaled to
 // average it). matte and structured are a glazed porcelain's, not a rough stone's: at 0.55 / 0.72 a
 // wood-look tile mirrored nothing at all (Tai 2026-12-09). structured is a satin wood's, after Tai's photo of
@@ -77,6 +80,9 @@ const NORMAL_SCALE: Record<Product['finish'], number> = { polished: 0.15, gloss:
 const NORMAL_SCALE_REAL: Record<Product['finish'], number> = { polished: 0.6, gloss: 1.1, matte: 2.2, structured: 3 };
 
 /** room: a 3D look at the floor; plan: nearly straight down, the angle that reads a plan best; top: straight down. */
+/** How far above level the camera looks at a wall being tiled. */
+const WALL_ELEV_DEG = 24;
+
 export type ViewMode = 'room' | 'plan' | 'top';
 
 
@@ -91,7 +97,7 @@ function obstacleMesh(o: Obstacle, selected: boolean, flat = false, plaster?: TH
   // columns and steps are built and plastered like the walls; a cabinet or a tub keeps its plain finish
   const masonry = !flat && !selected && plaster && (o.kind === 'column' || o.kind === 'column-round' || o.kind === 'stair');
   const mat = masonry ? plaster : new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
-  const h = flat ? 0.035 : OBSTACLE_H[o.kind];
+  const h = flat ? 0.035 : obstacleH(o.kind);
   const r = flat ? 0.004 : EDGE_R;
   const g = new THREE.Group();
   const cx = (o.x + o.w / 2) / 1000, cz = -(o.y + o.d / 2) / 1000;
@@ -558,6 +564,15 @@ const WORK_PR = 2;
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** One tiled wall: its tiles as laid (the quote counts the same), its tile. */
+export interface WallItem {
+  key: string;
+  part: WallPart;
+  layout: Layout;
+  product: Product;
+  groutHex: string;
+}
+
 export class FloorScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -624,6 +639,7 @@ export class FloorScene {
     };
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3));
+    this.renderer.localClippingEnabled = true; // a wall's tiles cut off at the height the wall stands (setWallTiles)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -650,7 +666,7 @@ export class FloorScene {
     this.sun.shadow.normalBias = 0.01;
     this.sun.shadow.intensity = 0.85;
     this.sun.shadow.radius = 9;
-    this.scene.add(this.sun, this.sun.target, this.probe, this.ceilingGroup, this.fullWalls, this.roomGroup, this.wallGroup, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
+    this.scene.add(this.sun, this.sun.target, this.probe, this.ceilingGroup, this.fullWalls, this.fullTiles, this.roomGroup, this.wallGroup, this.wallTiles, this.wallPick, this.skirtGroup, this.floorGroup, this.aoGroup, this.cutGroup, this.selGroup, this.handleGroup, this.ann.group, this.planWalls.group, this.grid.mesh, this.ground);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     // no glide after the finger lifts: the view stops where it was let go (meeting 2026-12-11, like พี่สา's
@@ -772,7 +788,7 @@ export class FloorScene {
   /** One look round from the probe's place, `thrown` as the light thrown back meanwhile (null: none); no labels, arrows or grid. */
   private lookRound(thrown: THREE.SphericalHarmonics3 | null) {
     // the room as it really stands (the whole walls, not the view's)
-    const hide = [...this.overlays(), this.grid.mesh, this.wallGroup, this.planWalls.group];
+    const hide = [...this.overlays(), this.grid.mesh, this.wallGroup, this.wallTiles, this.planWalls.group];
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;
     const keep = { sh: this.probe.sh.clone(), i: this.probe.intensity };
@@ -797,7 +813,7 @@ export class FloorScene {
 
   /** Left out of the room as it really stands: the floors, the marks over them, the walls as the view shows them, the grid. */
   private notStanding(): THREE.Object3D[] {
-    return [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.wallGroup, this.planWalls.group, this.grid.mesh];
+    return [this.floorGroup, this.cutGroup, this.aoGroup, this.selGroup, this.handleGroup, this.ann.group, this.wallGroup, this.wallTiles, this.wallPick, this.planWalls.group, this.grid.mesh];
   }
 
   /**
@@ -856,12 +872,14 @@ export class FloorScene {
 
   /** The labels, arrows and marks drawn over the room: no occlusion on them or from them. */
   private overlays(): THREE.Object3D[] {
-    return [this.ann.group, this.handleGroup, this.selGroup, this.cutGroup];
+    return [this.ann.group, this.handleGroup, this.selGroup, this.cutGroup, this.wallPick];
   }
 
   /** Left out of the occlusion: the labels and arrows, the soft shading already laid, and the plan drawn flat on the ground (walls switched off, the grid, the ground's shadows), which a real room does not have. */
   private notOccluding(): THREE.Object3D[] {
-    return [...this.overlays(), this.aoGroup, this.grid.mesh, this.ground, this.planWalls.group];
+    // (the walls' tiles too: this pass draws with a material of its own, which does not cut them off where their wall
+    // has stepped down, so tiles standing unseen laid dark streaks on the floor; the wall 9 mm behind them does as well)
+    return [...this.overlays(), this.aoGroup, this.grid.mesh, this.ground, this.planWalls.group, this.wallTiles];
   }
 
   /** Once the view has held still: the occlusion, faded in over a few frames. */
@@ -1036,15 +1054,15 @@ export class FloorScene {
           const cuts = holes.filter((h) => h.b > s0 && h.a < s1).map((h) => ({ a: Math.max(h.a, s0) - s0, b: Math.min(h.b, s1) - s0, door: h.door, pisa: h.pisa, sashes: h.sashes }));
           this.addWall(e, s0, s1, t, cuts);
         }
-        // skirting along the room side of the solid stretches
-        if (bal) continue;
+        // skirting along the room side of the solid stretches (a wet room has none, as in the quote)
+        if (bal || room.site.wet) continue;
         let at = 0;
         const at2 = (d: number) => ({ x: e.a.x + e.t.x * d, y: e.a.y + e.t.y * d });
         for (const h of holes.filter((x) => !x.sashes).sort((p, q) => p.a - q.a)) {
-          if (h.a > at) this.skirtGroup.add(this.skirting(at2(at), at2(h.a), skirtMat));
+          if (h.a > at) this.skirtGroup.add(this.skirting(at2(at), at2(h.a), skirtMat, `${room.id}:${i}`));
           at = Math.max(at, h.b);
         }
-        if (e.len > at) this.skirtGroup.add(this.skirting(at2(at), at2(e.len), skirtMat));
+        if (e.len > at) this.skirtGroup.add(this.skirting(at2(at), at2(e.len), skirtMat, `${room.id}:${i}`));
       }
     }
     // round a hole: an inner wall standing in the hole along each of its edges, skirting on the floor side
@@ -1148,17 +1166,21 @@ export class FloorScene {
     const cam = { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000 };
     const camH = this.camera.position.y * 1000;
     const tgt = { x: this.controls.target.x * 1000, y: -this.controls.target.z * 1000 };
-    const room = lookedAt(tgt, this.roomFloors);
+    // a wall being tiled: its room is the one looked at, wherever the camera's own point lies
+    const mine = this.faceView ? this.plan?.rooms.find((r) => r.id === this.picked[0].roomId)?.poly : undefined;
+    const room = this.roomFloors.find((f) => f.poly === mine) ?? lookedAt(tgt, this.roomFloors);
+    // (the whole room picked: the near walls still step down, or they would hide the far ones)
+    const keep = new Set((this.faceView ? this.picked : []).flatMap((f) => piecesOf(f, this.walls).map((p) => p.wall)));
     const topDown = this.controls.getPolarAngle() < 0.35;
     const now = performance.now();
     const k = Math.min(1, (now - this.wallClock) / 140);
     this.wallClock = now;
     let moving = false;
-    for (const w of this.walls) {
+    for (const [i, w] of this.walls.entries()) {
       const seenOutside = w.outside && (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y > 50;
       // (the whole unit's still: in the way of any room's floor, not just the one looked at)
       const inTheWay = seenOutside || (everyRoom ? this.roomFloors.some((f) => hides(w.a, w.b, w.y1 * 1000, cam, camH, f.floor)) : !!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
-      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || inTheWay ? WALL_CUT_H : w.y1;
+      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || (inTheWay && !keep.has(i)) ? WALL_CUT_H : w.y1;
       const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
       if (h !== w.h) moving = true;
       w.h = h;
@@ -1171,6 +1193,11 @@ export class FloorScene {
       }
       for (const f of w.fixtures) f.visible = shown >= f.userData.need - 0.01;
     }
+    for (const c of this.wallCuts) {
+      const w = this.walls[c.wall];
+      c.top.constant = w ? Math.min(w.h, w.y1) : 0;
+      c.mesh.visible = !!w && w.mesh.visible;
+    }
     return moving;
   }
 
@@ -1178,6 +1205,7 @@ export class FloorScene {
   setPlan(plan: Plan, groups: FloorGroup[]) {
     this.plan = plan;
     this.groups = groups;
+    WALL_H = ceilingOf(plan) / 1000;
     const was = this.corners.map((c) => `${c.x},${c.y}`).join(' ');
     this.corners = plan.rooms.flatMap((r) => r.poly);
     if (this.planFit && this.fitted && this.corners.map((c) => `${c.x},${c.y}`).join(' ') !== was) this.setView(this.held?.mode);
@@ -1185,7 +1213,13 @@ export class FloorScene {
     this.clear(this.wallGroup);
     this.clear(this.fullWalls);
     this.clear(this.skirtGroup);
+    if (this.picked.length) {
+      const room = plan.rooms.find((r) => r.id === this.picked[0].roomId), on = new Set(this.picked.flatMap((f) => f.edges));
+      this.picked = room ? wallFaces(plan, room).filter((f) => f.edges.some((e) => on.has(e))) : [];
+      this.drawWallPick();
+    }
     this.buildWalls(plan);
+    this.layFeet();
     for (const room of plan.rooms) for (const o of room.obstacles) this.roomGroup.add(obstacleMesh(o, o.id === this.selected, !this.wallsUp, this.plaster(), stairStatus(room, o)));
     // a balcony's Pisa rail round its open sides (balcony.ts); it stands whether the walls do or not
     for (const room of plan.rooms.filter(isBalcony))
@@ -1312,7 +1346,7 @@ export class FloorScene {
   }
 
   /** Skirting along plan edge a->b on the room side (left of a->b): a strip 8 cm high, 12 mm off the wall, its edges rounded. */
-  private skirting(a: Pt, b: Pt, mat: THREE.Material): THREE.Mesh {
+  private skirting(a: Pt, b: Pt, mat: THREE.Material, wall?: string): THREE.Mesh {
     const L = Math.hypot(b.x - a.x, b.y - a.y) / 1000;
     const T = 0.012, H = 0.08;
     const m = new THREE.Mesh(new RoundedBoxGeometry(Math.max(L, 0.01), H, T, 2, 0.003), mat);
@@ -1320,6 +1354,7 @@ export class FloorScene {
     const mx = (a.x + b.x) / 2000 - ty * (T / 2), my = (a.y + b.y) / 2000 + tx * (T / 2);
     m.position.set(mx, H / 2, -my);
     m.rotation.y = Math.atan2(ty, tx);
+    m.userData.wall = wall; // `<room>:<edge>` (setWallTiles)
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
@@ -1537,29 +1572,15 @@ export class FloorScene {
   }
 
   /**
-   * One floor's tiles, grout and (when asked) its cut pieces. `steps`: tiles up on a stair's steps, each
-   * piece raised by its step's height (m), the grout under each step's tiles; not in the floor's mirror
-   * (it mirrors at the floor's height).
+   * The pieces as solid tiles, lying flat as they were laid (x, y in the plane, their faces up z, m): one merged
+   * geometry for real material images (each tile reads its own part of the image), or one per printed face for
+   * faces drawn in code. `liftOf`: how far each piece stands off the plane (a stair's steps).
    */
-  private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean, steps?: { liftOf: (pc: Piece) => number; grout: { region: FloorRegion; lift: number }[] }) {
+  private tileGeometries(layout: Layout, p: Product, liftOf?: (pc: Piece) => number): (THREE.BufferGeometry | null)[] {
     const t = p.thicknessMm / 1000;
     const L = p.tile.lengthMm, W = p.tile.widthMm;
     // a tile's edge is rounded (two steps), wide enough to catch the light along every joint (Tai 2026-12-09)
     const bevel = p.rectified ? 0.0015 : 0.0025;
-
-    const groutShape = (r: FloorRegion, lift: number) => new THREE.ShapeGeometry(regionShapes(r)).rotateX(-Math.PI / 2).translate(0, lift, 0);
-    const grout = new THREE.Mesh(
-      steps ? mergeGeometries(steps.grout.map((s) => groutShape(s.region, s.lift))) : groutShape(region, 0),
-      // pushed back in depth: the grout sits 1.2 mm under the tile tops and must never show through them
-      // a sand face (grout/sand, near white) in the grout colour picked
-      new THREE.MeshStandardMaterial({ color: groutHex, ...this.groutMaps(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
-    );
-    grout.position.y = t - 0.0012;
-    grout.receiveShadow = true;
-    this.floorGroup.add(grout);
-
-    // Real material images: one material, each tile reads its own part of the image.
-    // Drawn-in-code faces: one material per face, each tile shows a whole face.
     const real = p.maps;
     const byFace: THREE.BufferGeometry[][] = Array.from({ length: real ? 1 : p.faces }, () => []);
     for (const piece of layout.pieces) {
@@ -1585,19 +1606,26 @@ export class FloorScene {
           generateSideWallUV: (_g, v, a, b, c, d) => [a, b, c, d].map((i) => toUV(v[i * 3], v[i * 3 + 1])),
         },
       });
-      g.translate(0, 0, bevel);
-      g.rotateX(-Math.PI / 2);
-      if (steps) g.translate(0, steps.liftOf(piece), 0);
+      g.translate(0, 0, bevel + (liftOf?.(piece) ?? 0));
       byFace[face].push(g);
     }
+    return byFace.map((list) => {
+      if (!list.length) return null;
+      const merged = mergeGeometries(list);
+      for (const g of list) g.dispose();
+      return merged;
+    });
+  }
 
-    byFace.forEach((list, face) => {
-      if (!list.length) return;
-      if (real) {
-        // As rough as its finish says, the same scale as every other floor (Tai 2026-12-09: "every material
-        // meets the same physics"): the scanned roughness picture keeps its pattern but is scaled so it
-        // averages ROUGHNESS[finish]. It was finish x 1.4 x the picture, which left a structured teak at 0.33
-        // (varnished wood: each downlight a big bright blot on it) and a gloss stone at 0.03 (a mirror).
+  /** `n` materials for one face of a tile (a wall's pieces are each cut off at their own height, so each has its own). */
+  private tileMaterials(p: Product, face: number, n = 1): THREE.MeshStandardMaterial[] {
+    const real = p.maps;
+    if (real) {
+      // As rough as its finish says, the same scale as every other floor (Tai 2026-12-09: "every material
+      // meets the same physics"): the scanned roughness picture keeps its pattern but is scaled so it
+      // averages ROUGHNESS[finish]. It was finish x 1.4 x the picture, which left a structured teak at 0.33
+      // (varnished wood: each downlight a big bright blot on it) and a gloss stone at 0.03 (a mirror).
+      return Array.from({ length: n }, () => {
         const mat = new THREE.MeshStandardMaterial({
           map: this.texture(real.color, true),
           normalMap: this.texture(real.normal, false),
@@ -1609,50 +1637,194 @@ export class FloorScene {
           mat.roughness = ROUGHNESS[p.finish] / Math.max(0.02, FloorScene.average(img));
           this.dirty = true;
         });
-        if (!steps) this.mirror(mat, p);
-        const mesh = new THREE.Mesh(mergeGeometries(list), mat);
-        for (const g of list) g.dispose();
-        mesh.receiveShadow = true;
-        this.floorGroup.add(mesh);
-        return;
-      }
-      // the face is drawn in a worker: the tiles show the product's plain colour until it comes
-      const mat = new THREE.MeshStandardMaterial({
-        color: p.texture.kind === 'wood' ? p.texture.light : p.texture.base,
-        normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
-        roughness: ROUGHNESS[p.finish],
+        return mat;
       });
-      if (!steps) this.mirror(mat, p);
-      const mesh = new THREE.Mesh(mergeGeometries(list), mat);
-      for (const g of list) g.dispose();
-      mesh.receiveShadow = true;
-      this.floorGroup.add(mesh);
-      requestFacePixels(p, face, (px: FacePixels) => {
-        if (!mesh.parent) return; // laid again meanwhile: this material is gone
-        mat.map = this.faceTexture(px.color, px.w, px.h, true);
-        mat.normalMap = this.faceTexture(px.normal, px.w, px.h, false);
+    }
+    // the face is drawn in a worker: the tiles show the product's plain colour until it comes
+    const mats = Array.from({ length: n }, () => new THREE.MeshStandardMaterial({
+      color: p.texture.kind === 'wood' ? p.texture.light : p.texture.base,
+      normalScale: new THREE.Vector2(NORMAL_SCALE[p.finish], NORMAL_SCALE[p.finish]),
+      roughness: ROUGHNESS[p.finish],
+    }));
+    let gone = false;
+    for (const m of mats) m.addEventListener('dispose', () => (gone = true));
+    requestFacePixels(p, face, (px: FacePixels) => {
+      if (gone) return; // laid again meanwhile: these materials are gone
+      const map = this.faceTexture(px.color, px.w, px.h, true), normal = this.faceTexture(px.normal, px.w, px.h, false);
+      for (const mat of mats) {
+        mat.map = map;
+        mat.normalMap = normal;
         mat.color.set('#ffffff');
         mat.needsUpdate = true;
-        this.probeChanged();
-        this.dirty = true;
-      });
+      }
+      this.probeChanged();
+      this.dirty = true;
     });
+    return mats;
+  }
 
-    if (showCuts) {
-      const cut = layout.pieces.filter((q) => q.kind === 'cut');
-      const mk = (pieces: typeof cut, color: string) => {
-        if (!pieces.length) return;
-        const g = mergeGeometries(pieces.map((q) => new THREE.ShapeGeometry(pieceShapes(q))));
-        g.rotateX(-Math.PI / 2);
-        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+  /** The bed of grout seen in the joints: pushed back in depth (it sits 1.2 mm under the tile tops and must never show through them), a sand face (grout/sand, near white) in the grout colour picked. */
+  private groutMaterial(hex: string) {
+    return new THREE.MeshStandardMaterial({ color: hex, ...this.groutMaps(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
+  }
+
+  /** The cut pieces coloured over the tiles (amber, slivers red), in the plane they were laid in. */
+  private cutMarks(layout: Layout): THREE.Mesh[] {
+    const cut = layout.pieces.filter((q) => q.kind === 'cut');
+    const mk = (pieces: typeof cut, color: string) =>
+      pieces.length
+        ? [new THREE.Mesh(mergeGeometries(pieces.map((q) => new THREE.ShapeGeometry(pieceShapes(q)))), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }))]
+        : [];
+    return [...mk(cut.filter((q) => !q.sliver), '#f59e0b'), ...mk(cut.filter((q) => q.sliver), '#dc2626')];
+  }
+
+  /**
+   * One floor's tiles, grout and (when asked) its cut pieces. `steps`: tiles up on a stair's steps, each
+   * piece raised by its step's height (m), the grout under each step's tiles; not in the floor's mirror
+   * (it mirrors at the floor's height).
+   */
+  private addTiles(region: FloorRegion, layout: Layout, p: Product, groutHex: string, showCuts: boolean, steps?: { liftOf: (pc: Piece) => number; grout: { region: FloorRegion; lift: number }[] }) {
+    const t = p.thicknessMm / 1000;
+    const groutShape = (r: FloorRegion, lift: number) => new THREE.ShapeGeometry(regionShapes(r)).rotateX(-Math.PI / 2).translate(0, lift, 0);
+    const grout = new THREE.Mesh(steps ? mergeGeometries(steps.grout.map((s) => groutShape(s.region, s.lift))) : groutShape(region, 0), this.groutMaterial(groutHex));
+    grout.position.y = t - 0.0012;
+    grout.receiveShadow = true;
+    this.floorGroup.add(grout);
+    this.tileGeometries(layout, p, steps?.liftOf).forEach((g, face) => {
+      if (!g) return;
+      g.rotateX(-Math.PI / 2);
+      const [mat] = this.tileMaterials(p, face);
+      if (!steps) this.mirror(mat, p);
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      this.floorGroup.add(mesh);
+    });
+    if (showCuts)
+      for (const m of this.cutMarks(layout)) {
+        m.geometry.rotateX(-Math.PI / 2);
         m.position.y = t + 0.002;
         this.cutGroup.add(m);
+      }
+  }
+
+  /**
+   * The tiled walls (spec 2026-12-19): each wall's tiles laid flat as the quote counts them, stood up on it.
+   * A wall is one or more solid pieces that step out of the camera's way on their own (updateWalls), so its
+   * tiles are drawn once for each, cut off at that piece's ends and at the height it stands now. The mirror,
+   * the probe and the shadows see them whole, as they see the walls.
+   */
+  setWallTiles(items: WallItem[], showCuts: boolean) {
+    this.clear(this.wallTiles);
+    this.clear(this.fullTiles);
+    this.wallCuts = [];
+    for (const it of items) {
+      const { face, region } = it.part;
+      const t = it.product.thicknessMm / 1000;
+      this.meter(it.product);
+      const at = faceMatrix(face);
+      const on = piecesOf(face, this.walls);
+      const put = (g: THREE.BufferGeometry, mats: THREE.Material[], lift: number) => {
+        const stand = (mat: THREE.Material, group: THREE.Group) => {
+          const m = new THREE.Mesh(g, mat);
+          m.applyMatrix4(at);
+          m.translateZ(lift);
+          m.receiveShadow = true;
+          group.add(m);
+          return m;
+        };
+        on.forEach((pc, i) => {
+          const planes = cutPlanes(face, pc);
+          mats[i].clippingPlanes = planes;
+          const mesh = stand(mats[i], this.wallTiles);
+          this.wallCuts.push({ mesh, wall: pc.wall, top: planes[0] });
+        });
+        const whole = mats[on.length];
+        if (whole) stand(whole, this.fullTiles).layers.set(UNSEEN);
       };
-      mk(cut.filter((q) => !q.sliver), '#f59e0b');
-      mk(cut.filter((q) => q.sliver), '#dc2626');
+      const n = on.length + 1;
+      put(new THREE.ShapeGeometry(regionShapes(region)), Array.from({ length: n }, () => this.groutMaterial(it.groutHex)), t - 0.0012);
+      this.tileGeometries(it.layout, it.product).forEach((g, f) => g && put(g, this.tileMaterials(it.product, f, n), 0));
+      if (showCuts) for (const m of this.cutMarks(it.layout)) put(m.geometry, on.map(() => (m.material as THREE.Material).clone()), t + 0.002);
+    }
+    // no skirting on a wall tiled from the floor, as the quote has none there
+    this.tiledFeet = new Set(items.filter((it) => it.part.band.from < 1).flatMap((it) => it.part.face.edges.map((e) => `${it.part.face.roomId}:${e}`)));
+    this.layFeet();
+    if (!this.groups.length && items.length) {
+      const main = items.reduce((m, it) => (it.part.region.areaMm2 > m.part.region.areaMm2 ? it : m));
+      this.product = main.product.id;
+      this.meter(main.product);
+    }
+    this.wallsMoving = true;
+    this.probeChanged();
+    this.dirty = true;
+  }
+  /** Walls tiled from the floor, `<room>:<edge>`: no skirting on them (the walls are built again now and then with the same tiles on). */
+  private tiledFeet = new Set<string>();
+  private layFeet() {
+    for (const m of this.skirtGroup.children) m.visible = !this.tiledFeet.has(m.userData.wall as string);
+  }
+  private wallTiles = new THREE.Group();
+  private fullTiles = new THREE.Group();
+  /** Each wall's tiles on one piece of it (an index into `walls`), and the plane that cuts them off at the height it stands. */
+  private wallCuts: { mesh: THREE.Mesh; wall: number; top: THREE.Plane }[] = [];
+
+  /**
+   * The walls picked on the wall step, framed in amber (`frame`). `face`: one wall, kept standing, the camera turned to
+   * look straight at it from inside the room; else the whole room, seen as the step sees it.
+   */
+  setWallPick(pick: { roomId: string; edges: number[]; face: boolean; frame: boolean } | null) {
+    const { roomId, edges, face, frame } = pick ?? { roomId: null, edges: [] as number[], face: false, frame: false };
+    const key = `${roomId}:${edges.join()}:${face}`, turn = key !== this.pickKey;
+    this.pickKey = key;
+    this.framed = frame;
+    const room = this.plan?.rooms.find((r) => r.id === roomId);
+    this.picked = room && this.plan ? wallFaces(this.plan, room).filter((f) => f.edges.some((e) => edges.includes(e))) : [];
+    this.faceView = face && this.picked.length === 1;
+    this.drawWallPick();
+    this.wallsMoving = true;
+    this.dirty = true;
+    // straight at one wall; the whole room, into it from above
+    if (turn && this.picked.length && this.fitted) this.setView('room');
+  }
+  private pickKey = '';
+  /** The picked walls' amber frame is drawn (while their tile is being chosen). */
+  private framed = false;
+  private picked: WallFace[] = [];
+  private faceView = false;
+  private wallPick = new THREE.Group();
+  private drawWallPick() {
+    this.clear(this.wallPick);
+    if (!this.framed) return;
+    const W = 0.03, off = 0.02;
+    for (const f of this.picked) {
+      const L = f.len / 1000, H = WALL_H;
+      const bar = (w: number, h: number, x: number, y: number) => new THREE.PlaneGeometry(w, h).translate(x, y, off);
+      const g = mergeGeometries([bar(L, W, L / 2, W / 2), bar(L, W, L / 2, H - W / 2), bar(W, H, W / 2, H / 2), bar(W, H, L - W / 2, H / 2)]);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: AMBER, toneMapped: false }));
+      m.applyMatrix4(faceMatrix(f));
+      this.wallPick.add(m);
     }
   }
 
+  /** The wall under the finger, seen from inside a room and nearer than anything else there; none, null. */
+  pickWall(clientX: number, clientY: number): { roomId: string; edge: number } | null {
+    if (!this.wallsUp || !this.plan) return null;
+    const ray = this.ray(clientX, clientY);
+    const stands = ray.intersectObjects(this.walls.filter((w) => w.mesh.visible).map((w) => w.mesh), false)[0];
+    if (!stands?.face) return null;
+    const thing = ray.intersectObjects(this.roomGroup.children, true).find((h) => h.object.userData.obstacleId);
+    if (thing && thing.distance < stands.distance) return null;
+    const n = stands.face.normal.clone().transformDirection(stands.object.matrixWorld);
+    const q = { x: stands.point.x * 1000, y: -stands.point.z * 1000 };
+    for (const room of this.plan.rooms)
+      for (const f of wallFaces(this.plan, room)) {
+        // the side of the wall that faces this room
+        if (n.x * -f.normal.x + -n.z * -f.normal.y < 0.9) continue;
+        const off = (q.x - f.a.x) * f.normal.x + (q.y - f.a.y) * f.normal.y, s = (q.x - f.a.x) * f.t.x + (q.y - f.a.y) * f.t.y;
+        if (Math.abs(off) < 8 && s > -1 && s < f.len + 1) return { roomId: room.id, edge: f.edges[0] };
+      }
+    return null;
+  }
 
   /** Bars and sheets covering the top and bottom of the view, in CSS pixels. The next fit keeps the floor between them. */
   /**
@@ -1733,9 +1905,13 @@ export class FloorScene {
     const planned = picked ? fitView(bbox(picked.poly), { ...opts, marginM: 0, padPx: pad }) : whole;
     // one room in focus: that room fills the band, its walls just inside the edges
     const room = this.focus ? this.plan?.rooms.find((r) => r.id === this.focus) : undefined;
-    const f = !room ? planned
+    let f = !room ? planned
       : this.focusSpan ? fitView(floorPatch(room.poly, this.focusSpan * 1000), { ...opts, marginM: 0.1 })
+      : this.tall ? fitView(bbox(room.poly), { ...opts, marginM: 0, solid: this.roomSolid(room.poly) })
       : fitView(bbox(room.poly), { ...opts, marginM: FOCUS_MARGIN_M });
+    // a wall being tiled: straight at it from inside its room, a little from above, the whole of it in the band
+    const wall = this.faceView && mode !== 'top' ? this.picked[0] : undefined;
+    if (wall) f = this.fitWall(wall, opts);
     const to = { p: f.position, t: f.target, o: f.offsetY };
     // zoom out at most to 3x the whole-plan view: further, the plan is a dot
     this.controls.maxDistance = whole.position.distanceTo(whole.target) * 3;
@@ -1748,6 +1924,30 @@ export class FloorScene {
     }
     this.tween = { from: { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY }, to, t0: performance.now(), ms: picked && !room ? PLAN_CAMERA_MS : undefined };
     this.dirty = true;
+  }
+
+  /** The wall steps: a room in focus is fitted with its walls, not its floor alone (they ran up under the step pill). */
+  setTall(on: boolean) {
+    if (on === this.tall) return;
+    this.tall = on;
+    if (this.fitted && this.focus) this.setView(this.held?.mode);
+  }
+  private tall = false;
+  private roomSolid(poly: Polygon) {
+    const b = bbox(poly), M = 250;
+    const at = (x: number, y: number, h: number) => new THREE.Vector3(x / 1000, h, -y / 1000);
+    const corners = [[b.minX - M, b.minY - M], [b.maxX + M, b.minY - M], [b.maxX + M, b.maxY + M], [b.minX - M, b.maxY + M]];
+    return { points: corners.flatMap(([x, y]) => [at(x, y, 0), at(x, y, WALL_H)]), at: at((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, WALL_H / 4) };
+  }
+
+  /** The camera that shows a wall whole, from inside its room. */
+  private fitWall(wall: WallFace, opts: { fovDeg: number; aspect: number; heightPx: number; insets: Insets }) {
+    const M = 0.15, up = THREE.MathUtils.degToRad(WALL_ELEV_DEG);
+    const at = faceMatrix(wall);
+    const L = wall.len / 1000;
+    const points = [[-M, -M], [L + M, -M], [L + M, WALL_H + M], [-M, WALL_H + M]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(at));
+    const dir = new THREE.Vector3(-wall.normal.x * Math.cos(up), Math.sin(up), wall.normal.y * Math.cos(up));
+    return fitView({ minX: 0, maxX: 0, minY: 0, maxY: 0 }, { ...opts, dir, marginM: 0, solid: { points, at: new THREE.Vector3(L / 2, WALL_H / 2, 0).applyMatrix4(at) } });
   }
 
   /**
@@ -1797,7 +1997,7 @@ export class FloorScene {
     const changed = on !== this.wallsUp;
     this.wallsUp = on;
     // off: the walls are a 2D plan drawn at floor level, and nothing stands between the eye and the floor
-    this.wallGroup.visible = on;
+    this.wallGroup.visible = this.wallTiles.visible = this.wallPick.visible = on;
     this.planWalls.group.visible = !on;
     this.aoGroup.visible = on;
     this.skirtGroup.visible = on;
@@ -2267,7 +2467,7 @@ export class FloorScene {
     for (const o of marks) o.visible = false;
     const walls = { up: this.wallsUp, shown: this.wallGroup.visible, skirt: this.skirtGroup.visible, ao: this.aoGroup.visible };
     this.wallsUp = true;
-    this.wallGroup.visible = this.skirtGroup.visible = this.aoGroup.visible = true;
+    this.wallGroup.visible = this.wallTiles.visible = this.skirtGroup.visible = this.aoGroup.visible = true;
     const bg = this.scene.background;
     if (sl.dusk.ground) this.scene.background = new THREE.Color(sl.dusk.ground);
     const gridShown = this.grid.mesh.visible;
@@ -2401,7 +2601,7 @@ export class FloorScene {
     (this.ground.material as THREE.ShadowMaterial).opacity = kept2.shadow;
     this.renderer.toneMappingExposure = exposure;
     this.wallsUp = walls.up;
-    this.wallGroup.visible = walls.shown;
+    this.wallGroup.visible = this.wallTiles.visible = walls.shown;
     this.skirtGroup.visible = walls.skirt;
     this.aoGroup.visible = walls.ao;
 
