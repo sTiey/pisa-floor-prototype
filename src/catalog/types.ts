@@ -92,7 +92,7 @@ export interface Product {
   rules?: ProductRules;
 }
 
-export type PackUnit = 'box' | 'pack' | 'sheet' | 'roll' | 'can';
+export type PackUnit = 'box' | 'pack' | 'sheet' | 'roll' | 'can' | 'set';
 
 /**
  * ribs: `count` ribs across the board's width with `gapMm` between them, standing on a back `baseMm` thick
@@ -109,10 +109,25 @@ export interface SurfaceMaps {
   sizeMm: number;
 }
 
+/** corner: the metal strip over tiles' outside corners and top edge · panel-glue: tubes for boards and panels · primer: under paint. */
+export type WallSupplyKind = 'corner' | 'panel-glue' | 'primer';
+
+/** Something sold with a wall's finish, by how far one goes: a corner strip's length (m), a tube's or a can's wall (m2). */
+export interface WallSupply {
+  kind: WallSupplyKind;
+  name: string;
+  unit: 'piece' | 'tube' | 'can';
+  covers: number;
+  priceThb: number;
+  source: string;
+}
+
 /** What the shop sells with its tiles: setting materials and strips, and its grout colours. */
 export interface Supplies {
   accessories: Accessory[];
   groutColors: GroutColor[];
+  /** With wall finishes; unset or one missing: its line stays out of the quote. */
+  walls?: WallSupply[];
 }
 
 /** A shop's terms on a whole quote (0 = none). */

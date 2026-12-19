@@ -1,6 +1,6 @@
 import type { FormulaSet } from '../catalog/formula';
 import { effectiveRules } from '../catalog/rules';
-import type { Product, Supplies } from '../catalog/types';
+import type { PackUnit, Product, Supplies, WallSupplyKind } from '../catalog/types';
 import { estimateLabor, type FloorState, type LaborLine } from './labor';
 import { adhesiveKgPerM2, boxesFor, countTiles, groutKgPerM2, type TileCount } from './quantity';
 import type { FloorRegion, Layout, PatternId } from './types';
@@ -10,9 +10,9 @@ import type { FloorRegion, Layout, PatternId } from './types';
 
 export interface QuoteLine {
   /** `delivery`: the shop's charge to deliver (plan/quote.ts). */
-  id: 'tiles' | 'adhesive' | 'grout' | 'skirting' | 'transition' | 'delivery';
+  id: 'tiles' | 'adhesive' | 'grout' | 'skirting' | 'transition' | 'delivery' | WallSupplyKind;
   qty: number;
-  unit: 'box' | 'bag' | 'kg' | 'piece' | 'trip';
+  unit: PackUnit | 'bag' | 'kg' | 'piece' | 'trip' | 'tube';
   priceThb: number;
   costThb: number;
   /** The quantity comes from a rule of thumb, not from counting. */

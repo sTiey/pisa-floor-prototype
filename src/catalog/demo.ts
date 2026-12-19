@@ -1,5 +1,5 @@
 import { MATERIAL_TYPES } from './formula';
-import type { Accessory, Brand, Catalog, GroutColor, Product, SurfaceMaps } from './types';
+import type { Accessory, Brand, Catalog, GroutColor, Product, SurfaceMaps, WallSupply } from './types';
 
 /*
  * Demo catalogue. Brand names are made up: real brands go in only after a deal.
@@ -21,6 +21,14 @@ const acc = (adhesive: number, groutKg: number, strip: number, adhesiveName = '�
   { kind: 'grout' as const, name: 'ยาแนว 1 กก.', unit: 'kg' as const, priceThb: groutKg },
   { kind: 'skirting' as const, name: 'บัวพื้น ยาว 2.4 ม.', unit: 'piece' as const, lengthMm: 2400, priceThb: strip },
   { kind: 'transition' as const, name: 'ตัวจบต่างวัสดุ ยาว 2.4 ม.', unit: 'piece' as const, lengthMm: 2400, priceThb: strip },
+];
+
+/** What goes with the wall finishes (HomePro, 2026-12-19; docs/research/2026-12-19-wall-work-prices.md). */
+const wallSupplies: WallSupply[] = [
+  { kind: 'corner', name: 'คิ้วมุมกระเบื้อง ยาว 2 ม.', unit: 'piece', covers: 2, priceThb: 128, source: 'HomePro 292680' },
+  // a 5 mm bead runs 14 m a tube (Sika); beads 25 cm apart: 4 m of it a m2
+  { kind: 'panel-glue', name: 'กาวตะปู 300 มล.', unit: 'tube', covers: 3.5, priceThb: 109, source: 'SikaBond-234 เส้นกาว 14 ม./หลอด เดินห่าง 25 ซม.' },
+  { kind: 'primer', name: 'สีรองพื้นปูนใหม่ 1 แกลลอน', unit: 'can', covers: 30, priceThb: 290, source: 'HomePro 1148002: 30 ตร.ม./แกลลอน' },
 ];
 
 export const brands: Brand[] = [
@@ -259,8 +267,8 @@ const FELT = '#1d1c1b';
 
 /**
  * What else goes on inside walls (Tai 2026-12-19): made-up names; sizes, packing and prices from the fluted_panel,
- * marble_sheet, acoustic_panel, wallpaper and paint rows of data/reference_catalog.csv (the stucco's price a m² from
- * a 2019 baanlaesuan article, docs/research/2026-12-19-wall-tile-patterns.md §7).
+ * marble_sheet, acoustic_panel, wallpaper and paint rows of data/reference_catalog.csv (the loft plaster's set from a
+ * baanlaesuan article of 2022, docs/research/2026-12-19-wall-work-prices.md).
  */
 const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
   // ---- slats and grooved boards
@@ -305,6 +313,8 @@ const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
   ...([['linen', 'ลายผ้าลินิน', '#d8cbb5'], ['stripe', 'ลายทางเขียวหม่น', '#d9dcd2'], ['leaf', 'ใบไม้เลื้อย', '#324a40'], ['fan', 'เกล็ดทอง', '#2d3d4c']] as const).map(([m, name, base], i): Omit<Product, 'code' | 'usedOn'> => ({
     id: `e-roll-${m}`, materialType: 'wall-roll', brandId: 'e', name, look: 'plain',
     tile: { lengthMm: 10000, widthMm: ROLL_MM }, thicknessMm: 0.5, pcsPerBox: 1, m2PerBox: 5.2, pack: 'roll',
+    // whole rolls leave enough over for a repair: no roll more on top
+    rules: { sparePercent: 0 },
     priceThb: i < 2 ? 1659 : 1900, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
     texture: { kind: 'cement', base, spread: 0.02 }, maps: wallMaps(m, ROLL_MM),
   })),
@@ -316,9 +326,9 @@ const wallFinishes: Omit<Product, 'code' | 'usedOn'>[] = [
     texture: { kind: 'cement', base, spread: 0 }, maps: wallMaps(`paint-${m}`, 700),
   })),
   {
-    id: 'd-coat-loft', materialType: 'wall-coat', brandId: 'd', name: 'ปูนลอฟต์', look: 'plain',
-    tile: { lengthMm: 1000, widthMm: 1000 }, thicknessMm: 2, pcsPerBox: 1, m2PerBox: 1, pack: 'can',
-    priceThb: 500, priceUnit: 'm2', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
+    id: 'd-coat-loft', materialType: 'wall-plaster', brandId: 'd', name: 'ปูนลอฟต์', look: 'plain',
+    tile: { lengthMm: 1000, widthMm: 1000 }, thicknessMm: 2, pcsPerBox: 13, m2PerBox: 13, pack: 'set',
+    priceThb: 2290, priceUnit: 'box', rectified: true, finish: 'matte', faces: 1, recommendedJointMm: 0,
     texture: { kind: 'cement', base: '#a19d96', spread: 0.2 }, maps: realMaps('plain/warm-cement', 2400),
   },
 ];
@@ -346,6 +356,6 @@ export const demoCatalog: Catalog = {
   },
   brands,
   products,
-  supplies: { accessories: acc(250, 60, 149), groutColors: grout },
+  supplies: { accessories: acc(250, 60, 149), groutColors: grout, walls: wallSupplies },
   formulas: Object.fromEntries(MATERIAL_TYPES.map((t) => [t.id, t.formula])),
 };

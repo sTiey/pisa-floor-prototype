@@ -1,17 +1,19 @@
 import { LoaderCircle, PhoneCall, Printer, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { brandOf, catalog } from '../catalog/active';
+import { brandOf, catalog, rulesOf } from '../catalog/active';
 import { bbox } from '../engine/geometry';
 import type { Layout } from '../engine/types';
-import { transitions, type FloorGroup } from '../plan/floors';
+import { sameFinish, transitions, type FloorGroup } from '../plan/floors';
 import { edgeGeom } from '../plan/poly';
-import type { PlanQuote } from '../plan/quote';
+import { wallLabor, type PlanQuote } from '../plan/quote';
 import type { Plan } from '../plan/types';
+import { wallFaces } from '../plan/walls';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
 import { PISA_LOGO_ON_NAVY } from './brand';
 import { hand, quotePdf } from './quotePdf';
-import { accessoryName, groutName, productOf, seenDate } from './SummaryStep';
+import { accessoryName, groutName, materialsName, productOf, seenDate, TILING } from './SummaryStep';
+import { cardsOf } from './wallCards';
 
 /** The quote page's width (styles.css .quote-sheet): the page as printed, zoomed down to fit a phone. */
 const SHEET_PX = 860;
@@ -24,6 +26,8 @@ export interface QuoteShots {
   floors: Record<string, string>;
   /** Each tiled room on its own (by room id), as the whole unit's picture is made. */
   rooms: Record<string, string>;
+  /** Each finish on a room's walls, looked straight at (by its set's key). */
+  walls: Record<string, string>;
 }
 
 /**
@@ -205,14 +209,28 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
   const { shop } = catalog();
   const areaOf = (id: string) => pq.rooms.find((r) => r.roomId === id)?.areaM2 ?? 0;
   const roomName = (id: string) => plan.rooms.find((r) => r.id === id)?.name ?? '';
-  const tiledRooms = pq.rooms.filter((r) => r.finish);
-  const tiledArea = tiledRooms.reduce((t, r) => t + r.areaM2, 0);
+  const wallsOf = (id: string) => pq.walls.filter((w) => w.roomId === id);
+  const tiledRooms = pq.rooms.filter((r) => r.finish || wallsOf(r.roomId).length);
+  const tiledArea = tiledRooms.reduce((t, r) => t + (r.finish ? r.areaM2 : 0), 0);
+  const wallArea = pq.walls.reduce((t, w) => t + w.areaM2, 0);
+  // a finish on the walls of several rooms is one card
+  const wallCards = pq.walls.reduce<PlanQuote['walls'][]>((cards, w) => {
+    const c = cards.find(([x]) => sameFinish(x.finish, w.finish));
+    if (c) c.push(w);
+    else cards.push([w]);
+    return cards;
+  }, []);
+  /** Walls as one sees them: the halves of a split side are one. */
+  const sidesOf = (w: PlanQuote['walls'][number]) => {
+    const r = plan.rooms.find((x) => x.id === w.roomId);
+    return r ? wallFaces(plan, r).filter((f) => f.edges.some((e) => w.edges.includes(e))).length : 0;
+  };
   const swatch = (productId: string) => {
     const p = productOf(productId);
     return p.texture.kind === 'wood' ? p.texture.light : p.texture.base;
   };
   const parts: [string, number][] = [
-    [T.blocks.materials, pq.totals.materials],
+    [materialsName(pq), pq.totals.materials],
     [T.blocks.supplies, pq.totals.supplies],
     [T.blocks.labor, pq.totals.labor],
   ];
@@ -250,7 +268,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
               ))}
             </p>
             <p>
-              {T.q.rooms} {fmt(tiledArea)} {T.units.m2}
+              {wallArea > 0 ? T.walls.floorAnd(fmt(tiledArea), fmt(wallArea)) : `${T.q.rooms} ${fmt(tiledArea)} ${T.units.m2}`}
             </p>
           </div>
           <div className="quote-answer-sum">
@@ -271,13 +289,20 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
         {shots.hero && <img src={shots.hero} alt={T.viewRoom} className="quote-hero" />}
         <Lookbook
           rooms={pq.rooms
-            .filter((r) => r.finish && shots.rooms[r.roomId])
-            .map((r) => ({ id: r.roomId, src: shots.rooms[r.roomId], name: r.name, tile: productOf(r.finish!.productId).name, areaM2: r.areaM2 }))}
+            .filter((r) => shots.rooms[r.roomId])
+            .map((r) => ({
+              id: r.roomId,
+              src: shots.rooms[r.roomId],
+              name: r.name,
+              // a floor left bare: what its walls have
+              tile: productOf((r.finish ?? wallsOf(r.roomId)[0].finish).productId).name,
+              areaM2: r.finish ? r.areaM2 : wallsOf(r.roomId).reduce((t, w) => t + w.areaM2, 0),
+            }))}
           views={shots.views}
         />
 
         <section className="quote-section quote-tiles">
-          <h2>{T.chosenTiles}</h2>
+          <h2>{wallCards.length ? T.walls.chosen : T.chosenTiles}</h2>
           {props.floors.map(({ group }) => {
             const p = productOf(group.finish.productId);
             const shot = shots.floors[group.key];
@@ -319,6 +344,47 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
               </div>
             );
           })}
+          {wallCards.map((sets) => {
+            const { finish: f, kind, key } = sets[0], p = productOf(f.productId);
+            const shot = sets.map((w) => shots.walls[w.key]).find(Boolean);
+            const bought = pq.materials.find((m) => m.productId === p.id);
+            const way = cardsOf(p, rulesOf(p).patterns).find((c) => c.pattern === f.pattern && c.dir === f.dir)?.label;
+            const grout = kind === 'tile' ? groutName(f.groutId) : '';
+            const rows: [string, string][] = [
+              ...(kind === 'coat' ? [] : [[T.q.size, T.sizeCm(p.tile.lengthMm, p.tile.widthMm)] as [string, string]]),
+              [T.q.surface, T.finish[p.finish]],
+              ...(way ? [[kind === 'tile' ? T.q.pattern : T.q.way, way] as [string, string]] : []),
+              ...(grout ? [[T.q.grout, T.q.groutValue(grout, fmt(f.jointMm, 0))] as [string, string]] : []),
+              [T.q.where, sets.map((w) => `${roomName(w.roomId)} (${T.walls.sides(sidesOf(w))})`).join(', ')],
+              [T.walls.area, `${fmt(sets.reduce((t, w) => t + w.areaM2, 0))} ${T.units.m2}`],
+            ];
+            return (
+              <div key={key} className="quote-tile">
+                {shot ? <img src={shot} alt={p.name} /> : <span className="quote-tile-pic" style={{ backgroundColor: swatch(p.id) }} />}
+                <div className="quote-tile-text">
+                  <p className="quote-tile-brand">{brandOf(p).name}</p>
+                  <h3>{p.name}</h3>
+                  <dl>
+                    {rows.map(([k, v]) => (
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                      </div>
+                    ))}
+                    {bought && (
+                      <div className="quote-tile-price">
+                        <dt>{T.q.qty}</dt>
+                        <dd>
+                          {bought.qty} {T.units[bought.unit]}
+                          <b className="num">{T.baht(bought.costThb)}</b>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              </div>
+            );
+          })}
         </section>
 
         <section className="quote-section">
@@ -326,7 +392,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
           <div className="quote-planwrap">
             <PlanSvg plan={plan} floors={props.floors} areaM2={Object.fromEntries(pq.rooms.map((r) => [r.roomId, r.areaM2]))} />
             <ul className="quote-roomlist">
-              {pq.rooms.map((r) => (
+              {pq.rooms.flatMap((r) => [
                 <li key={r.roomId}>
                   <i style={r.finish ? { backgroundColor: swatch(r.finish.productId) } : undefined} />
                   <span>
@@ -334,8 +400,21 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
                     <small>{r.finish ? productOf(r.finish.productId).name : T.notTiled}</small>
                   </span>
                   <span className="num">{r.finish ? `${fmt(r.areaM2)} ${T.units.m2}` : ''}</span>
-                </li>
-              ))}
+                </li>,
+                ...wallsOf(r.roomId).map((w) => (
+                  <li key={w.key} className="quote-roomlist-wall">
+                    <i style={{ backgroundColor: swatch(w.finish.productId) }} />
+                    <span>
+                      <small>
+                        {T.walls.short} · {productOf(w.finish.productId).name}
+                      </small>
+                    </span>
+                    <span className="num">
+                      {fmt(w.areaM2)} {T.units.m2}
+                    </span>
+                  </li>
+                )),
+              ])}
               <li className="quote-roomlist-key">
                 <i className="hatch" />
                 <span>
@@ -351,13 +430,15 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
           <div className="quote-lines">
             <div className="quote-lines-group">
               <h3>
-                <span>{T.blocks.materials}</span>
+                <span>{materialsName(pq)}</span>
                 <b className="num">{T.baht(pq.totals.materials)}</b>
               </h3>
               {pq.materials.map((m) => (
                 <p key={m.productId}>
                   <span>{productOf(m.productId).name}</span>
-                  <span className="qty">{T.boxes(m.qty)}</span>
+                  <span className="qty">
+                    {m.qty} {T.units[m.unit]}
+                  </span>
                   <span className="num">{T.baht(m.costThb)}</span>
                 </p>
               ))}
@@ -386,17 +467,21 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
                 <b className="num">{T.baht(pq.totals.labor)}</b>
               </h3>
               {pq.rooms
+                .map((r) => ({ ...r, floorLines: r.labor.length, labor: [...r.labor, ...wallLabor(pq, r.roomId)] }))
                 .filter((r) => r.labor.length > 0)
                 .map((r) => (
                   <div key={r.roomId} className="quote-lines-room">
                     <p className="quote-lines-roomhead">
                       <span>{r.name}</span>
-                      <span className="qty">{T.area(fmt(r.areaM2))}</span>
+                      <span className="qty">{r.finish ? T.area(fmt(r.areaM2)) : ''}</span>
                       <span className="num">{T.baht(r.labor.reduce((t, l) => t + l.costThb, 0))}</span>
                     </p>
-                    {r.labor.map((l) => (
-                      <p key={l.id} className="sub">
-                        <span>{T.labor[l.id]}</span>
+                    {r.labor.map((l, i) => (
+                      <p key={i} className="sub">
+                        <span>
+                          {T.labor[l.id]}
+                          {i >= r.floorLines && TILING.has(l.id) && ` · ${T.walls.short}`}
+                        </span>
                         <span className="qty">
                           {fmt(l.qty, l.unit === 'm' ? 1 : 2)} {T.units[l.unit]}
                         </span>
@@ -405,15 +490,13 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
                     ))}
                   </div>
                 ))}
-              {pq.labor
-                .filter((l) => l.id === 'minimum')
-                .map((l) => (
-                  <p key={l.id}>
-                    <span>{T.labor[l.id]}</span>
-                    <span className="qty" />
-                    <span className="num">{T.baht(l.costThb)}</span>
-                  </p>
-                ))}
+              {pq.jobLabor.map((l) => (
+                <p key={l.id}>
+                  <span>{T.labor[l.id]}</span>
+                  <span className="qty">{l.unit === 'roll' ? `${l.qty} ${T.units.roll}` : ''}</span>
+                  <span className="num">{T.baht(l.costThb)}</span>
+                </p>
+              ))}
             </div>
           </div>
           <div className="quote-total">
@@ -435,6 +518,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
 
         <footer className="quote-notes">
           <p>{T.priceNote}</p>
+          {pq.walls.length > 0 && <p>{T.walls.note}</p>}
           <p>{T.simulatedNote}</p>
           <p>
             {T.sourcesTitle}{' '}

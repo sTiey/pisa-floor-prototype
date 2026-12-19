@@ -3,7 +3,7 @@ import { products } from './demo';
 import { validateProduct } from './validate';
 
 // (the other wall finishes are the demo's only until they have a formula of their own: plan Task 7)
-const ctx = { typeIds: ['ceramic', 'wall-ceramic', 'wall-slat', 'wall-sheet', 'wall-roll', 'wall-coat'] };
+const ctx = { typeIds: ['ceramic', 'wall-ceramic', 'wall-slat', 'wall-sheet', 'wall-roll', 'wall-coat', 'wall-plaster'] };
 
 describe('validateProduct', () => {
   test('every demo product passes', () => {

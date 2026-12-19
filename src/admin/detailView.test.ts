@@ -9,7 +9,7 @@ describe("a product's own page, in words", () => {
   test("the shop's spare % for the product's kind: its own figure, else the platform's", () => {
     expect(shopSpare(page({} as FormulaPage['overrides']), 'ceramic')).toBe(5);
     expect(shopSpare(page({ ceramic: { sparePercent: 8 } } as FormulaPage['overrides']), 'ceramic')).toBe(8);
-    expect(shopSpare(page({} as FormulaPage['overrides']), 'wall-ceramic')).toBe(15);
+    expect(shopSpare(page({} as FormulaPage['overrides']), 'wall-ceramic')).toBe(5);
   });
 
   test('no formulas (a staff member may not read them): no figure', () => {

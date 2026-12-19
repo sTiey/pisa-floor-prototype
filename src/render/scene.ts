@@ -1162,7 +1162,7 @@ export class FloorScene {
    * stand, so the other rooms keep their walls. Looking down from above, or with the walls switched off,
    * every wall is a low line. Heights ease towards their target; true while moving.
    */
-  private updateWalls(everyRoom = false): boolean {
+  private updateWalls(everyRoom = false, own?: { poly: Polygon; walls: Set<number> }): boolean {
     if (!this.walls.length) return false;
     const cam = { x: this.camera.position.x * 1000, y: -this.camera.position.z * 1000 };
     const camH = this.camera.position.y * 1000;
@@ -1172,6 +1172,7 @@ export class FloorScene {
     const room = this.roomFloors.find((f) => f.poly === mine) ?? lookedAt(tgt, this.roomFloors);
     // (the whole room picked: the near walls still step down, or they would hide the far ones)
     const keep = new Set((this.faceView ? this.picked : []).flatMap((f) => piecesOf(f, this.walls).map((p) => p.wall)));
+    const ownFloor = own && this.roomFloors.find((f) => f.poly === own.poly);
     const topDown = this.controls.getPolarAngle() < 0.35;
     const now = performance.now();
     const k = Math.min(1, (now - this.wallClock) / 140);
@@ -1180,7 +1181,8 @@ export class FloorScene {
     for (const [i, w] of this.walls.entries()) {
       const seenOutside = w.outside && (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y > 50;
       // (the whole unit's still: in the way of any room's floor, not just the one looked at)
-      const inTheWay = seenOutside || (everyRoom ? this.roomFloors.some((f) => hides(w.a, w.b, w.y1 * 1000, cam, camH, f.floor)) : !!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
+      // (a room's still: the finish on its own walls is the picture: those step down only out of its own way)
+      const inTheWay = seenOutside || (ownFloor && own.walls.has(i) ? hides(w.a, w.b, w.y1 * 1000, cam, camH, ownFloor.floor) : everyRoom ? this.roomFloors.some((f) => hides(w.a, w.b, w.y1 * 1000, cam, camH, f.floor)) : !!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
       const goal = !this.wallsUp ? WALL_DOWN_H : topDown || (inTheWay && !keep.has(i)) ? WALL_CUT_H : w.y1;
       const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
       if (h !== w.h) moving = true;
@@ -2479,13 +2481,13 @@ export class FloorScene {
    * (the quote page covers it), labels, arrows and walls hidden, each close-up at its own product's
    * exposure; then all put back as it was.
    */
-  async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[]): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string> }> {
+  async shots(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], faces: { key: string; face: WallFace }[] = []): Promise<{ hero: string | null; views: string[]; floors: Record<string, string>; rooms: Record<string, string>; walls: Record<string, string> }> {
     // the light thrown back round the rooms looked at first: taken before it, the walls came out dark,
     // each downlight a bright scallop on them
     if (this.probeStale) await this.bakeProbe();
     while (this.probeBaking) await new Promise((r) => setTimeout(r, 30));
     const W = this.host.clientWidth, H = this.host.clientHeight;
-    if (!W || !H || !this.corners.length || !this.plan) return { hero: null, views: [], floors: {}, rooms: {} };
+    if (!W || !H || !this.corners.length || !this.plan) return { hero: null, views: [], floors: {}, rooms: {}, walls: {} };
     const keep = { p: this.camera.position.clone(), t: this.controls.target.clone(), o: this.offsetY };
     const exposure = this.renderer.toneMappingExposure;
     const range = [this.controls.minDistance, this.controls.maxDistance];
@@ -2523,13 +2525,14 @@ export class FloorScene {
     const gridShown = this.grid.mesh.visible;
     this.grid.mesh.visible = false;
 
-    const view = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir = VIEW_DIR.room, everyRoom = false) => {
-      const f = fitView(box, { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir, insets: { top: 0, bottom: 0 }, marginM });
+    const view = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir = VIEW_DIR.room, everyRoom = false, own?: { poly: Polygon; walls: Set<number> }, tall = false) => {
+      // walls with a finish on them: fitted to their tops, not the floor alone (they ran out of the picture)
+      const f = fitView(box, { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, dir, insets: { top: 0, bottom: 0 }, marginM, ...(tall ? { solid: this.roomSolid([{ x: box.minX, y: box.minY }, { x: box.maxX, y: box.maxY }]) } : {}) });
       this.apply({ p: f.position, t: f.target, o: 0 });
       // the walls straight to where this view puts them (no easing)
       for (let i = 0; i < 3; i++) {
         this.wallClock = -1e9;
-        this.updateWalls(everyRoom);
+        this.updateWalls(everyRoom, own);
       }
       this.aoLevel = 0;
     };
@@ -2581,11 +2584,11 @@ export class FloorScene {
       this.camera.fov = f;
       this.camera.updateProjectionMatrix();
     };
-    const shoot = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir: THREE.Vector3, everyRoom: boolean, pts: () => { x: number; y: number }[]) => {
+    const shoot = (box: { minX: number; minY: number; maxX: number; maxY: number }, marginM: number, dir: THREE.Vector3, everyRoom: boolean, pts: () => { x: number; y: number }[], own?: { poly: Polygon; walls: Set<number> }, tall = false) => {
       setFov(fov0);
       let rect: ReturnType<typeof frame> = null;
       for (let i = 0; i < 4; i++) {
-        view(box, marginM, dir, everyRoom);
+        view(box, marginM, dir, everyRoom, own, tall);
         rect = frame(pts());
         if (!rect || i === 3) break;
         const want = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(EYE_VFOV / 2)) * H) / rect.h));
@@ -2603,32 +2606,55 @@ export class FloorScene {
     setFov(HERO_FOV);
     const heroUp = THREE.MathUtils.degToRad(HERO_ELEV_DEG);
     const heroDir = new THREE.Vector3(VIEW_DIR.room.x, 0, VIEW_DIR.room.z).normalize().multiplyScalar(Math.cos(heroUp)).setY(Math.sin(heroUp));
-    view(bbox(this.corners), 0.6, heroDir, true);
+    const finished = this.plan.rooms.some((r) => r.walls?.length);
+    view(bbox(this.corners), 0.6, heroDir, true, undefined, finished);
     const heroRect = frame(unitOnScreen());
     const hero = heroRect ? this.cutFrom(this.still(), heroRect, 1600, 'image/jpeg') : null;
     // the unit from the other corners too (Tai 2026-12-10: several views): turned a quarter each way
     const views: string[] = [];
     for (const deg of [90, -90]) {
       const dir = VIEW_DIR.room.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
-      const rect = shoot(bbox(this.corners), 0.6, dir, true, () => unitOnScreen());
+      const rect = shoot(bbox(this.corners), 0.6, dir, true, () => unitOnScreen(), undefined, finished);
       if (rect) views.push(this.cutFrom(this.still(), rect, 1100, 'image/jpeg'));
     }
 
     // each room on its own: framed on it, its walls out of the way
     const rooms: Record<string, string> = {};
     for (const r of this.plan.rooms) {
-      if (!r.finish || r.noTile) continue;
+      if ((!r.finish || r.noTile) && !r.walls?.length) continue;
+      const done = r.walls?.length ? wallFaces(this.plan, r).filter((f) => r.walls!.some((w) => f.edges.includes(w.edge))) : [];
+      const own = done.length ? { poly: r.poly, walls: new Set(done.flatMap((f) => piecesOf(f, this.walls).map((p) => p.wall))) } : undefined;
       // a small room (a bathroom) seen from a little further: framed tight it was all walls
       const b = bbox(r.poly);
       const side = Math.min(b.maxX - b.minX, b.maxY - b.minY) / 1000;
       // and from higher up, the smaller the room the steeper: the walls standing round it took the picture
-      const flat = new THREE.Vector3(VIEW_DIR.room.x, 0, VIEW_DIR.room.z).normalize();
+      const flat = this.wallsWay(r.id, new THREE.Vector3(VIEW_DIR.room.x, 0, VIEW_DIR.room.z).normalize());
       // (Tai 2026-12-10: 62/52 looked down too steeply) and any wall in the way of any room's floor cut low,
       // as in the whole unit's pictures: a small room's neighbour's wall stood tall over half its picture
       const up = THREE.MathUtils.degToRad(side < 2.5 ? ROOM_SHOT_ELEV_DEG.small : ROOM_SHOT_ELEV_DEG.room);
-      const rect = shoot(b, side < 2.5 ? 0.7 : 0.5, flat.multiplyScalar(Math.cos(up)).setY(Math.sin(up)), true, () => onScreen(r.poly, ROOM_SHOT_WALL_M));
+      const rect = shoot(b, side < 2.5 ? 0.7 : 0.5, flat.multiplyScalar(Math.cos(up)).setY(Math.sin(up)), true, () => onScreen(r.poly, own ? WALL_H : ROOM_SHOT_WALL_M), own, !!own);
       if (rect) rooms[r.id] = this.cutFrom(this.still(), rect, 1100, 'image/jpeg');
     }
+
+    // each finish on the walls, its wall looked straight at from inside the room, as the wall step shows it
+    const wallPics: Record<string, string> = {};
+    const step = { picked: this.picked, faceView: this.faceView, span: this.wallSpan };
+    setFov(fov0);
+    this.faceView = true;
+    this.wallSpan = 0;
+    for (const { key, face } of faces) {
+      this.picked = [face];
+      const f = this.fitWall(face, { fovDeg: this.camera.fov, aspect: W / H, heightPx: H, insets: { top: 0, bottom: 0 } });
+      this.apply({ p: f.position, t: f.target, o: 0 });
+      for (let i = 0; i < 3; i++) {
+        this.wallClock = -1e9;
+        this.updateWalls();
+      }
+      this.aoLevel = 0;
+      const rect = frame(onScreen([face.a, face.b]));
+      if (rect) wallPics[key] = this.cutFrom(this.still(), rect, 900, 'image/jpeg');
+    }
+    Object.assign(this, { picked: step.picked, faceView: step.faceView, wallSpan: step.span });
 
     setFov(fov0);
     this.aoGroup.remove(base);
@@ -2664,9 +2690,19 @@ export class FloorScene {
     this.wallClock = -1e9;
     this.updateWalls();
     this.dirty = true;
-    return { hero, views, floors, rooms };
+    return { hero, views, floors, rooms, walls: wallPics };
   }
 
+
+  /** The way to look into a room (along the floor, from the room to the eye): as given, or turned a quarter or two to face most of its walls' finish. */
+  private wallsWay(roomId: string, usual: THREE.Vector3): THREE.Vector3 {
+    const room = this.plan?.rooms.find((r) => r.id === roomId);
+    if (!room?.walls?.length) return usual;
+    const done = wallFaces(this.plan!, room).filter((f) => room.walls!.some((w) => f.edges.includes(w.edge)));
+    const seen = (d: THREE.Vector3) => done.reduce((s, f) => s + Math.max(0, -(f.normal.x * d.x - f.normal.y * d.z)) * f.len, 0);
+    const ways = [0, 90, -90, 180].map((deg) => usual.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg)));
+    return ways.reduce((a, b) => (seen(b) > seen(a) * 1.05 ? b : a));
+  }
 
   /** The floor close-ups (the quote's detail pictures, the shop's tiles): each sample laid and shot the same way. */
   private closeUpPass(samples: { key: string; region: FloorRegion; layout: Layout; product: Product; groutHex: string }[], exposure: number, W: number, H: number, maxPx = 900, aspect = 4 / 3): Record<string, string> {

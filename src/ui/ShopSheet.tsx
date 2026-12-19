@@ -498,7 +498,7 @@ export function ShopSheet(props: {
             </b>
             {boxes > 0 && on === 'floor' && <span className="shop-room">{T.shop.forRoom(boxes, T.baht(boxes * pricePerBox(p)))}</span>}
             <div className="shop-facts">
-              <span>{wallKindOf(p) === 'tile' ? T.shop.boxHolds(p.pcsPerBox, p.m2PerBox) : T.walls.covers(String(p.m2PerBox))}</span>
+              <span>{wallKindOf(p) === 'tile' ? T.shop.boxHolds(p.pcsPerBox, p.m2PerBox) : p.materialType === 'wall-coat' ? T.walls.coverCoat(String(p.m2PerBox)) : T.walls.covers(String(p.m2PerBox))}</span>
               {wallKindOf(p) !== 'coat' && <span>{T.sizeCm(p.tile.lengthMm, p.tile.widthMm)}</span>}
               <span>{T.finish[p.finish]}</span>
               {!isSkin(wallKindOf(p)) && <span>{T.shop.thick(p.thicknessMm)}</span>}

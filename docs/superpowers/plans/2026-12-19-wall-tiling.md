@@ -135,8 +135,8 @@ setWallPick(roomId: string | null, edges: number[], face: boolean): void   // or
 ### Task 7: Price and quote
 
 **Files:** `plan/quote.ts` + test, `catalog/types.ts`, `ui/{SummaryStep,QuotePage}.tsx`, `render/scene.ts` (stills)
-- [ ] Tests: wall labour from the `wall-ceramic` set even for a floor tile · adhesive regardless of `floorState` · no skirting on a side tiled from the floor, kept on one tiled higher, none in a wet room · trim = outside corners + top edges, whole 2 m lengths · offcuts shared across a set, boxes with the floor's same product · a plan with no wall tile equals today's quote (`toEqual` against the quote before)
-- [ ] Price sheet block per set, quote cards/rows/plan lines/notes, room stills from the side showing most wall tile; commit
+- [x] Tests: wall labour from the `wall-ceramic` set even for a floor tile · adhesive regardless of `floorState` · no skirting on a side tiled from the floor, kept on one tiled higher, none in a wet room · trim = outside corners + top edges, whole 2 m lengths · offcuts shared across a set, boxes with the floor's same product · a plan with no wall tile equals today's quote (`toEqual` against the quote before)
+- [x] Price sheet block per set, quote cards/rows/plan lines/notes, room stills from the side showing most wall tile; commit
 
 ### Task 8: Shops and back office
 

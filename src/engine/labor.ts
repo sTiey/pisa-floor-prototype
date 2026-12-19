@@ -36,12 +36,12 @@ export const LABOR_RATES = {
 export type LaborKey = keyof typeof LABOR_RATES;
 
 /** `minimum`: the shop's minimum charge for a job, topping the labour up to it (plan/quote.ts). */
-export type LaborId = LaborKey | 'lay' | 'minimum';
+export type LaborId = LaborKey | 'lay' | 'minimum' | 'slat' | 'sheet' | 'paint' | 'plaster' | 'paper';
 
 export interface LaborLine {
   id: LaborId;
   qty: number;
-  unit: 'm2' | 'm' | 'job';
+  unit: 'm2' | 'm' | 'job' | 'roll';
   rateThb: number;
   costThb: number;
   source: string;

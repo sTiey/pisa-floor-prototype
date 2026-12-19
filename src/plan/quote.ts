@@ -11,10 +11,11 @@ import { roomAreaMm2 } from './poly';
 import { roomShares, roomSkirtingMm, type FloorGroup } from './floors';
 import { mergedLayout, type StairFloor } from './stairs';
 import type { Plan } from './types';
+import { coveredFootMm, wallWork, type LaidWall, type WallQuote } from './wallQuote';
 
 /*
  * One quote for the whole unit: tiles, adhesive and grout bought together per product; labour worked
- * out room by room, each on its own existing floor and wet or dry.
+ * out room by room, each on its own existing floor and wet or dry. The walls (wallQuote.ts) join the same buying.
  */
 
 export interface RoomQuote {
@@ -39,14 +40,22 @@ export interface PlanQuote {
   rooms: RoomQuote[];
   /** One floor laid in one go (its own counts and waste). */
   floors: { key: string; quote: Quote }[];
+  /** The walls, a room's with one finish together, in the rooms' order. */
+  walls: WallQuote[];
   materials: (QuoteLine & { productId: string })[];
   /** Per accessory of the shop; grout per colour too. */
   supplies: SupplyLine[];
+  /** All of it: the rooms', their walls' and the job's. */
   labor: LaborLine[];
+  /** Charged on the whole job: hanging wallpaper, the top-up to the shop's minimum. */
+  jobLabor: LaborLine[];
   totals: { materials: number; supplies: number; labor: number; all: number };
   boxesByProduct: Record<string, number>;
   vatIncluded: boolean;
 }
+
+/** The work of a room's walls, every finish on them. */
+export const wallLabor = (q: PlanQuote, roomId: string): LaborLine[] => q.walls.filter((w) => w.roomId === roomId).flatMap((w) => w.labor);
 
 export type SupplyLine = QuoteLine & { groutId?: string };
 
@@ -60,7 +69,7 @@ const sum = (l: { costThb: number }[]) => l.reduce((s, x) => s + x.costThb, 0);
 const ctxOf = (p: Product): QuoteContext => ({ formula: formulaOf(p), supplies: catalog().supplies, vatIncluded: catalog().shop.vatIncluded });
 const needsAdhesive = (floor: string) => floor !== 'uneven' && floor !== 'remove';
 
-export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] = []): PlanQuote {
+export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] = [], walls: LaidWall[] = []): PlanQuote {
   const rooms: RoomQuote[] = [];
   const floorQuotes: PlanQuote['floors'] = [];
   const tilesByProduct = new Map<string, number>();
@@ -75,7 +84,11 @@ export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] =
     const f = group.finish;
     const product = productOf(f.productId);
     const o = { jointMm: f.jointMm, sparePercent: f.sparePercent, pattern: f.pattern, angleDeg };
-    const q = quoteFromLayout(group.region, layout, product, ctxOf(product), { floor: 'flat', wet: false }, o);
+    // no skirting along a wall tiled or boarded from the floor
+    const skirtingOf = (id: string) => Math.max(0, roomSkirtingMm(plan, id) - coveredFootMm(walls, id));
+    const bare = group.roomIds.reduce((s, id) => s + roomSkirtingMm(plan, id) - skirtingOf(id), 0);
+    const region = bare > 0 ? { ...group.region, skirtingMm: Math.max(0, group.region.skirtingMm - bare) } : group.region;
+    const q = quoteFromLayout(region, layout, product, ctxOf(product), { floor: 'flat', wet: false }, o);
     floorQuotes.push({ key: group.key, quote: q });
     tilesByProduct.set(product.id, (tilesByProduct.get(product.id) ?? 0) + (q.count?.totalTiles ?? 0));
     const shares = roomShares(group, layout, plan);
@@ -87,7 +100,7 @@ export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] =
       const floor = r.site.floor ?? plan.floorState;
       const areaM2 = laid > 0 ? ((shares.get(id)?.areaMm2 ?? 0) / laid) * (group.region.areaMm2 / 1e6) : 0;
       if (needsAdhesive(floor)) adhesiveM2 += areaM2;
-      const skirtingMm = roomSkirtingMm(plan, id);
+      const skirtingMm = skirtingOf(id);
       const labor = estimateLabor({
         areaM2,
         perimeterM: [r.poly, ...(r.holes ?? [])].reduce((t, q) => t + polygonPerimeterM(q), 0),
@@ -133,25 +146,41 @@ export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] =
   const at = (q: RoomQuote) => plan.rooms.findIndex((r) => r.id === (q.stairIn ?? q.roomId)) + (q.stairIn ? 0.5 : 0);
   rooms.sort((a, b) => at(a) - at(b));
 
+  const onWalls = wallWork(plan, walls);
+  onWalls.sets.sort((a, b) => plan.rooms.findIndex((r) => r.id === a.roomId) - plan.rooms.findIndex((r) => r.id === b.roomId));
+  onWalls.supplies.forEach(addSupply);
+  const coverByProduct = new Map<string, number>();
+  for (const { finish: { productId: id }, count, coverM2 = 0 } of onWalls.sets)
+    if (count) tilesByProduct.set(id, (tilesByProduct.get(id) ?? 0) + count.totalTiles);
+    else coverByProduct.set(id, (coverByProduct.get(id) ?? 0) + coverM2);
+
   const boxesByProduct: Record<string, number> = {};
   const materials: PlanQuote['materials'] = [];
-  for (const [id, tiles] of tilesByProduct) {
+  const bought = [
+    ...[...tilesByProduct].map(([id, tiles]) => ({ id, boxes: boxesFor(tiles, productOf(id)).boxes })),
+    ...[...coverByProduct].map(([id, m2]) => ({ id, boxes: Math.ceil(m2 / productOf(id).m2PerBox - 1e-9) })),
+  ];
+  for (const { id, boxes } of bought) {
     const product = productOf(id);
-    const boxes = boxesFor(tiles, product).boxes;
     const price = product.priceUnit === 'box' ? product.priceThb : product.priceThb * product.m2PerBox;
     boxesByProduct[id] = boxes;
-    materials.push({ id: 'tiles', productId: id, qty: boxes, unit: 'box', priceThb: price, costThb: boxes * price, estimate: false });
+    materials.push({ id: 'tiles', productId: id, qty: boxes, unit: product.pack ?? 'box', priceThb: price, costThb: boxes * price, estimate: false });
   }
   const supplyLines = [...supplies.values()];
-  const labor = rooms.flatMap((r) => r.labor);
+  const jobLabor = onWalls.jobLabor;
+  const labor = [...rooms.flatMap((r) => r.labor), ...onWalls.sets.flatMap((s) => s.labor), ...jobLabor];
   // the shop's terms on the whole job: labour topped up to its minimum, delivery until it is free (engine/terms.ts)
   const { shop } = catalog();
   const job = jobTerms(sum(labor), materials.length ? sum(materials) + sum(supplyLines) : 0, shop.terms);
-  if (job.minimumTopThb > 0) labor.push({ id: 'minimum', qty: 1, unit: 'job', rateThb: job.minimumTopThb, costThb: job.minimumTopThb, source: T.shopRate(shop.name), seen: '' });
+  if (job.minimumTopThb > 0) {
+    const top: LaborLine = { id: 'minimum', qty: 1, unit: 'job', rateThb: job.minimumTopThb, costThb: job.minimumTopThb, source: T.shopRate(shop.name), seen: '' };
+    jobLabor.push(top);
+    labor.push(top);
+  }
   if (job.deliveryThb > 0) supplyLines.push({ id: 'delivery', qty: 1, unit: 'trip', priceThb: job.deliveryThb, costThb: job.deliveryThb, estimate: false });
   const totals = { materials: sum(materials), supplies: sum(supplyLines), labor: sum(labor), all: 0 };
   totals.all = totals.materials + totals.supplies + totals.labor;
-  return { rooms, floors: floorQuotes, materials, supplies: supplyLines, labor, totals, boxesByProduct, vatIncluded: catalog().shop.vatIncluded };
+  return { rooms, floors: floorQuotes, walls: onWalls.sets, materials, supplies: supplyLines, labor, jobLabor, totals, boxesByProduct, vatIncluded: catalog().shop.vatIncluded };
 }
 
 function polygonPerimeterM(p: { x: number; y: number }[]): number {

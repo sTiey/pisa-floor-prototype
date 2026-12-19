@@ -57,7 +57,7 @@ import { StepPill } from './ui/StepPill';
 import { ShopChip } from './ui/ShopChip';
 import { NOT_THE_VIEW, tapTarget } from './ui/tapTarget';
 import type { TapProbeState } from './dev/tapProbe';
-import { productOf, SummaryStep } from './ui/SummaryStep';
+import { materialsName, productOf, SummaryStep } from './ui/SummaryStep';
 import { Doorway, Stairs } from './ui/icons';
 import { ShopSheet } from './ui/ShopSheet';
 import { Viewer } from './ui/Viewer';
@@ -357,7 +357,7 @@ export default function App() {
       }),
     );
   }, [dPlan]);
-  const pq = useMemo(() => planQuote(dPlan, laid, laidStairs), [dPlan, laid, laidStairs]);
+  const pq = useMemo(() => planQuote(dPlan, laid, laidStairs, laidWalls), [dPlan, laid, laidStairs, laidWalls]);
 
   // ---- the selected room's finish
   const fin = room.finish;
@@ -1676,7 +1676,7 @@ export default function App() {
               </small>
             </div>
             <div className="row">
-              <span>{T.blocks.materials}</span>
+              <span>{materialsName(pq)}</span>
               <b className="num">{T.baht(pq.totals.materials)}</b>
             </div>
             <div className="row">
@@ -1742,6 +1742,7 @@ export default function App() {
             groups={groups}
             showCuts={showCuts}
             onShowCuts={setShowCuts}
+            onWallSpare={(roomId, edges, v) => updateRoom((r) => withWalls(r, r.walls?.map((w) => (edges.includes(w.edge) ? { ...w, finish: { ...w.finish, sparePercent: v } } : w))), roomId)}
             onSpare={(key, v) => {
               const g = groups.find((x) => x.key === key);
               commit({ ...plan, rooms: plan.rooms.map((r) => (g?.roomIds.includes(r.id) && r.finish ? { ...r, finish: { ...r.finish, sparePercent: v } } : r)) });
@@ -2141,8 +2142,10 @@ export default function App() {
               return { key: group.key, region, layout, product, groutHex };
             });
             const scene = sceneRef.current;
-            if (!scene) return setQuoteShot({ hero: null, views: [], floors: {}, rooms: {} });
-            void scene.shots(closeUps).then(setQuoteShot);
+            if (!scene) return setQuoteShot({ hero: null, views: [], floors: {}, rooms: {}, walls: {} });
+            // and each finish on a room's walls: the one of them with the most of it
+            const faces = pq.walls.map((s) => ({ key: s.key, face: laidWalls.filter((w) => s.edges.some((e) => w.part.face.edges.includes(e)) && w.part.face.roomId === s.roomId).reduce((a, b) => (b.part.region.areaMm2 > a.part.region.areaMm2 ? b : a)).part.face }));
+            void scene.shots(closeUps, faces).then(setQuoteShot);
           }}
         />
         </BarSwap>

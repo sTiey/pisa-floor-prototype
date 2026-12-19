@@ -13,10 +13,10 @@ describe('formula sets per material type', () => {
     expect(f.diagonalExtraWaste).toBe(5);
   });
 
-  test('wall tiles: 15% spare, laying 75 dearer than on a floor', () => {
+  test('wall tiles: 5% spare like a floor, laying 75 dearer than on a floor', () => {
     const t = type('wall-ceramic');
     expect(t.usedOn).toBe('wall');
-    expect(t.formula.sparePercent).toBe(15);
+    expect(t.formula.sparePercent).toBe(5);
     expect(t.formula.labor.layCeramic.thb).toBe(400);
     expect(t.formula.labor.grouting.thb).toBe(type('ceramic').formula.labor.grouting.thb);
   });

@@ -55,8 +55,9 @@ export const MATERIAL_TYPES: MaterialType[] = [
     usedOn: 'wall',
     formula: {
       ...CERAMIC,
-      // B-18 wall tiling: 15% (yotathai.com/unit-materials/7/7-39, 2026-12-12)
-      sparePercent: 15,
+      // for breakage only, as a floor's (Tai 2026-12-19): B-18's 15% for walls has the cuts in it, and those are
+      // counted from the tiles laid; adding them again ordered some 10% too many
+      sparePercent: 5,
       labor: {
         ...CERAMIC.labor,
         layPorcelainSmall: wallLay(CERAMIC.labor.layPorcelainSmall),

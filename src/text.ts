@@ -22,6 +22,16 @@ export const T = {
     toPattern: 'แพทเทิร์น', // the bar's button: the step's full name cut the room's name short at 360 px
     wallN: (n: number) => `ผนัง ${n}`,
     tiles: 'วัสดุผนัง',
+    // the price and the quote
+    short: 'ผนัง',
+    area: 'พื้นที่ผนัง',
+    buy: 'กระเบื้องและวัสดุผนัง',
+    chosen: 'วัสดุที่เลือก',
+    sides: (n: number) => `ผนัง ${n} ด้าน`,
+    floorAnd: (floor: string, walls: string) => `พื้น ${floor} ตร.ม. · ผนัง ${walls} ตร.ม.`,
+    coats: (n: number) => `ทา ${n} เที่ยว`,
+    coverCoat: (m2: string) => `ทาได้ ${m2} ตร.ม. ต่อเที่ยว`,
+    note: 'ราคางานผนังคิดบนผนังที่ฉาบเรียบแล้ว ไม่รวมรื้อหรือลอกของเดิม',
     covers: (m2: string) => `ครอบคลุม ${m2} ตร.ม.`,
     /** Sets of walls (one tile in one room) whose pattern is not set yet. */
     left: (n: number) => `เหลือ ${n} ชุด`,
@@ -193,6 +203,7 @@ export const T = {
     size: 'ขนาด',
     surface: 'ผิวหน้า',
     pattern: 'แพทเทิร์นกระเบื้อง',
+    way: 'แนวติดตั้ง',
     grout: 'ยาแนว',
     groutValue: (color: string, mm: string) => `สี${color} ${mm} มม.`,
     where: 'บริเวณปู',
@@ -223,7 +234,7 @@ export const T = {
   sizeCm: (l: number, w: number) => `${w / 10} × ${l / 10} ซม.`,
   perM2: '/ตร.ม.',
   perBox: '/กล่อง',
-  per: { box: '/กล่อง', pack: '/แพ็ก', sheet: '/แผ่น', roll: '/ม้วน', can: '/ถัง' } satisfies Record<PackUnit, string>,
+  per: { box: '/กล่อง', pack: '/แพ็ก', sheet: '/แผ่น', roll: '/ม้วน', can: '/ถัง', set: '/ชุด' } satisfies Record<PackUnit, string>,
   finish: { polished: 'ขัดเงา', gloss: 'ผิวมัน', matte: 'ผิวด้าน', structured: 'ผิวหยาบ' },
 
   // the tile shop (Tai 2026-12-08): look at the tiles; a brand is one filter, and has its own page
@@ -304,7 +315,7 @@ export const T = {
   waste: (p: string) => `เผื่อจากพื้นที่ห้อง ${p}%`,
   blocks: { materials: 'กระเบื้อง', supplies: 'วัสดุและอุปกรณ์ปู', labor: 'ค่าแรง (ประมาณ)' },
   // job, trip: not yet through the Gemini word round
-  units: { box: 'กล่อง', bag: 'ถุง', kg: 'กก.', piece: 'เส้น', m2: 'ตร.ม.', m: 'ม.', job: 'งาน', trip: 'เที่ยว' },
+  units: { box: 'กล่อง', bag: 'ถุง', kg: 'กก.', piece: 'เส้น', m2: 'ตร.ม.', m: 'ม.', job: 'งาน', trip: 'เที่ยว', pack: 'แพ็ก', sheet: 'แผ่น', roll: 'ม้วน', can: 'ถัง', set: 'ชุด', tube: 'หลอด' },
   delivery: 'ค่าส่ง',
   labor: {
     lay: 'ค่าปูกระเบื้อง',
@@ -321,6 +332,12 @@ export const T = {
     waterproof: 'ค่าแรงทากันซึม',
     waterproofMaterial: 'วัสดุกันซึม',
     skirting: 'ติดตั้งบัวพื้น',
+    // walls (2026-12-19, not yet through the Gemini word round)
+    slat: 'ค่าติดระแนง รวมกาว',
+    sheet: 'ค่าติดแผ่นผนัง',
+    paint: 'ค่าทาสี รวมรองพื้น',
+    plaster: 'ค่าฉาบปูนลอฟต์',
+    paper: 'ค่าติดวอลเปเปอร์ (เหมา)',
     minimum: 'ปรับเป็นค่าแรงขั้นต่ำ',
   } as Record<string, string>,
   estimateTag: 'ประมาณ',
