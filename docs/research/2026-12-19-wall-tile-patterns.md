@@ -88,3 +88,11 @@
 - [DS] https://www.diytileguy.com/subway-tile-installation/ · [DB] https://www.diytileguy.com/backsplash-tile-layout/ · [FH] https://www.finehomebuilding.com/project-guides/tiling/tile-backsplash-layout · [FH2] https://www.finehomebuilding.com/project-guides/tiling/tiling-bathroom-walls-layout
 - [BR] https://www.blockrenovation.com/guides/half-tiled-bathroom-walls-balancing-style-function
 - เปิดไม่ได้: Wazzadu 5140 (404) · ไทวัสดุ ขนาดร่อง (403) · Topps Tiles (403) · Screwfix (403) · บุญถาวร ผนังครัว (หน้าไม่โหลดเนื้อหา)
+
+## 7. ผนังภายในใช้วัสดุอะไร (ไท้ถาม 2026-12-19: "ผนังภายในส่วนใหญ่ไม่น่าจะปูด้วยอิฐ")
+
+- กระเบื้องอยู่ที่ห้องน้ำ ครัว และจุดที่ต้องล้างบ่อย · ห้องนั่งเล่นมีแค่ผนังเด่นด้านเดียวด้วยพอร์ซเลนลายหินอ่อน [DN] · ไม่พบแหล่งไหนแนะนำปูกระเบื้องทั้งห้องนั่งเล่นหรือห้องนอน
+- ห้องแห้งที่แหล่งไทยพูดถึง: สีทา · วอลเปเปอร์ · ไม้ วีเนียร์ ลามิเนต ระแนง/เซาะร่อง · ปูนเปลือย/ลอฟท์ · หินและแผ่นลายหิน · แผ่น 3 มิติ (หัวเตียง ผนังทีวี) [DN][BL]
+- ไม่มีแหล่งไหนจัดอันดับด้วยตัวเลขว่าอะไรใช้มากที่สุด
+- ราคาวัสดุต่อ ตร.ม. คำนวณจาก HomePro 2026-12-04 (`research_notes/…/walls.md`): สี ~32 (2 รอบ) · แผ่น SPC ลายหินอ่อน ~325–335 · วอลเปเปอร์ ~330–380 · ระแนง/เซาะร่อง PVC/WPC ~690–1,010
+- [DN] https://www.dailynews.co.th/news/5760180/ (บทความโฆษณาของบริษัทตกแต่ง) · [BL] https://www.baanlaesuan.com/170209/home-maintenance/wall_decorate/ (2019)
