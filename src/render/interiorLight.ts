@@ -154,6 +154,7 @@ const HEAD = /* glsl */ `
 #define PISA_FACE_R ${FACE_R_M.toFixed(3)}
 #define PISA_FLOOR_TOP ${FLOOR_TOP_M.toFixed(3)}
 #define PISA_NEAR2 ${(NEAR_M * NEAR_M).toFixed(3)}
+#define PISA_OVER_M 1.500
 #define PISA_FOOT ${FOOT.toFixed(3)}
 #define PISA_FOOT_H ${FOOT_H_M.toFixed(3)}
 #define PISA_SHINE_MAX ${SHINE_MAX}
@@ -191,7 +192,7 @@ float pisaIn = pisaRoom > 0.5 ? 1.0 : 0.0;`;
  * face, times `weight`, and (with `diffuse`) the light it throws on the face.
  */
 const ONE_LIGHT = (weight: string, diffuse: boolean) => /* glsl */ `
-		vec3 pisaTo = ( viewMatrix * vec4( pisaL.x, pisaCeil, pisaL.y, 1.0 ) ).xyz - geometryPosition;
+		vec3 pisaTo = ( viewMatrix * vec4( pisaL.x, pisaLampY, pisaL.y, 1.0 ) ).xyz - geometryPosition;
 		float pisaD2 = max( dot( pisaTo, pisaTo ), 0.04 );
 		directLight.direction = pisaTo * inversesqrt( pisaD2 );
 		float pisaCos = max( dot( - directLight.direction, pisaDown ), 0.0 );
@@ -230,6 +231,9 @@ const DOWNLIGHTS = /* glsl */ `
 if ( pisaIn > 0.5 ) {
 	vec3 pisaDown = normalize( ( viewMatrix * vec4( 0.0, - 1.0, 0.0, 0.0 ) ).xyz );
 	vec3 pisaUp = inverseTransformDirection( nonPerturbedNormal, viewMatrix );
+	// a stair's last treads are level with the ceiling or past it: the light of its room would come in flat and
+	// leave them black. They are lit as from a lamp PISA_OVER_M over them, as the stairwell's own light does
+	float pisaLampY = max( pisaCeil, vPisaWorld.y + PISA_OVER_M * max( smoothstep( 0.5, 0.9, pisaUp.y ), smoothstep( pisaCeil - 0.1, pisaCeil + 0.3, vPisaWorld.y ) ) );
 	if ( pisaUp.y > 0.9 && vPisaWorld.y < PISA_FLOOR_TOP ) {
 		vec3 pisaNw = inverseTransformDirection( geometryNormal, viewMatrix );
 		vec2 pisaG = ( vec2( vPisaWorld.x, - vPisaWorld.z ) - pisaGridXform.xy ) * pisaGridXform.zw;

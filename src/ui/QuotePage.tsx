@@ -10,6 +10,8 @@ import type { Plan } from '../plan/types';
 import { wallFaces } from '../plan/walls';
 import { fmt, T } from '../text';
 import { ContactDealer } from './ContactDealer';
+import { QuoteRails } from './QuoteRails';
+import { railPieces } from '../plan/rails';
 import { PISA_LOGO_ON_NAVY } from './brand';
 import { hand, quotePdf } from './quotePdf';
 import { accessoryName, groutName, materialsName, productOf, seenDate, TILING } from './SummaryStep';
@@ -209,6 +211,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
   const until = new Date(today.getTime() + 7 * 86400000);
   const d = (x: Date) => x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const { shop } = catalog();
+  const rails = railPieces(plan).length > 0;
   const areaOf = (id: string) => pq.rooms.find((r) => r.roomId === id)?.areaM2 ?? 0;
   const roomName = (id: string) => plan.rooms.find((r) => r.id === id)?.name ?? '';
   const wallsOf = (id: string) => pq.walls.filter((w) => w.roomId === id);
@@ -277,6 +280,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
             <p>{T.q.grandTotal}</p>
             <b className="num">{T.baht(pq.totals.all)}</b>
             <small>{T.vat(pq.vatIncluded)}</small>
+            {rails && <small>{T.rail.notIn}</small>}
           </div>
           <dl className="quote-answer-parts">
             {parts.map(([k, v]) => (
@@ -289,9 +293,6 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
         </section>
 
         {shots.hero && <img src={shots.hero} alt={T.viewRoom} className="quote-hero" />}
-        {Object.entries(shots.eyes).map(([k, src]) => (
-          <img key={k} src={src} alt={T.viewRoom} className="quote-hero quote-eye" />
-        ))}
         <Lookbook
           rooms={pq.rooms
             .filter((r) => shots.rooms[r.roomId])
@@ -305,6 +306,8 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
             }))}
           views={shots.views}
         />
+
+        <QuoteRails plan={plan} eyes={shots.eyes} />
 
         <section className="quote-section quote-tiles">
           <h2>{wallCards.length ? T.walls.chosen : T.chosenTiles}</h2>
@@ -517,6 +520,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
               <p>{T.q.grandTotal}</p>
               <b className="num">{T.baht(pq.totals.all)}</b>
               <small>{T.vat(pq.vatIncluded)}</small>
+              {rails && <small>{T.rail.notIn}</small>}
             </div>
           </div>
         </section>

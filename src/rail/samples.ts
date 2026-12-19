@@ -21,12 +21,12 @@ const make = (id: string, name: string, shape: RailShape, look: Pick<RailLook, '
 });
 
 export const SAMPLE_DESIGNS: RailDesign[] = [
-  make('s-i', 'ตรง ดำล้วน', 'I_STAIR', { handrail: 'H4', spec: '12', patterns: PLAIN, colors: THEMES.black }, [330]),
-  make('s-l', 'ตัว L ดำซาฮาร่า', 'L_STAIR', { handrail: 'H22', spec: '12', patterns: OVAL, colors: THEMES.blackSahara, postCap: 'ROUND' }, [180, 180]),
-  make('s-u', 'ตัว U ขาวพิงค์โกลด์', 'U_STAIR', { handrail: 'BL', spec: '12', patterns: PLAIN, colors: THEMES.whitePink }, [200, 34, 200]),
-  make('s-us', 'ตัว U ซาฮาร่า', 'U_STEP', { handrail: 'H6', spec: '12', patterns: OVAL, colors: THEMES.sahara, postCap: 'SQUARE' }, [190, 34, 190]),
-  make('s-ow', 'โถงกลาง ดำซาฮาร่า', 'OPEN_WELL', { handrail: 'H4', spec: '10', patterns: PLAIN, colors: THEMES.blackSahara, pillarSize: '2' }, [160, 90, 160]),
-  make('b-i', 'ตรง ขาวพิงค์โกลด์', 'STRAIGHT', { handrail: 'H22', spec: '12', patterns: OVAL, colors: THEMES.whitePink }, [280]),
-  make('b-l', 'ตัว L ดำล้วน', 'L_SHAPE', { handrail: 'H6', spec: '12', patterns: PLAIN, colors: THEMES.black, postCap: 'SMOOTH' }, [280, 120]),
-  make('b-u', 'ตัว U ดำซาฮาร่า', 'U_SHAPE', { handrail: 'H4', spec: '12', patterns: OVAL, colors: THEMES.blackSahara, designMode: 'welding' }, [120, 280, 120]),
+  make('s-i', 'ซี่ตรง ดำล้วน', 'I_STAIR', { handrail: 'H4', spec: '12', patterns: PLAIN, colors: THEMES.black }, [330]),
+  make('s-l', 'ซี่วงรี ดำ+ซาฮาร่า', 'L_STAIR', { handrail: 'H22', spec: '12', patterns: OVAL, colors: THEMES.blackSahara, postCap: 'ROUND' }, [180, 180]),
+  make('s-u', 'ซี่ตรง ขาว+พิงค์โกลด์', 'U_STAIR', { handrail: 'BL', spec: '12', patterns: PLAIN, colors: THEMES.whitePink }, [200, 34, 200]),
+  make('s-us', 'ซี่วงรี ซาฮาร่า', 'U_STEP', { handrail: 'H6', spec: '12', patterns: OVAL, colors: THEMES.sahara, postCap: 'SQUARE' }, [190, 34, 190]),
+  make('s-ow', 'เสาเล็ก ดำ+ซาฮาร่า', 'OPEN_WELL', { handrail: 'H4', spec: '10', patterns: PLAIN, colors: THEMES.blackSahara, pillarSize: '2' }, [160, 90, 160]),
+  make('b-i', 'ซี่วงรี ขาว+พิงค์โกลด์', 'STRAIGHT', { handrail: 'H22', spec: '12', patterns: OVAL, colors: THEMES.whitePink }, [280]),
+  make('b-l', 'หัวเสามน ดำล้วน', 'L_SHAPE', { handrail: 'H6', spec: '12', patterns: PLAIN, colors: THEMES.black, postCap: 'SMOOTH' }, [280, 120]),
+  make('b-u', 'งานเชื่อม ดำ+ซาฮาร่า', 'U_SHAPE', { handrail: 'H4', spec: '12', patterns: OVAL, colors: THEMES.blackSahara, designMode: 'welding' }, [120, 280, 120]),
 ];

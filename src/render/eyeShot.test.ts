@@ -34,6 +34,14 @@ describe('where a person stands to see a rail', () => {
       expect((v.to.x - v.from.x) * to.x + (v.to.y - v.from.y) * to.y).toBeGreaterThan(0);
     }
   });
+  test('a stair between the room and the balcony: seen from the doorway, nothing in front', () => {
+    const p = addBalcony(room(4000, 3500), 'r', undefined, 0), b = p.rooms[1];
+    const block: Obstacle = { id: 'k', kind: 'cabinet', x: 0, y: 480, w: 3990, d: 900, tiledUnder: false };
+    const q = { ...p, rooms: [{ ...p.rooms[0], obstacles: [block] }, b] }, v = eyeOnBalcony(q, b.id)!;
+    expect(v.from.y).toBeGreaterThanOrEqual(0);
+    expect(v.from.y).toBeLessThan(480);
+    expect(v.to.y).toBeLessThan(0);
+  });
   test('no room to stand: no picture, no crash', () => {
     const stair = defaultStair(), s = stairPlan(stair);
     expect(eyeOnStair(room(s.w + 100, s.d + 100, [{ id: 's', kind: 'stair', x: 0, y: 0, w: s.w, d: s.d, tiledUnder: false, stair }]).rooms[0], 's')).toBeNull();

@@ -13,7 +13,7 @@ import { stairOf } from './engine/stair';
 import { isBalcony } from './plan/balcony';
 import { DEFAULT_GROUT, firstPattern, wallGrout } from './catalog/shopShot';
 import { resizeWindow } from './plan/place';
-import { balconyFrame, balconyNeeds, changeBalcony, changeStair, moveStair, placeBalcony, placeStair, railOf, replaceRail, roomsFor, setRailLength, stairNeeds, wallsFor, type RailPart } from './plan/rails';
+import { balconyFrame, balconyNeeds, changeBalcony, changeStair, moveStair, placeBalcony, placeStair, railOf, railPieces, replaceRail, roomsFor, setRailLength, stairNeeds, wallsFor, type RailPart } from './plan/rails';
 import { balconyFloor, balconyRuns } from './rail/balcony';
 import { BALCONY_DEPTH_RANGE_MM, balconyOfShape, designFrom, placedFrom, RUN_CM, STAIR_WIDTH_MM, stairOfShape, startLengths, withDesign, type BalconyRailShape, type PlacedBalcony, type PlacedStair, type RailDesign, type RailKind, type RailShape, type StairRailShape } from './rail/design';
 import { standsIn } from './rail/parts';
@@ -744,9 +744,12 @@ export default function App() {
     }
     const fr = balconyFrame(shown, piece.id);
     if (!fr) return [];
+    // on the floor just inside the rail: the arrows have the outside
+    const { w, d } = fr.floor, IN = 330;
+    const inside = (q: Pt) => fr.at({ x: Math.max(Math.min(IN, w / 2), Math.min(w - Math.min(IN, w / 2), q.x)), y: Math.min(d - Math.min(IN, d / 2), q.y) });
     return [
-      ...balconyRuns(p).map((r) => ({ ...mark(`run${r.run}`), label: T.rail.run(r.run + 1, p.lengths.length), text: text(p.lengths[r.run]), a: fr.at(r.a), b: fr.at(r.b), za: 0, zb: 0 })),
-      ...(p.shape === 'STRAIGHT' ? [{ ...mark('rd'), label: T.rail.depth, text: text(p.depthMm / 10), a: fr.at({ x: fr.floor.w, y: 0 }), b: fr.at({ x: fr.floor.w, y: fr.floor.d }), za: 0, zb: 0 }] : []),
+      ...balconyRuns(p).map((r) => ({ ...mark(`run${r.run}`), label: T.rail.run(r.run + 1, p.lengths.length), text: text(p.lengths[r.run]), a: inside(r.a), b: inside(r.b), za: 0, zb: 0 })),
+      ...(p.shape === 'STRAIGHT' ? [{ ...mark('rd'), label: T.rail.depth, text: text(p.depthMm / 10), a: inside({ x: w, y: 0 }), b: inside({ x: w, y: d }), za: 0, zb: 0 }] : []),
     ];
   })();
   const padSpec = (key: string): KeypadSpec | null => {
@@ -1792,6 +1795,7 @@ export default function App() {
               <small>
                 {T.vat(pq.vatIncluded)} · {T.priceShort}
               </small>
+              {anyPiece && <small className="price-without">{T.rail.notIn}</small>}
             </div>
             <div className="row">
               <span>{materialsName(pq)}</span>
@@ -1874,7 +1878,7 @@ export default function App() {
   const sheetTitle: Record<SheetKind, string> = { tile: T.pickTile, pattern: T.pattern, apply: T.applyOtherTitle, price: T.steps[STEP.price], stairTile: T.pickTile, rail: railPick ? (railPick.mode === 'shape' ? T.rail.reshape : railPick.mode === 'look' ? T.rail.import : kindName(railPick.kind)) : '', wallTile: T.pickTile, wallPattern: T.steps[STEP.wallPattern] };
   const spec = pad ? padSpec(pad) : null;
   // ---- the stair and balcony step's tools and note for the piece picked
-  const anyPiece = plan.rooms.some((r) => isBalcony(r) || r.obstacles.some((o) => stairOf(o)));
+  const anyPiece = railPieces(plan).length > 0;
   const pieceNote = !piece ? null : {
     title: piece.rail ? `${kindName(piece.kind)} ${T.rail.shapes[piece.rail.shape]}` : kindName(piece.kind),
     sub: selStair && piece.kind === 'stair' ? T.rail.stairSub(selStair.steps.length, fmt(selStair.steps[selStair.steps.length - 1].top / 1000)) : T.rail.floorSub(...floorOf(room, piece.rail)),
@@ -1896,7 +1900,8 @@ export default function App() {
       : []),
     { key: 'shape', label: T.rail.reshape, icon: ICON.shape, onClick: () => pickRail(piece.kind, 'shape', piece.id) },
     ...(piece.rail && 'rot' in piece.rail ? [{ key: 'turn', label: T.rail.turn, icon: ICON.rotate, onClick: () => changePiece(turnStair(plan, piece.id, piece.rail as PlacedStair)) }] : []),
-    ...(piece.rail && piece.rail.shape !== 'STRAIGHT'
+    // (one the same both ways round has nothing to mirror)
+    ...(piece.rail && piece.rail.shape !== 'STRAIGHT' && !(piece.rail.shape === 'U_SHAPE' && piece.rail.lengths[0] === piece.rail.lengths[2])
       ? [{ key: 'mirror', label: T.rail.mirror, icon: ICON.flip, onClick: () => changePiece('rot' in piece.rail! ? changeStair(plan, piece.id, { turn: (piece.rail as PlacedStair).turn === 'RIGHT' ? 'LEFT' : 'RIGHT' }) : changeBalcony(plan, piece.id, { mirrored: !(piece.rail as PlacedBalcony).mirrored })) }]
       : []),
     { key: 'del', label: T.remove, icon: ICON.trash, danger: true, onClick: removePiece },

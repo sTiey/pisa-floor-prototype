@@ -35,7 +35,7 @@ export function pageSlices(cuts: number[], total: number, pageH: number, margin 
 }
 
 /** The blocks a page may break before: every block of the page, a tile's card, a row of a list. */
-const CUT_AT = ':scope > *, .quote-tile, .quote-look-rest, .quote-planwrap, .quote-lines-group, .quote-lines h3, .quote-lines p, .quote-roomlist li, .quote-total, .quote-notes';
+const CUT_AT = ':scope > *, .quote-tile, .quote-rail, .quote-look-rest, .quote-planwrap, .quote-lines-group, .quote-lines h3, .quote-lines p, .quote-roomlist li, .quote-total, .quote-notes';
 
 export async function quotePdf(sheet: HTMLElement, width: number): Promise<Blob> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')]);

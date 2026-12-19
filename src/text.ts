@@ -197,6 +197,24 @@ export const T = {
     standsIn: 'ภาพใช้ชิ้นมาตรฐานแทนบางส่วน ของจริงตามแบบ',
     skip: 'ข้าม',
     untitled: 'แบบจากห้องของฉัน',
+    // the quote: the rails shown, not priced (Tai 2026-12-19)
+    section: 'ราวบันไดและราวระเบียง',
+    notIn: 'ยอดนี้ยังไม่รวมราว',
+    inRoom: (what: string, room: string) => `${what} · ${room}`,
+    q: {
+      lengths: 'ความยาวราว',
+      rail: 'ราวจับ',
+      pickets: 'ลายซี่',
+      colors: 'สี',
+      made: 'งานผลิต',
+      stairs: 'ขั้นบันได',
+      floor: 'พื้นระเบียง',
+      railValue: (code: string, mm: string, post: string) => `${code} ${mm} มม. · เสา ${post} นิ้ว`,
+      total: (m: string) => `รวม ${m} ม.`,
+      stairsValue: (n: number, h: string, w: string) => `${n} ขั้น · สูง ${h} ม. · กว้าง ${w} ม.`,
+      none: 'ไม่มีซี่',
+    },
+    made: { prefab: 'สำเร็จรูป', welding: 'งานเชื่อม' },
   },
   // the stand-in for Pisa's designer (rail-mock.html), until this page is part of that app
   railMock: {

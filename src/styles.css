@@ -426,7 +426,7 @@ button { cursor: pointer; }
 .quote-frame { flex: none; margin: 0 auto; overflow: hidden; background: var(--c-white); box-shadow: 0 1px 2px rgb(var(--ink-rgb) / 0.06), 0 14px 40px rgb(var(--ink-rgb) / 0.1); }
 .quote-sheet { --rule: 1px; transform-origin: 0 0; --qpad: 20px; --muted: var(--c-gray-600); --hair: var(--c-gray-200); width: 860px; flex: none; margin: 0 auto; background: var(--c-white); color: var(--c-text); font-variant-numeric: tabular-nums; display: grid; gap: 36px; padding-bottom: 28px; }
 .quote-sheet h1, .quote-sheet h2, .quote-sheet h3, .quote-sheet p, .quote-sheet dl, .quote-sheet dd { margin: 0; }
-.quote-sheet > :not(.quote-band):not(.quote-hero):not(.quote-tiles):not(.quote-look) { margin-left: var(--qpad); margin-right: var(--qpad); }
+.quote-sheet > :not(.quote-band):not(.quote-hero):not(.quote-tiles):not(.quote-rails):not(.quote-look) { margin-left: var(--qpad); margin-right: var(--qpad); }
 .quote-sheet .nb { white-space: nowrap; }
 
 /* head: from whom; what this is, when, until when */
@@ -491,6 +491,20 @@ button { cursor: pointer; }
 .quote-tile dl > div.quote-tile-price { border-top-color: var(--c-ink); }
 .quote-tile-price dd { display: flex; justify-content: space-between; gap: 8px; }
 .quote-tile-price b { font-size: var(--fs-7); color: var(--c-ink); }
+
+/* the stairs' and balconies' rails: the finished room across the page, what the rail is under it */
+.quote-rails h2 { padding: 0 var(--qpad); }
+.quote-rail + .quote-rail { margin-top: 28px; }
+.quote-rail img { display: block; width: 100%; background: var(--c-gray-100); }
+.quote-rail-text { position: relative; padding: 16px var(--qpad) 0; }
+.quote-rail h3 { margin: 2px 0 12px; font-size: var(--fs-9); font-weight: var(--fw-bold); color: var(--c-ink); letter-spacing: -0.01em; }
+.quote-rail-colors { position: absolute; right: var(--qpad); top: 24px; display: flex; gap: 6px; }
+.quote-rail-colors i { width: 26px; height: 26px; border-radius: var(--r-round); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.2); }
+.quote-rail dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+.quote-rail dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-top: var(--rule) solid var(--hair); font-size: var(--fs-5); }
+.quote-rail dt { color: var(--muted); }
+.quote-rail dd { color: var(--c-ink); }
+.quote-rail-note { margin-top: 8px; font-size: var(--fs-3); color: var(--muted); }
 
 /* the plan beside the rooms: which tile goes where, how much floor */
 .quote-planwrap { display: grid; gap: 16px; }
@@ -605,7 +619,7 @@ button { cursor: pointer; }
   .quote-planwrap { grid-template-columns: 1.5fr 1fr; gap: 8mm; }
   .quote-total { grid-template-columns: 1fr 1fr; }
   .quote-total-all { border-top: 0; border-left: var(--rule) solid rgb(var(--white-rgb) / 0.22); text-align: right; }
-  .quote-tile, .quote-planwrap, .quote-lines-group h3, .quote-lines p, .quote-total, .quote-answer { break-inside: avoid; }
+  .quote-tile, .quote-rail, .quote-planwrap, .quote-lines-group h3, .quote-lines p, .quote-total, .quote-answer { break-inside: avoid; }
 }
 
 /* ---- plan editor */
@@ -758,6 +772,7 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .coach-tip .primary { width: 100%; }
 
 /* the price sheet: the answer first */
+.price-total .price-without { display: block; margin-top: 2px; color: var(--c-amber-800); }
 .price-top { display: grid; gap: 4px; }
 .price-top .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--c-line, var(--c-gray-100)); font-size: var(--fs-sm); }
 .price-total b { display: block; font-size: var(--fs-13); font-weight: var(--fw-bold); color: var(--c-ink); letter-spacing: -0.01em; }
@@ -851,14 +866,15 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .shape-plan polygon, .shape-plan rect { fill: var(--c-surface); stroke: var(--c-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .shape-plan polyline, .shape-plan .rail { fill: none; stroke: var(--c-navy); stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .shape-plan .wall { stroke: var(--c-muted); stroke-width: 4px; vector-effect: non-scaling-stroke; }
-.rail-design { width: 150px; justify-items: start; align-content: start; text-align: left; }
-.rail-design > span { width: 150px; height: 96px; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-10); background: var(--c-gray-200); color: var(--c-navy); margin-bottom: 6px; }
+.rail-design { width: 164px; justify-items: start; align-content: start; text-align: left; }
+.rail-design > span { width: 164px; height: 96px; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-10); background: var(--c-gray-300); color: var(--c-navy); margin-bottom: 6px; }
 .rail-design > span img { width: 100%; height: 100%; object-fit: cover; }
 .rail-side { width: 100%; height: 100%; }
 .rail-design.rail-out { width: 112px; }
 .rail-design.rail-out > span { width: 112px; background: var(--c-gray-100); }
 .rail-design b { max-width: 100%; font-size: var(--fs-xs); font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rail-design small { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; }
+/* a long run of sizes: cut short, the card keeps its width */
+.rail-design small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; }
 .rail-shape[aria-pressed='true'] > span, .rail-design[aria-pressed='true'] > span { box-shadow: inset 0 0 0 2px var(--c-navy); }
 .rail-shape:focus-visible, .rail-design:focus-visible { outline: 2px solid var(--c-navy); outline-offset: 2px; }
 
@@ -1210,3 +1226,5 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .mock-lengths input { width: 72px; min-height: 44px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: var(--r-8); font: inherit; font-size: var(--fs-7); color: var(--c-ink); }
 .mock-go { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); background: var(--c-surface); border-top: 1px solid var(--c-line); }
 .mock-go button { min-height: 48px; padding: 0 18px; border-radius: var(--r-pill); }
+.mock-go .ghost { border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); font: inherit; }
+.mock .rail-design, .mock .rail-design > span { width: 100%; }

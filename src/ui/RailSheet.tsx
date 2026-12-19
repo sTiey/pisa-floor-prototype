@@ -55,7 +55,7 @@ export function RailSheet(props: {
               <button key={d.id} type="button" className="rail-design" aria-pressed={props.designId === d.id} onClick={() => props.onDesign(d)}>
                 <span>{d.image ? <img src={d.image} alt="" /> : <RailSide look={d} kind={kind} />}</span>
                 <b>{d.name}</b>
-                <small className="num">{T.rail.sizes(d.lengths)}</small>
+                <small className="num">{`${T.rail.shapes[d.shape]} · ${T.rail.sizes(d.lengths)}`}</small>
               </button>
             ))}
           </div>

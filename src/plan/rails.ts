@@ -438,3 +438,10 @@ export function settleRails(before: Plan, next: Plan, lifted: ReturnType<typeof 
   }
   return p;
 }
+
+/** Every stair and balcony on the plan, room by room (one from before rails had designs: no `rail`). */
+export const railPieces = (plan: Plan): { id: string; kind: 'stair' | 'balcony'; room: PlanRoom; rail?: PlacedStair | PlacedBalcony; stair?: Obstacle }[] =>
+  plan.rooms.flatMap((room) => [
+    ...room.obstacles.filter((o) => stairOf(o)).map((o) => ({ id: o.id, kind: 'stair' as const, room, rail: o.rail, stair: o })),
+    ...(room.preset === 'balcony' ? [{ id: room.id, kind: 'balcony' as const, room, rail: room.rail }] : []),
+  ]);

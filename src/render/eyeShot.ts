@@ -99,5 +99,9 @@ export function eyeOnBalcony(plan: Plan, id: string): EyeView | null {
     const things = home.obstacles.some((o) => over(p, mid, obstaclePath(o))) ? 1.5 : 0;
     return Math.abs(d - 3500) / 3500 + 2 * Math.abs(on - 0.88) + things;
   });
-  return q ? { from: q, to: { x: (mid.x * 2 + c.x) / 3, y: (mid.y * 2 + c.y) / 3 }, fovDeg: 54 } : null;
+  if (q && !home.obstacles.some((o) => over(q, mid, obstaclePath(o)))) return { from: q, to: { x: (mid.x * 2 + c.x) / 3, y: (mid.y * 2 + c.y) / 3 }, fovDeg: 54 };
+  // a stair stands between every spot of the room and the balcony: seen from the doorway itself, from one side of it
+  // across to the far end of the rail
+  const back = door.widthMm * 0.36, at = (k: number, o: number) => ({ x: mid.x + e.t.x * k + sx * o, y: mid.y + e.t.y * k + sy * o });
+  return { from: at(-back, -60), to: { x: c.x + e.t.x * back * 0.5, y: c.y + e.t.y * back * 0.5 }, fovDeg: 66 };
 }
