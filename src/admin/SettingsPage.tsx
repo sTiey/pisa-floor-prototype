@@ -6,7 +6,7 @@ import { defaultsOf, editableOf, LIMITS, PLATFORM_DEFAULTS, SOURCE_MAX, type Edi
 import type { MaterialTypeId } from '../catalog/types';
 import { wallKindOf } from '../catalog/wallKinds';
 import type { LaborKey, LaborRate } from '../engine/labor';
-import { paperLabor, type WallRate } from '../engine/wallWork';
+import { PAPER_TIERS, paperLabor, type WallRate } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
@@ -17,7 +17,7 @@ import { priceText } from './PriceEdit';
 import { KindPicker } from './ProductFields';
 import { jumpTo, Row, Section } from './Rows';
 import { nearestSample, type Scenario } from './sampleQuote';
-import { isDefault, labelOfField, rowsOf, settingChange, valueAt, withValue, type SettingRow } from './settingsForm';
+import { historyValue, isDefault, labelOfField, rowsOf, sampleRolls, settingChange, valueAt, withValue, type SettingRow } from './settingsForm';
 import { Toast, type ToastMsg } from './Toast';
 import { ValueEdit } from './ValueEdit';
 
@@ -53,8 +53,6 @@ const LABOR_ART: Record<LaborKey, ArtName> = {
 const WORK_ART: Record<WallRate, ArtName> = { slat: 'slat', sheet: 'sheet', paint: 'paint', plaster: 'plaster', paperFew: 'paper', paperSome: 'paper', paperMany: 'paper' };
 // a jump from a sample line lands on the row that made it
 const JUMP_ID: Record<string, string> = { sparePercent: 'spare', 'adhesive.0.kg': 'adhesive', groutFactor: 'grout' };
-// how many rolls the wallpaper row prices, one in each tier as the system comes
-const ROLLS = [3, 8, 14];
 
 const saveOf = (p: Page): SettingsSave => ({ types: Object.fromEntries(p.types.map((t) => [t.id, editableOf(t.formula)])), platform: p.platform });
 const num = (v: number) => fmt(v, v % 1 ? 2 : 0);
@@ -255,7 +253,7 @@ export function SettingsPage() {
           {rows.map(numberRow)}
           {mt.id === 'wall-roll' && f.work && (
             <p className="adm-fx-when adm-set-rolls">
-              {ROLLS.map((n) => `${n} ${S.units.rolls} ${priceText(paperLabor(n, f.work, f.paperTiers)!.costThb)}`).join(' · ')}
+              {sampleRolls(f.paperTiers ?? PAPER_TIERS).map((n) => `${n} ${S.units.rolls} ${priceText(paperLabor(n, f.work, f.paperTiers)!.costThb)}`).join(' · ')}
             </p>
           )}
         </Section>
@@ -305,7 +303,7 @@ export function SettingsPage() {
                 <li key={i}>
                   <b>{labelOfField(h.entityId, h.field)}</b>
                   <span>
-                    {h.before ?? '–'} → {h.after ?? '–'}
+                    {historyValue(h.entityId, h.field, h.before)} → {historyValue(h.entityId, h.field, h.after)}
                   </span>
                   <small>{S.historyLine(h.who, new Date(h.at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }))}</small>
                 </li>

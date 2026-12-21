@@ -87,3 +87,15 @@ export function labelOfField(entityId: string, field: string): string {
   }
   return t ? `${t.name} · ${what}` : what;
 }
+
+/** A history row's value as its row shows it: a size in cm, with the unit (a source as it was typed). */
+export function historyValue(entityId: string, field: string, value: string | null): string {
+  if (value === null) return '–';
+  if (entityId === 'platform') return `${value} ${U.days}`;
+  const row = MATERIAL_TYPES.some((t) => t.id === entityId) ? rowsOf(entityId, defaultsOf(entityId)).find((r) => r.id === field) : undefined;
+  const n = Number(value);
+  return row && Number.isFinite(n) ? `${n / row.scale} ${row.unit}` : value;
+}
+
+/** Wallpaper's sample jobs: the top of each flat price, and one roll over (one price from each tier). */
+export const sampleRolls = ([t1, t2]: [number, number]): number[] => [t1, t2, t2 + 1];

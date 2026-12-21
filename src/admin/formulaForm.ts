@@ -36,8 +36,12 @@ export function labelOf(key: LaborKey, smallMaxMm = LABOR_SIZES.smallMaxMm): str
 }
 
 /** When the quote charges a labour line, in words; waterproofing names the upturn the set has. */
-export const whenOf = (k: LaborKey, f: FormulaSet): string =>
-  k === 'waterproof' || k === 'waterproofMaterial' ? T.admin.formulas.waterproofWhen(f.sizes.upturnMm / 10) : T.admin.formulas.when[k];
+export function whenOf(k: LaborKey, f: FormulaSet): string {
+  const F = T.admin.formulas;
+  if (k === 'waterproof' || k === 'waterproofMaterial') return F.waterproofWhen(f.sizes.upturnMm / 10);
+  if (k === 'layLarge') return F.layLargeWhen(f.sizes.largeShortMinMm / 10, f.sizes.largeLongOverMm / 10);
+  return F.when[k];
+}
 
 /** A fitting rate's name; wallpaper's name the roll tiers the set has. */
 export function workLabelOf(k: WallRate, f: FormulaSet): string {

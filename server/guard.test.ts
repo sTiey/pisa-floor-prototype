@@ -47,3 +47,14 @@ test('SP\'s design settings are the back office too: not from the Wi-Fi', () => 
   expect(guard(lan({ path: '/api/sp/settings' }))?.status).toBe(403);
   expect(guard(local({ path: '/api/sp/settings' }))).toBeNull();
 });
+
+test('a path written another way is the same path: no way round the Wi-Fi rule (review 2026-12-21)', () => {
+  for (const path of ['/api/./sp/settings', '/api/%2e/sp/settings', '/api/x/../sp/settings', '/api\\sp\\settings', '/api/./admin/products', '/API/SP/settings'])
+    expect(guard(lan({ path }))?.status, path).toBe(403);
+  expect(guard(lan({ method: 'PUT', path: '/api/./sp/settings', headers: { host: '192.168.1.85:5190', 'content-type': 'application/json' } }))?.status).toBe(403);
+});
+
+test('doubled slashes do not hide the database or the back office', () => {
+  expect(guard(local({ path: '//data/backoffice.db' }))?.status).toBe(404);
+  expect(guard(lan({ path: '//api/sp/settings' }))?.status).toBe(403);
+});

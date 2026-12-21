@@ -34,7 +34,9 @@ const ownHost = (host: string | undefined) => {
 export function guard(r: GuardReq): { status: number; body: string } | null {
   let path = r.path.split('?')[0];
   try {
-    path = decodeURIComponent(path);
+    // read the path the way the server's router will (server/api.ts: new URL): `/api/./sp`, `%2e`, `..` and `\` all
+    // name the same route, and must meet the same rule (review 2026-12-21)
+    path = decodeURIComponent(new URL(`http://x${path.startsWith('/') ? '' : '/'}${path}`).pathname).replace(/\/{2,}/g, '/');
   } catch {
     return { status: 400, body: 'bad path' };
   }

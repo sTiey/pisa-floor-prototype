@@ -528,7 +528,7 @@ export function SampleQuote(props: { page: FormulaPage; mt: MaterialType; produc
         key: l.id,
         to: l.id === 'lay' ? layKey : l.id === 'paper' ? (l.qty <= (formula.paperTiers ?? PAPER_TIERS)[0] ? 'paperFew' : l.qty <= (formula.paperTiers ?? PAPER_TIERS)[1] ? 'paperSome' : 'paperMany') : l.id,
         name: T.labor[l.id] ?? l.id,
-        small: l.id === 'minimum' ? undefined : l.id === 'paper' && l.qty <= 10 ? `${l.qty} ${T.units.roll}` : qty(l.qty, T.units[l.unit], l.rateThb),
+        small: l.id === 'minimum' ? undefined : l.id === 'paper' && l.qty <= (formula.paperTiers ?? PAPER_TIERS)[1] ? `${l.qty} ${T.units.roll}` : qty(l.qty, T.units[l.unit], l.rateThb),
         cost: l.costThb,
       })),
     },

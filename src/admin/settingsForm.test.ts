@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { defaultsOf } from '../catalog/settings';
 import { T } from '../text';
-import { isDefault, labelOfField, rowsOf, settingChange, valueAt, withValue } from './settingsForm';
+import { historyValue, isDefault, labelOfField, rowsOf, sampleRolls, settingChange, valueAt, withValue } from './settingsForm';
 
 const ids = (type: string) => rowsOf(type, defaultsOf(type)).map((r) => r.id);
 
@@ -58,5 +58,21 @@ describe('the history in words', () => {
     expect(labelOfField('platform', 'quoteValidDays')).toBe(T.admin.settings.rows.validDays);
     expect(labelOfField('wall-slat', 'work.slat.thb')).toBe(`ระแนง · ${T.admin.formulas.work.slat}`);
     expect(labelOfField('ceramic', 'labor.layLarge.source')).toContain(T.admin.settings.source);
+  });
+});
+
+describe('review 2026-12-21', () => {
+  test('history says a size in cm with its unit, as the row shows it', () => {
+    expect(historyValue('ceramic', 'sizes.smallMaxMm', '400')).toBe('40 ซม.');
+    expect(historyValue('ceramic', 'adhesive.1.kg', '4.5')).toBe('4.5 กก./ตร.ม.');
+    expect(historyValue('platform', 'quoteValidDays', '14')).toBe('14 วัน');
+    expect(historyValue('ceramic', 'labor.layLarge.source', 'Thai Soung')).toBe('Thai Soung');
+    expect(historyValue('ceramic', 'sizes.smallMaxMm', null)).toBe('–');
+  });
+
+  test('the wallpaper sample takes one job from each tier, wherever the tiers are', () => {
+    expect(sampleRolls([5, 10])).toEqual([5, 10, 11]);
+    expect(sampleRolls([10, 20])).toEqual([10, 20, 21]);
+    expect(sampleRolls([10, 20]).map((n) => (n <= 10 ? 0 : n <= 20 ? 1 : 2))).toEqual([0, 1, 2]);
   });
 });

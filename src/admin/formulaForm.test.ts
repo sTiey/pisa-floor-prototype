@@ -204,3 +204,11 @@ test('wallpaper rows name the roll tiers the set has', () => {
   expect(workRowsFor(set).map((r) => r.label)).toEqual(['ติดวอลเปเปอร์ 1–4 ม้วน', 'ติดวอลเปเปอร์ 5–12 ม้วน', 'ติดวอลเปเปอร์เกิน 12 ม้วน']);
   expect(workLabelOf('paperSome', set.formula)).toBe('ติดวอลเปเปอร์ 5–12 ม้วน');
 });
+
+test('the large-tile line names the sizes the set has (review 2026-12-21)', () => {
+  const f = MATERIAL_TYPES[0].formula;
+  expect(whenOf('layLarge', f)).toContain('60 ซม.');
+  const set = { ...f, sizes: { ...f.sizes, largeShortMinMm: 800, largeLongOverMm: 900 } };
+  expect(whenOf('layLarge', set)).toContain('80 ซม.');
+  expect(whenOf('layLarge', set)).toContain('90 ซม.');
+});
