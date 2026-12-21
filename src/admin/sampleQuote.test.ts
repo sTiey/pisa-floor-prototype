@@ -104,3 +104,12 @@ describe('the sample of a wall finish: one wall, priced by the shop\'s values', 
     expect(catalog()).toBe(was);
   });
 });
+
+test('the design settings sample: the demo shop\'s floor tile nearest 60 × 60, and one of each wall kind', async () => {
+  const { demoCatalog } = await import('../catalog/demo');
+  const { nearestSample } = await import('./sampleQuote');
+  const p = nearestSample(demoCatalog.products, 'ceramic')!;
+  const off = (x: typeof p) => Math.abs(x.tile.lengthMm - 600) + Math.abs(x.tile.widthMm - 600);
+  expect(demoCatalog.products.filter((x) => x.materialType === 'ceramic').every((x) => off(x) >= off(p))).toBe(true);
+  for (const t of ['wall-ceramic', 'wall-slat', 'wall-sheet', 'wall-roll', 'wall-coat', 'wall-plaster']) expect(nearestSample(demoCatalog.products, t)?.materialType, t).toBe(t);
+});

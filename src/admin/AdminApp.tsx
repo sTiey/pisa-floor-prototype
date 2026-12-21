@@ -9,6 +9,7 @@ import { FormulasPage } from './FormulasPage';
 import { ImportPage } from './ImportPage';
 import { LibraryPage } from './LibraryPage';
 import { ProductsPage } from './ProductsPage';
+import { SettingsPage } from './SettingsPage';
 import { ShopInfoPage } from './ShopInfoPage';
 
 const ACT_FOR = 'pisa-admin:shop';
@@ -150,6 +151,7 @@ export function AdminApp() {
         {allowed && page === 'library' && <LibraryPage />}
         {allowed && page === 'formulas' && <FormulasPage />}
         {allowed && page === 'import' && <ImportPage me={me} />}
+        {allowed && page === 'settings' && <SettingsPage />}
       </main>
     </div>
   );

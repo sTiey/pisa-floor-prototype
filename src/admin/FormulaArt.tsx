@@ -1,4 +1,4 @@
-import { Hammer, PackagePlus, PaintBucket, PaintRoller, Palette, ReceiptText, ShowerHead, Truck, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Hammer, PackagePlus, PaintBucket, PaintRoller, Palette, ReceiptText, ShowerHead, Truck, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /*
@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 
 export type ArtName =
   | 'spare'
+  | 'validity'
   | 'adhesive'
   | 'grout'
   | 'skirting'
@@ -38,6 +39,7 @@ export type ArtName =
 
 const ICON: Partial<Record<ArtName, LucideIcon>> = {
   spare: PackagePlus,
+  validity: CalendarClock,
   grout: PaintBucket,
   delivery: Truck,
   colors: Palette,

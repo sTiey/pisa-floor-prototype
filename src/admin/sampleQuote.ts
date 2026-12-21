@@ -129,6 +129,11 @@ export function sampleQuote(a: SampleInput): SampleQuote {
 export function sampleProduct(rows: ListingRow[], type: MaterialTypeId): Product | null {
   const kind = rows.filter((r) => r.product.materialType === type);
   const live = kind.filter((r) => r.status === 'live');
-  const off = (p: Product) => wallKindOf(p) !== 'tile' ? p.priceThb : Math.abs(p.tile.lengthMm - 600) + Math.abs(p.tile.widthMm - 600);
-  return (live.length ? live : kind).map((r) => r.product).sort((a, b) => off(a) - off(b))[0] ?? null;
+  return nearestSample((live.length ? live : kind).map((r) => r.product), type);
+}
+
+/** Of these products, the one of the kind a sample is made with (as sampleProduct); the design settings page's from the demo shop. */
+export function nearestSample(products: Product[], type: MaterialTypeId): Product | null {
+  const off = (p: Product) => (wallKindOf(p) !== 'tile' ? p.priceThb : Math.abs(p.tile.lengthMm - 600) + Math.abs(p.tile.widthMm - 600));
+  return products.filter((p) => p.materialType === type).sort((a, b) => off(a) - off(b))[0] ?? null;
 }

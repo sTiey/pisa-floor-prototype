@@ -851,3 +851,16 @@ a.adm-btn { text-decoration: none; }
   .adm-btn, .adm-search input, .adm-select { min-height: 44px; }
   .adm-seg button { width: 44px; height: 40px; }
 }
+
+/* SP's design settings (2026-12-21): the rates page's rows, plus a source under each rate and the history */
+.adm-set-source { display: grid; justify-items: start; gap: 2px; max-width: 100%; }
+.adm-set-source .adm-val-wrap, .adm-set-source .adm-val { max-width: 100%; min-width: 0; color: var(--c-muted); font-size: var(--fs-4); }
+/* a source is long: one line, the rest when it is opened to edit */
+.adm-set-src { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-set-rolls { margin: 0; padding: var(--sp-3) 0 0 calc(44px + var(--sp-4)); }
+.adm-set-history { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.adm-set-history li { display: grid; gap: 2px; padding: var(--sp-3) 0; border-top: 1px solid var(--c-line); }
+.adm-set-history li:first-child { border-top: none; }
+.adm-set-history b { color: var(--c-ink); font-size: var(--fs-5); font-weight: var(--fw-semibold); }
+.adm-set-history span { color: var(--c-text); font-size: var(--fs-5); font-variant-numeric: tabular-nums; }
+.adm-set-history small { color: var(--c-muted); font-size: var(--fs-3); }

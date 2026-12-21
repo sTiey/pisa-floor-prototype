@@ -6,7 +6,7 @@ import { resolveFormula, type MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { AccessoryKind, GroutColor, MaterialTypeId, Product, WallSupplyKind } from '../catalog/types';
 import type { LaborKey } from '../engine/labor';
-import type { WallRate } from '../engine/wallWork';
+import { PAPER_TIERS, type WallRate } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
@@ -486,7 +486,7 @@ export function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: Ra
  * would (a bathroom: waterproofing, no skirting). A line changed by the last edit, or added by a kind, flashes.
  * Tap a line: its value. On a phone it folds to its total.
  */
-function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Product | null; scenario: Scenario; onScenario: (s: Scenario) => void; onJump: (id: string) => void }) {
+export function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Product | null; scenario: Scenario; onScenario: (s: Scenario) => void; onJump: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const { page, mt } = props;
   const product = props.product ?? demoProducts.find((p) => p.materialType === mt.id) ?? STAND_IN;
@@ -526,7 +526,7 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
       total: q.totals.labor,
       lines: q.labor.map((l) => ({
         key: l.id,
-        to: l.id === 'lay' ? layKey : l.id === 'paper' ? (l.qty <= 5 ? 'paperFew' : l.qty <= 10 ? 'paperSome' : 'paperMany') : l.id,
+        to: l.id === 'lay' ? layKey : l.id === 'paper' ? (l.qty <= (formula.paperTiers ?? PAPER_TIERS)[0] ? 'paperFew' : l.qty <= (formula.paperTiers ?? PAPER_TIERS)[1] ? 'paperSome' : 'paperMany') : l.id,
         name: T.labor[l.id] ?? l.id,
         small: l.id === 'minimum' ? undefined : l.id === 'paper' && l.qty <= 10 ? `${l.qty} ${T.units.roll}` : qty(l.qty, T.units[l.unit], l.rateThb),
         cost: l.costThb,
