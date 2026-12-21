@@ -37,7 +37,7 @@ import { exposureFor, linearOf } from './exposure';
 import { gradeStill, STILL_GRADE } from './stillGrade';
 import type { EyeView } from './eyeShot';
 import { contactShade, footShadow, gridFloor, shadowGround, skyBackdrop, studioBackdrop, wallFootShade, PLINTH_M } from './workshop';
-import { floorOf, hides, lookedAt, type Floor } from './wallCut';
+import { clearHeight, floorOf, lookedAt, nextGoal, type Floor, type WallGoal } from './wallCut';
 import { stairOf, stepTopAt, unionOutline, type StairPlan } from '../engine/stair';
 import { balconyRails, isBalcony } from '../plan/balcony';
 import { balconyFrame, type BalconyFrame } from '../plan/rails';
@@ -631,7 +631,7 @@ export class FloorScene {
   private handles: { h: Handle; obj: THREE.Group }[] = [];
   private skirtGroup = new THREE.Group();
   /** Each wall piece: its foot a..b on the room's edge (mid p, n pointing away from the room that built it), and whether only the ground lies beyond it (outside). */
-  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; a: Pt; b: Pt; p: Pt; n: Pt; outside: boolean; L: number; T: number; cuts: WallCut[]; fixtures: THREE.Object3D[] }[] = [];
+  private walls: { mesh: THREE.Mesh; y0: number; y1: number; h: number; g: WallGoal; a: Pt; b: Pt; p: Pt; n: Pt; outside: boolean; L: number; T: number; cuts: WallCut[]; fixtures: THREE.Object3D[] }[] = [];
   /** Each room's floor as points, for what a wall hides of it (wallCut.ts). */
   private roomFloors: { poly: Polygon; holes?: Polygon[]; floor: Floor }[] = [];
   private wallSide: THREE.Material | null = null;
@@ -1170,15 +1170,17 @@ export class FloorScene {
     whole.layers.set(UNSEEN);
     this.fullWalls.add(whole);
     const foot = (s: number) => ({ x: e.a.x + e.t.x * s, y: e.a.y + e.t.y * s });
-    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, a: foot(s0), b: foot(s1), p: foot(mid), n: e.normal, outside: false, L, T, cuts, fixtures });
+    this.walls.push({ mesh, y0, y1: WALL_H, h: WALL_H, g: { goal: WALL_H * 1000, hold: null }, a: foot(s0), b: foot(s1), p: foot(mid), n: e.normal, outside: false, L, T, cuts, fixtures });
   }
 
   /**
    * Walls step out of the way like in a game, each piece on its own (wallCut.ts, Tai 2026-12-09): a piece
-   * drops to a low cut when it hides some of the floor of the room the view looks at (the room under the
-   * spot the camera turns round), or when it is an outer wall the camera sees from outside; the rest
-   * stand, so the other rooms keep their walls. Looking down from above, or with the walls switched off,
-   * every wall is a low line. Heights ease towards their target; true while moving.
+   * steps down when it hides some of the floor of the room the view looks at (the room under the spot the
+   * camera turns round), only as far as that floor needs (Tai 2026-12-21), or to a low cut when it is an
+   * outer wall the camera sees from outside; the rest stand, so the other rooms keep their walls. Down at
+   * once, up only when clearly free and held a moment (nextGoal: no bouncing). Looking down from above, or
+   * with the walls switched off, every wall is a low line. Heights ease towards their target; true while
+   * moving or waiting to rise.
    */
   private updateWalls(everyRoom = false, own?: { poly: Polygon; walls: Set<number> }): boolean {
     if (!this.walls.length) return false;
@@ -1193,15 +1195,25 @@ export class FloorScene {
     const ownFloor = own && this.roomFloors.find((f) => f.poly === own.poly);
     const topDown = this.controls.getPolarAngle() < 0.35;
     const now = performance.now();
+    // a still sets its walls at once (view() in shots): no easing, no waiting to rise
+    const instant = this.wallClock < -1e8;
     const k = Math.min(1, (now - this.wallClock) / 140);
     this.wallClock = now;
     let moving = false;
     for (const [i, w] of this.walls.entries()) {
+      const top = w.y1 * 1000;
       const seenOutside = w.outside && (cam.x - w.p.x) * w.n.x + (cam.y - w.p.y) * w.n.y > 50;
-      // (the whole unit's still: in the way of any room's floor, not just the one looked at)
+      const clear = (f: Floor) => clearHeight(w.a, w.b, top, cam, camH, f);
+      // (the whole unit's still: out of the way of every room's floor, not just the one looked at)
       // (a room's still: the finish on its own walls is the picture: those step down only out of its own way)
-      const inTheWay = seenOutside || (ownFloor && own.walls.has(i) ? hides(w.a, w.b, w.y1 * 1000, cam, camH, ownFloor.floor) : everyRoom ? this.roomFloors.some((f) => hides(w.a, w.b, w.y1 * 1000, cam, camH, f.floor)) : !!room && hides(w.a, w.b, w.y1 * 1000, cam, camH, room.floor));
-      const goal = !this.wallsUp ? WALL_DOWN_H : topDown || (inTheWay && !keep.has(i)) ? WALL_CUT_H : w.y1;
+      const wanted = !this.wallsUp ? WALL_DOWN_H * 1000 : keep.has(i) ? top : topDown || seenOutside ? WALL_CUT_H * 1000
+        : ownFloor && own.walls.has(i) ? clear(ownFloor.floor)
+        : everyRoom ? Math.min(top, ...this.roomFloors.map((f) => clear(f.floor)))
+        : room ? clear(room.floor) : top;
+      // (walls switched back on come straight up: the hold is for turning the view, not for the switch)
+      w.g = instant || w.g.goal < WALL_CUT_H * 1000 ? { goal: wanted, hold: null } : nextGoal(w.g, wanted, top, now);
+      if (w.g.hold) moving = true;
+      const goal = w.g.goal / 1000;
       const h = Math.abs(goal - w.h) < 0.002 || reduceMotion() ? goal : w.h + (goal - w.h) * k;
       if (h !== w.h) moving = true;
       w.h = h;

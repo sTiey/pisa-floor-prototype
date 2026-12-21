@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Polygon, Pt } from '../engine/types';
-import { floorOf, hides, lookedAt } from './wallCut';
+import { clearHeight, floorOf, hides, lookedAt, nextGoal } from './wallCut';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Polygon => [
   { x: x0, y: y0 },
@@ -62,5 +62,69 @@ describe('which walls step down: the floor a wall hides from the eye', () => {
     const huge = floorOf(rect(0, 0, 100_000, 100_000));
     expect(huge.pts.length).toBeLessThanOrEqual(1600);
     expect(huge.pts.length).toBeGreaterThan(1000);
+  });
+});
+
+describe('how far a wall steps down: only as far as the room needs (Tai 2026-12-21)', () => {
+  const front = [pt(0, 0), pt(4000, 0)] as const;
+  const at = (eyeH: number, e = eye) => clearHeight(front[0], front[1], TOP, e, eyeH, fA);
+
+  it('a wall that hides nothing stays whole', () => {
+    expect(clearHeight(pt(0, 3500), pt(4000, 3500), TOP, eye, H, fA)).toBe(TOP);
+  });
+
+  it('it stops at the highest 10 cm step that hides none of the floor, never under 30 cm', () => {
+    for (const eyeH of [3000, 5000, 8000, 15000, 30000]) {
+      const h = at(eyeH);
+      expect(h).toBeGreaterThanOrEqual(300);
+      expect(h === TOP || h % 100 === 0).toBe(true);
+      if (h > 300) expect(hides(front[0], front[1], h, eye, eyeH, fA)).toBe(false);
+      if (h < TOP) expect(hides(front[0], front[1], Math.min(TOP, h + 100), eye, eyeH, fA)).toBe(true);
+    }
+  });
+
+  it('seen from high up, a wall that hides a strip of floor steps down part way, not to 30 cm', () => {
+    const partial = [8000, 15000, 30000, 60000].map((eyeH) => at(eyeH)).filter((h) => h > 300 && h < TOP);
+    expect(partial.length).toBeGreaterThan(0);
+  });
+
+  it('seen from low down, close to it, it steps all the way down', () => {
+    expect(at(3000, pt(2000, -1500))).toBe(300);
+  });
+});
+
+describe('no bouncing: down at once, up only when clearly free and held (Tai 2026-12-21)', () => {
+  const T0 = 1000;
+  it('a lower height is taken at once', () => {
+    expect(nextGoal({ goal: 2600, hold: null }, 1200, TOP, T0)).toEqual({ goal: 1200, hold: null });
+  });
+
+  it('a height under 20 cm higher is not worth rising for', () => {
+    expect(nextGoal({ goal: 1200, hold: null }, 1300, TOP, T0)).toEqual({ goal: 1200, hold: null });
+  });
+
+  it('rising waits until the room has been free for a quarter second', () => {
+    let s = nextGoal({ goal: 1200, hold: null }, 1500, TOP, T0);
+    expect(s.goal).toBe(1200);
+    s = nextGoal(s, 1500, TOP, T0 + 200);
+    expect(s.goal).toBe(1200);
+    s = nextGoal(s, 1500, TOP, T0 + 260);
+    expect(s.goal).toBe(1500);
+  });
+
+  it('back and forth across the line while turning: the height does not flip', () => {
+    let s = { goal: 1200, hold: null as null | { since: number } };
+    const goals: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      s = nextGoal(s, i % 2 ? 1200 : 1400, TOP, T0 + i * 50);
+      goals.push(s.goal);
+    }
+    expect(new Set(goals)).toEqual(new Set([1200]));
+  });
+
+  it('standing whole again needs no 20 cm, only the hold', () => {
+    let s = nextGoal({ goal: 2500, hold: null }, TOP, TOP, T0);
+    s = nextGoal(s, TOP, TOP, T0 + 260);
+    expect(s.goal).toBe(TOP);
   });
 });

@@ -399,16 +399,22 @@ function state() {
   return { step: s.step, sel: s.sel, edgeSel: s.edgeSel, roomId: s.room.id, roomCard: s.roomCard, sheet: s.sheet, pad: s.pad, menu: s.menu, rooms };
 }
 
-/** Turn the view (dev only, through the scene's orbit controls): tilt from straight down (deg), and distance ×zoom. */
-function camera(o: { tiltDeg?: number; zoom?: number }) {
+/** Turn the view (dev only, through the scene's orbit controls): tilt from straight down (deg), round the target (deg), and distance ×zoom. */
+function camera(o: { tiltDeg?: number; zoom?: number; turnDeg?: number }) {
   const sc = get!().scene as unknown as { controls: { target: THREE.Vector3; maxPolarAngle: number; update(): void }; camera: THREE.PerspectiveCamera };
   const { controls, camera: cam } = sc;
   const off = cam.position.clone().sub(controls.target);
   const sph = new THREE.Spherical().setFromVector3(off);
   if (o.tiltDeg !== undefined) sph.phi = Math.min(THREE.MathUtils.degToRad(o.tiltDeg), controls.maxPolarAngle);
   if (o.zoom !== undefined) sph.radius *= o.zoom;
+  if (o.turnDeg !== undefined) sph.theta += THREE.MathUtils.degToRad(o.turnDeg);
   cam.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
   controls.update();
+}
+
+/** Each wall piece's height as drawn now, mm (dev only: watching walls step out of the way). */
+function wallHeights(): number[] {
+  return ((get!().scene as unknown as { walls: { h: number }[] }).walls ?? []).map((w) => Math.round(w.h * 1000));
 }
 
 /** Put a test plan in this browser's storage (the guide marked seen); the caller reloads. */
@@ -432,7 +438,7 @@ function fonts() {
   return { status: document.fonts.status, thai: document.fonts.check('16px "Noto Sans Thai"', 'ห้องนอน'), latin: document.fonts.check('16px Inter', 'Room') };
 }
 
-const api = { resolve, targets, measure, overlay, settle, state, camera, plan, spot, lastDown, fonts, OFFSET };
+const api = { resolve, targets, measure, overlay, settle, state, camera, plan, spot, lastDown, fonts, wallHeights, OFFSET };
 
 /** The app hands the probe how to read its screen; `window.__tap` is up until the app goes. */
 export function registerTapProbe(g: () => TapProbeState): () => void {

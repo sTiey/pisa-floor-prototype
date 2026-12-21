@@ -70,3 +70,45 @@ export function lookedAt<R extends { poly: Polygon; holes?: Polygon[]; floor: Fl
     }
   return best;
 }
+
+/** The lowest a wall steps down to, and the steps it stops on (Tai 2026-12-21: down only as far as the room needs). */
+export const CUT_MM = 300;
+const STEP_DOWN_MM = 100;
+
+/**
+ * How high a wall on a..b (topMm whole) may stand and still hide none of `floor` from the eye: the highest 10 cm step
+ * that hides nothing, never under CUT_MM. A higher wall throws a longer shadow, so the steps are searched by halves.
+ */
+export function clearHeight(a: Pt, b: Pt, topMm: number, eye: Pt, eyeH: number, floor: Floor): number {
+  if (!hides(a, b, topMm, eye, eyeH, floor)) return topMm;
+  // steps CUT_MM, CUT_MM + 100 … under the top: the highest that hides nothing
+  let lo = 0, hi = Math.floor((topMm - 1 - CUT_MM) / STEP_DOWN_MM);
+  if (hi < 0 || hides(a, b, CUT_MM, eye, eyeH, floor)) return CUT_MM;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (hides(a, b, CUT_MM + mid * STEP_DOWN_MM, eye, eyeH, floor)) hi = mid - 1;
+    else lo = mid;
+  }
+  return CUT_MM + lo * STEP_DOWN_MM;
+}
+
+/** A wall's height to ease to, and since when it has been free to rise (null: not waiting). */
+export interface WallGoal {
+  goal: number;
+  hold: { since: number } | null;
+}
+
+/** Rising needs this much more room, held this long; standing whole again needs only the hold. */
+const RISE_MM = 200;
+const HOLD_MS = 250;
+
+/**
+ * Down at once (a wall in the way never waits), up only when clearly free (RISE_MM more, or whole) and held for
+ * HOLD_MS: turning the view back and forth across the line does not make a wall bounce (Tai 2026-12-21).
+ */
+export function nextGoal(s: WallGoal, wanted: number, topMm: number, now: number): WallGoal {
+  if (wanted < s.goal) return { goal: wanted, hold: null };
+  if (wanted === s.goal || (wanted < topMm && wanted - s.goal < RISE_MM)) return { goal: s.goal, hold: null };
+  const hold = s.hold ?? { since: now };
+  return now - hold.since >= HOLD_MS ? { goal: wanted, hold: null } : { goal: s.goal, hold };
+}
