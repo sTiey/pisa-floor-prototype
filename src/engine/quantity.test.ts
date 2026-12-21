@@ -70,3 +70,20 @@ describe('accessories', () => {
     expect(adhesiveKgPerM2(sq600)).toBeLessThan(adhesiveKgPerM2(plank1200));
   });
 });
+
+describe('adhesive and grout numbers come in as parameters (design settings)', () => {
+  test('the bands by default: 3 kg up to 30 cm, 4 up to 60, 5 beyond', () => {
+    expect(adhesiveKgPerM2({ lengthMm: 300, widthMm: 300 })).toBe(3);
+    expect(adhesiveKgPerM2(sq600)).toBe(4);
+    expect(adhesiveKgPerM2(plank1200)).toBe(5);
+  });
+
+  test('bands SP set: an 800 mm tile falls in the middle band', () => {
+    const bands = [{ upToMm: 300, kg: 2 }, { upToMm: 900, kg: 6 }, { upToMm: null, kg: 9 }];
+    expect(adhesiveKgPerM2({ lengthMm: 800, widthMm: 800 }, bands)).toBe(6);
+  });
+
+  test('grout doubles when its factor does', () => {
+    expect(groutKgPerM2(sq600, 9, 2, 3.4)).toBeCloseTo(2 * groutKgPerM2(sq600, 9, 2));
+  });
+});

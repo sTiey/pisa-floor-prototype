@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { T } from '../text';
-import { MATERIAL_TYPES, resolveFormula } from './formula';
+import { adhesiveSource, groutSource, MATERIAL_TYPES, resolveFormula } from './formula';
 
 const type = (id: string) => MATERIAL_TYPES.find((t) => t.id === id)!;
 
@@ -32,5 +32,33 @@ describe('formula sets per material type', () => {
     const base = type('ceramic').formula;
     expect(resolveFormula(base, { sparePercent: 8 }, 'x').sparePercent).toBe(8);
     expect(resolveFormula(base, undefined, 'x')).toEqual(base);
+  });
+});
+
+describe('the numbers SP can set (design settings)', () => {
+  const ceramic = () => type('ceramic').formula;
+  test('every kind carries adhesive bands, a grout factor and tile sizes', () => {
+    for (const t of MATERIAL_TYPES) {
+      expect(t.formula.adhesive.map((b) => b.kg)).toEqual([3, 4, 5]);
+      expect(t.formula.groutFactor).toBe(1.7);
+      expect(t.formula.sizes).toEqual({ smallMaxMm: 300, largeShortMinMm: 600, largeLongOverMm: 600, upturnMm: 300 });
+    }
+  });
+
+  test('coats only on paint (2) and plaster (1); roll tiers only on wallpaper', () => {
+    expect(MATERIAL_TYPES.filter((t) => t.formula.coats !== undefined).map((t) => [t.id, t.formula.coats])).toEqual([['wall-coat', 2], ['wall-plaster', 1]]);
+    expect(MATERIAL_TYPES.filter((t) => t.formula.paperTiers).map((t) => [t.id, t.formula.paperTiers])).toEqual([['wall-roll', [5, 10]]]);
+  });
+
+  test('the adhesive line names Weber until SP sets other bands, then SP and the date', () => {
+    expect(adhesiveSource(ceramic())).toBe('Weber 4–7 ตร.ม./ถุง 20 กก.');
+    const set = { ...ceramic(), adhesive: [{ upToMm: 300, kg: 3.5 }, ...ceramic().adhesive.slice(1)], edited: { adhesive: '2026-12-21' } };
+    expect(adhesiveSource(set)).toBe(T.spFigure('2026-12-21'));
+    expect(adhesiveSource({ ...set, adhesive: ceramic().adhesive })).toBe('Weber 4–7 ตร.ม./ถุง 20 กก.');
+  });
+
+  test('the grout line names Sika until SP sets another factor', () => {
+    expect(groutSource(ceramic())).toBe('Sika TDS (L+W)/(L×W)×ร่อง×หนา×1.7');
+    expect(groutSource({ ...ceramic(), groutFactor: 2, edited: { grout: '2026-12-21' } })).toBe(T.spFigure('2026-12-21'));
   });
 });

@@ -1,9 +1,7 @@
-import { catalog, productOf } from '../catalog/active';
+import { catalog, coatsOf, productOf } from '../catalog/active';
 import type { FloorGroup } from '../plan/floors';
 import { wallLabor, type PlanQuote } from '../plan/quote';
 import type { Plan } from '../plan/types';
-import { coatOf } from '../catalog/wallKinds';
-import { COATS } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import { Stepper } from './controls';
 
@@ -99,11 +97,11 @@ export function SummaryStep(props: {
                 {fmt(w.areaM2)} {T.units.m2}
               </span>
             </div>
-            {w.kind === 'coat' && COATS[coatOf(p)] > 1 && (
+            {w.kind === 'coat' && coatsOf(p) > 1 && (
               <div className="row">
-                <span>{T.walls.coats(COATS[coatOf(p)])}</span>
+                <span>{T.walls.coats(coatsOf(p))}</span>
                 <span>
-                  {fmt(w.areaM2 * COATS[coatOf(p)])} {T.units.m2}
+                  {fmt(w.areaM2 * coatsOf(p))} {T.units.m2}
                 </span>
               </div>
             )}

@@ -1,6 +1,7 @@
-import { LABOR_RATES, type LaborKey, type LaborRate } from '../engine/labor';
+import { LABOR_RATES, LABOR_SIZES, type LaborKey, type LaborRate, type LaborSizes } from '../engine/labor';
+import { ADHESIVE_BANDS, GROUT_FACTOR, type AdhesiveBand } from '../engine/quantity';
 import type { PatternId } from '../engine/types';
-import { WALL_RATES, type WallRate, type WallRates } from '../engine/wallWork';
+import { COATS, PAPER_TIERS, WALL_RATES, type WallRate, type WallRates } from '../engine/wallWork';
 import { T } from '../text';
 import type { MaterialTypeId, UsedOn } from './types';
 
@@ -20,6 +21,18 @@ export interface FormulaSet {
   labor: Record<LaborKey, LaborRate>;
   /** Putting it up, for a wall finish that is not tiles (engine/wallWork.ts): these are charged and `labor` is not. */
   work?: WallRates;
+  /** Tile adhesive by the tile's length, kg/m2 (engine/quantity.ts). */
+  adhesive: AdhesiveBand[];
+  /** The Sika grout table's factor. */
+  groutFactor: number;
+  /** Which tiles are laid at the small and the large rates; waterproofing's upturn (engine/labor.ts). */
+  sizes: LaborSizes;
+  /** Coats a paint or a plaster goes on in. */
+  coats?: number;
+  /** Wallpaper: up to how many rolls each flat price runs. */
+  paperTiers?: [number, number];
+  /** When SP last set the adhesive bands or the grout factor: the quote then names SP as their source. */
+  edited?: { adhesive?: string; grout?: string };
 }
 
 export interface MaterialType {
@@ -44,7 +57,20 @@ const CERAMIC: FormulaSet = {
   wastePercent: { straight: 10, 'offset-half': 12, 'offset-third': 12, 'offset-random': 10, herringbone: 18, basketweave: 12 },
   diagonalExtraWaste: 5,
   labor: LABOR_RATES,
+  adhesive: ADHESIVE_BANDS,
+  groutFactor: GROUT_FACTOR,
+  sizes: LABOR_SIZES,
 };
+
+const ADHESIVE_SOURCE = 'Weber 4–7 ตร.ม./ถุง 20 กก.';
+const GROUT_SOURCE = `Sika TDS (L+W)/(L×W)×ร่อง×หนา×${GROUT_FACTOR}`;
+
+/** What the adhesive line names as its source: Weber's, until SP sets other bands. */
+export const adhesiveSource = (f: FormulaSet): string =>
+  JSON.stringify(f.adhesive) === JSON.stringify(ADHESIVE_BANDS) ? ADHESIVE_SOURCE : T.spFigure(f.edited?.adhesive ?? '');
+
+/** What the grout line names as its source: Sika's table, until SP sets another factor. */
+export const groutSource = (f: FormulaSet): string => (f.groutFactor === GROUT_FACTOR ? GROUT_SOURCE : T.spFigure(f.edited?.grout ?? ''));
 
 // a wall costs more to lay than a floor: Thai Soung "+50–100", mid +75 (docs/research/2026-12-12-material-formula-defaults.md)
 const WALL_EXTRA = 75;
@@ -52,11 +78,11 @@ const WALL_SOURCE = 'Thai Soung ค่าแรงปูกระเบื้อ
 const wallLay = (r: LaborRate): LaborRate => ({ ...r, thb: r.thb + WALL_EXTRA, source: `${r.source} · ${WALL_SOURCE}`, seen: '2026-12-12' });
 
 /** A finish that is not tiles: its spare %, and what putting it up costs. */
-const finish = (id: MaterialTypeId, name: string, sparePercent: number, ...work: WallRate[]): MaterialType => ({
+const finish = (id: MaterialTypeId, name: string, sparePercent: number, own: Pick<FormulaSet, 'coats' | 'paperTiers'>, ...work: WallRate[]): MaterialType => ({
   id,
   name,
   usedOn: 'wall',
-  formula: { ...CERAMIC, sparePercent, work: Object.fromEntries(work.map((k) => [k, WALL_RATES[k]])) },
+  formula: { ...CERAMIC, sparePercent, ...own, work: Object.fromEntries(work.map((k) => [k, WALL_RATES[k]])) },
 });
 
 export const MATERIAL_TYPES: MaterialType[] = [
@@ -79,12 +105,12 @@ export const MATERIAL_TYPES: MaterialType[] = [
       },
     },
   },
-  finish('wall-slat', 'ระแนง', 5, 'slat'),
-  finish('wall-sheet', 'แผ่นผนัง', 5, 'sheet'),
+  finish('wall-slat', 'ระแนง', 5, {}, 'slat'),
+  finish('wall-sheet', 'แผ่นผนัง', 5, {}, 'sheet'),
   // whole rolls leave enough over for a repair: no roll more on top
-  finish('wall-roll', 'วอลเปเปอร์', 0, 'paperFew', 'paperSome', 'paperMany'),
-  finish('wall-coat', 'สีทาผนัง', 5, 'paint'),
-  finish('wall-plaster', 'ปูนตกแต่ง', 5, 'plaster'),
+  finish('wall-roll', 'วอลเปเปอร์', 0, { paperTiers: PAPER_TIERS }, 'paperFew', 'paperSome', 'paperMany'),
+  finish('wall-coat', 'สีทาผนัง', 5, { coats: COATS.paint }, 'paint'),
+  finish('wall-plaster', 'ปูนตกแต่ง', 5, { coats: COATS.plaster }, 'plaster'),
 ];
 
 /** A material type's numbers with the shop's own on top; a shop's rate names the shop as its source. */

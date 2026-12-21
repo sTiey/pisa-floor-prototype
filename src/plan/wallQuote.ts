@@ -1,13 +1,13 @@
-import { catalog, rulesOf } from '../catalog/active';
+import { catalog, coatsOf, rulesOf } from '../catalog/active';
 import { demoCatalog } from '../catalog/demo';
-import type { FormulaSet } from '../catalog/formula';
+import { adhesiveSource, groutSource, type FormulaSet } from '../catalog/formula';
 import type { Product } from '../catalog/types';
 import { coatOf, isSkin, wallKindOf, type WallKind } from '../catalog/wallKinds';
 import type { QuoteLine } from '../engine/estimate';
 import { estimateLabor, type LaborLine } from '../engine/labor';
 import { adhesiveKgPerM2, countTiles, groutKgPerM2, type TileCount } from '../engine/quantity';
 import type { Layout } from '../engine/types';
-import { COATS, paperLabor, WALL_RATES } from '../engine/wallWork';
+import { paperLabor, WALL_RATES } from '../engine/wallWork';
 import type { Finish } from '../project/model';
 import { sameFinish } from './floors';
 import { mergedLayout } from './stairs';
@@ -66,7 +66,7 @@ function laborOf(p: Product, f: Finish, areaM2: number): LaborLine[] {
   if (kind === 'coat') return [line(coatOf(p), p, areaM2)];
   if (kind !== 'tile') return [line(kind, p, areaM2)];
   // a plastered wall, true: nothing to take off, level or waterproof
-  return estimateLabor({ areaM2, perimeterM: 0, skirtingM: 0, tile: p.tile, rectified: p.rectified, pattern: f.pattern, angleDeg: wallAngle(f), floor: 'flat', wet: false }, wallFormula().labor);
+  return estimateLabor({ areaM2, perimeterM: 0, skirtingM: 0, tile: p.tile, rectified: p.rectified, pattern: f.pattern, angleDeg: wallAngle(f), floor: 'flat', wet: false }, wallFormula().labor, wallFormula().sizes);
 }
 
 export function wallSetsOf(walls: LaidWall[]): WallQuote[] {
@@ -92,7 +92,7 @@ export function wallSetsOf(walls: LaidWall[]): WallQuote[] {
       kind,
       areaM2,
       ...(kind === 'coat'
-        ? { coverM2: areaM2 * COATS[coatOf(p)] * (1 + finish.sparePercent / 100) }
+        ? { coverM2: areaM2 * coatsOf(p) * (1 + finish.sparePercent / 100) }
         : { count: countTiles(mergedLayout(g.map((w) => w.layout)), p.tile, { sparePercent: finish.sparePercent, allowRotateOffcut: turns }) }),
       labor: laborOf(p, finish, areaM2),
     };
@@ -155,9 +155,9 @@ export function wallWork(plan: Plan, walls: LaidWall[]): WallWork {
   };
   for (const { s, p } of of('tile')) {
     const r = rulesOf(p), glue = r.accessory('adhesive'), grout = r.accessory('grout');
-    if (glue) add({ id: 'adhesive', qty: (s.areaM2 * adhesiveKgPerM2(p.tile)) / (glue.bagKg ?? 20), unit: 'bag', priceThb: glue.priceThb, costThb: 0, estimate: true, source: 'Weber 4–7 ตร.ม./ถุง 20 กก.' });
+    if (glue) add({ id: 'adhesive', qty: (s.areaM2 * adhesiveKgPerM2(p.tile, wallFormula().adhesive)) / (glue.bagKg ?? 20), unit: 'bag', priceThb: glue.priceThb, costThb: 0, estimate: true, source: adhesiveSource(wallFormula()) });
     if (grout && s.finish.jointMm > 0)
-      add({ id: 'grout', groutId: s.finish.groutId, qty: s.areaM2 * groutKgPerM2(p.tile, p.thicknessMm, s.finish.jointMm), unit: 'kg', priceThb: grout.priceThb, costThb: 0, estimate: true, source: 'Sika TDS (L+W)/(L×W)×ร่อง×หนา×1.7' });
+      add({ id: 'grout', groutId: s.finish.groutId, qty: s.areaM2 * groutKgPerM2(p.tile, p.thicknessMm, s.finish.jointMm, wallFormula().groutFactor), unit: 'kg', priceThb: grout.priceThb, costThb: 0, estimate: true, source: groutSource(wallFormula()) });
   }
   const extra = (kind: 'corner' | 'panel-glue' | 'primer', amount: number, estimate: boolean) => {
     const a = catalog().supplies.walls?.find((x) => x.kind === kind);
@@ -172,6 +172,7 @@ export function wallWork(plan: Plan, walls: LaidWall[]): WallWork {
     l.qty = Math.ceil(l.qty - 1e-9);
     l.costThb = l.qty * l.priceThb;
   }
-  const paper = paperLabor(of('roll').reduce((t, { s }) => t + s.count!.totalTiles, 0), catalog().formulas['wall-roll']?.work);
+  const roll = catalog().formulas['wall-roll'];
+  const paper = paperLabor(of('roll').reduce((t, { s }) => t + s.count!.totalTiles, 0), roll?.work, roll?.paperTiers);
   return { sets, supplies, jobLabor: paper ? [paper] : [] };
 }

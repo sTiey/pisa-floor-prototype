@@ -111,7 +111,7 @@ export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] =
         angleDeg,
         floor,
         wet: r.site.wet,
-      }, formulaOf(product).labor);
+      }, formulaOf(product).labor, formulaOf(product).sizes);
       rooms.push({ roomId: id, name: r.name, areaM2, finish: r.finish, labor, skirtingM: skirtingMm / 1000 });
     }
     for (const l of q.supplies) {
@@ -120,7 +120,7 @@ export function planQuote(plan: Plan, floors: LaidFloor[], stairs: LaidStair[] =
       else {
         // rooms set on sand and cement need no tile adhesive
         const bagKg = rulesOf(product).accessory('adhesive')?.bagKg ?? 20;
-        const bags = Math.max(0, Math.ceil((adhesiveM2 * adhesiveKgPerM2(product.tile)) / bagKg - 1e-9));
+        const bags = Math.max(0, Math.ceil((adhesiveM2 * adhesiveKgPerM2(product.tile, formulaOf(product).adhesive)) / bagKg - 1e-9));
         if (bags > 0) addSupply({ ...l, ...tag, qty: bags, costThb: bags * l.priceThb });
       }
     }

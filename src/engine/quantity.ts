@@ -114,18 +114,31 @@ export function boxesFor(totalTiles: number, pack: PackSpec) {
   };
 }
 
-/** Grout use from the Sika tile-grout table: (L+W)/(L*W) x joint x depth x 1.7 kg/m2 (mm in, kg/m2 out). */
-export function groutKgPerM2(t: TileSize, thicknessMm: number, jointMm: number): number {
+/** The Sika table's factor; SP may set its own (catalog/formula.ts). */
+export const GROUT_FACTOR = 1.7;
+
+/** Grout use from the Sika tile-grout table: (L+W)/(L*W) x joint x depth x factor kg/m2 (mm in, kg/m2 out). */
+export function groutKgPerM2(t: TileSize, thicknessMm: number, jointMm: number, factor = GROUT_FACTOR): number {
   const L = t.lengthMm, W = t.widthMm;
-  return ((L + W) / (L * W)) * jointMm * thicknessMm * 1.7;
+  return ((L + W) / (L * W)) * jointMm * thicknessMm * factor;
 }
+
+/** Adhesive for tiles up to a length (the last band: any longer). */
+export interface AdhesiveBand {
+  upToMm: number | null;
+  kg: number;
+}
+
+export const ADHESIVE_BANDS: AdhesiveBand[] = [
+  { upToMm: 300, kg: 3 },
+  { upToMm: 600, kg: 4 },
+  { upToMm: null, kg: 5 },
+];
 
 /**
  * Tile adhesive, kg/m2, by the tile's long side: small tiles on a 6 mm notch, 60 cm on 8-10 mm,
  * larger on 10-12 mm with back-buttering. Matches the 4-7 m2 per 20 kg bag range printed by Weber.
  */
-export function adhesiveKgPerM2(t: TileSize): number {
-  if (t.lengthMm <= 300) return 3;
-  if (t.lengthMm <= 600) return 4;
-  return 5;
+export function adhesiveKgPerM2(t: TileSize, bands: AdhesiveBand[] = ADHESIVE_BANDS): number {
+  return (bands.find((b) => b.upToMm === null || t.lengthMm <= b.upToMm) ?? bands[bands.length - 1]).kg;
 }

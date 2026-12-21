@@ -48,7 +48,17 @@ export interface LaborLine {
   seen: string;
 }
 
-const UPTURN_M = 0.3; // waterproofing runs 30 cm up the walls of a wet room
+/** Which tiles are small (laid dearer per piece) and large, and how far waterproofing runs up a wet room's walls. */
+export interface LaborSizes {
+  smallMaxMm: number;
+  largeShortMinMm: number;
+  largeLongOverMm: number;
+  upturnMm: number;
+}
+
+// large = 60 cm wide or more and longer than 60 (60x120, 80x80): the source's "แผ่นใหญ่ 60x120". A long
+// narrow plank (15x90, 20x120) is not one, nor 60x60, the base rate's own tile (Tai 2026-12-09)
+export const LABOR_SIZES: LaborSizes = { smallMaxMm: 300, largeShortMinMm: 600, largeLongOverMm: 600, upturnMm: 300 };
 
 export function estimateLabor(i: {
   areaM2: number;
@@ -60,20 +70,18 @@ export function estimateLabor(i: {
   angleDeg: number;
   floor: FloorState;
   wet: boolean;
-}, rates: Record<LaborKey, LaborRate> = LABOR_RATES): LaborLine[] {
+}, rates: Record<LaborKey, LaborRate> = LABOR_RATES, sizes: LaborSizes = LABOR_SIZES): LaborLine[] {
   const out: LaborLine[] = [];
   const add = (id: LaborId, rate: LaborRate, qty: number, rateThb = rate.thb) =>
     out.push({ id, qty, unit: rate.unit === 'm' ? 'm' : 'm2', rateThb, costThb: qty * rateThb, source: rate.source, seen: rate.seen });
 
-  const small = i.tile.lengthMm <= 300;
+  const small = i.tile.lengthMm <= sizes.smallMaxMm;
   const lay = i.rectified
     ? small ? rates.layPorcelainSmall : rates.layPorcelain
     : small ? rates.layCeramicSmall : rates.layCeramic;
   add('lay', lay, i.areaM2);
-  // large = 60 cm wide or more and longer than 60 (60x120, 80x80): the source's "แผ่นใหญ่ 60x120". A long
-  // narrow plank (15x90, 20x120) is not one, nor 60x60, the base rate's own tile (Tai 2026-12-09)
   const shortMm = Math.min(i.tile.lengthMm, i.tile.widthMm), longMm = Math.max(i.tile.lengthMm, i.tile.widthMm);
-  if (shortMm >= 600 && longMm > 600) add('layLarge', rates.layLarge, i.areaM2);
+  if (shortMm >= sizes.largeShortMinMm && longMm > sizes.largeLongOverMm) add('layLarge', rates.layLarge, i.areaM2);
   if (i.pattern === 'herringbone') add('herringbone', rates.herringbone, i.areaM2);
   if (Math.abs(((i.angleDeg % 90) + 90) % 90 - 45) < 1 && i.pattern !== 'herringbone')
     add('diagonal', rates.diagonal, i.areaM2, (lay.thb * rates.diagonal.thb) / 100);
@@ -81,7 +89,7 @@ export function estimateLabor(i: {
   if (i.floor === 'remove') add('remove', rates.remove, i.areaM2);
   if (i.floor === 'uneven' || i.floor === 'remove') add('screed', rates.screed, i.areaM2);
   if (i.wet) {
-    const q = i.areaM2 + i.perimeterM * UPTURN_M;
+    const q = i.areaM2 + i.perimeterM * (sizes.upturnMm / 1000);
     add('waterproof', rates.waterproof, q);
     add('waterproofMaterial', rates.waterproofMaterial, q);
   }

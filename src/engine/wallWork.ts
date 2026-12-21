@@ -27,10 +27,13 @@ export const WALL_RATES = {
 export type WallRate = keyof typeof WALL_RATES;
 export type WallRates = Partial<Record<WallRate, LaborRate>>;
 
+/** Up to how many rolls each flat price runs: 1–5, 6–10, then by the roll. */
+export const PAPER_TIERS: [number, number] = [5, 10];
+
 /** Hanging this many rolls of wallpaper: the job's price. */
-export function paperLabor(rolls: number, rates: WallRates = WALL_RATES): LaborLine | null {
+export function paperLabor(rolls: number, rates: WallRates = WALL_RATES, tiers: [number, number] = PAPER_TIERS): LaborLine | null {
   if (rolls <= 0) return null;
-  const key = rolls <= 5 ? 'paperFew' : rolls <= 10 ? 'paperSome' : 'paperMany';
+  const key = rolls <= tiers[0] ? 'paperFew' : rolls <= tiers[1] ? 'paperSome' : 'paperMany';
   const r = rates[key] ?? WALL_RATES[key];
   const costThb = r.unit === 'roll' ? rolls * r.thb : r.thb;
   return { id: 'paper', qty: rolls, unit: 'roll', rateThb: costThb / rolls, costThb, source: r.source, seen: r.seen };

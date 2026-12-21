@@ -1,4 +1,4 @@
-import type { FormulaSet } from '../catalog/formula';
+import { adhesiveSource, groutSource, type FormulaSet } from '../catalog/formula';
 import { effectiveRules } from '../catalog/rules';
 import type { PackUnit, Product, Supplies, WallSupplyKind } from '../catalog/types';
 import { estimateLabor, type FloorState, type LaborLine } from './labor';
@@ -74,13 +74,13 @@ function assemble(
   const supplies: QuoteLine[] = [];
   const adhesive = r.accessory('adhesive');
   if (adhesive && site.floor !== 'uneven' && site.floor !== 'remove') {
-    const bags = Math.max(0, Math.ceil((areaM2 * adhesiveKgPerM2(product.tile)) / (adhesive.bagKg ?? 20) - 1e-9));
-    supplies.push({ id: 'adhesive', qty: bags, unit: 'bag', priceThb: adhesive.priceThb, costThb: bags * adhesive.priceThb, estimate: true, source: 'Weber 4–7 ตร.ม./ถุง 20 กก.' });
+    const bags = Math.max(0, Math.ceil((areaM2 * adhesiveKgPerM2(product.tile, ctx.formula.adhesive)) / (adhesive.bagKg ?? 20) - 1e-9));
+    supplies.push({ id: 'adhesive', qty: bags, unit: 'bag', priceThb: adhesive.priceThb, costThb: bags * adhesive.priceThb, estimate: true, source: adhesiveSource(ctx.formula) });
   }
   const grout = r.accessory('grout');
   if (grout && o.jointMm > 0) {
-    const kg = Math.max(0, Math.ceil(areaM2 * groutKgPerM2(product.tile, product.thicknessMm, o.jointMm) - 1e-9));
-    supplies.push({ id: 'grout', qty: kg, unit: 'kg', priceThb: grout.priceThb, costThb: kg * grout.priceThb, estimate: true, source: 'Sika TDS (L+W)/(L×W)×ร่อง×หนา×1.7' });
+    const kg = Math.max(0, Math.ceil(areaM2 * groutKgPerM2(product.tile, product.thicknessMm, o.jointMm, ctx.formula.groutFactor) - 1e-9));
+    supplies.push({ id: 'grout', qty: kg, unit: 'kg', priceThb: grout.priceThb, costThb: kg * grout.priceThb, estimate: true, source: groutSource(ctx.formula) });
   }
   const strip = (id: 'skirting' | 'transition', mm: number) => {
     const a = r.accessory(id);
@@ -100,7 +100,7 @@ function assemble(
     angleDeg: o.angleDeg,
     floor: site.floor,
     wet: site.wet,
-  }, ctx.formula.labor);
+  }, ctx.formula.labor, ctx.formula.sizes);
   const sum = (l: { costThb: number }[]) => l.reduce((s, x) => s + x.costThb, 0);
   const totals = { materials: sum(materials), supplies: sum(supplies), labor: sum(labor), all: 0 };
   totals.all = totals.materials + totals.supplies + totals.labor;

@@ -1,7 +1,9 @@
+import { COATS } from '../engine/wallWork';
 import { demoCatalog } from './demo';
 import type { FormulaSet } from './formula';
 import { effectiveRules, type EffectiveRules } from './rules';
 import type { Brand, Catalog, Product } from './types';
+import { coatOf } from './wallKinds';
 
 /*
  * The catalogue the app is running on: one shop's (spec 2026-12-12: one plan, one shop). Set once, before
@@ -32,6 +34,9 @@ export function brandOf(p: Product): Brand {
 export function formulaOf(p: Product): FormulaSet {
   return current.formulas[p.materialType] ?? current.formulas.ceramic ?? demoCatalog.formulas.ceramic;
 }
+
+/** Coats a paint or a plaster goes on in: the shop's formula set, else today's. */
+export const coatsOf = (p: Product): number => formulaOf(p).coats ?? COATS[coatOf(p)];
 
 export function rulesOf(p: Product): EffectiveRules {
   return effectiveRules(p, formulaOf(p), current.supplies);

@@ -3,7 +3,7 @@ import type { FormulaOverrides, MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { Accessory, AccessoryKind, MaterialTypeId, Supplies, WallSupply, WallSupplyKind } from '../catalog/types';
 import type { WallRate } from '../engine/wallWork';
-import type { LaborKey, LaborRate } from '../engine/labor';
+import { LABOR_SIZES, type LaborKey, type LaborRate } from '../engine/labor';
 import { T } from '../text';
 
 /** One labour line on the rates page: its name, the platform's rate (with its source), and the shop's own if set. */
@@ -76,9 +76,9 @@ export const LABOR_GROUPS: { id: 'always' | 'special'; keys: LaborKey[] }[] = [
 ];
 
 /** The laying rate a tile is charged: by its edges (rectified = porcelain) and its length (engine/labor.ts). */
-export function layKeyOf(tile: { lengthMm: number }, rectified: boolean): LaborKey {
+export function layKeyOf(tile: { lengthMm: number }, rectified: boolean, smallMaxMm = LABOR_SIZES.smallMaxMm): LaborKey {
   const cell = LAY_GRID[rectified ? 1 : 0];
-  return tile.lengthMm <= 300 ? cell.small : cell.big;
+  return tile.lengthMm <= smallMaxMm ? cell.small : cell.big;
 }
 
 /** A wall has no skirting, no old floor to take up, nothing to level or waterproof (plan/wallQuote.ts). */

@@ -923,6 +923,8 @@ export const T = {
   shopOf: (name: string) => `ร้าน ${name}`,
   /** A labour rate the shop set itself, as its source (not yet through the Gemini word round). */
   shopRate: (shop: string) => `ราคาที่ ${shop} ตั้ง`,
+  // ยังไม่ผ่าน Gemini (2026-12-21)
+  spFigure: (date: string) => `ค่ากลาง SP ${date}`,
   noSource: 'ยังไม่มีแหล่งอ้างอิง',
   // the shop's own prices now (spec 2026-12-12); not yet through the Gemini word round
   priceNote: 'ราคาของร้าน ณ วันที่ออกใบ ค่าแรงเป็นราคาประมาณ',

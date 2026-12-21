@@ -493,7 +493,7 @@ function SampleQuote(props: { page: FormulaPage; mt: MaterialType; product: Prod
   const onWall = mt.usedOn === 'wall', scenarios = scenariosFor(mt.id);
   const formula = resolveFormula(mt.formula, page.overrides[mt.id], '');
   const q = sampleQuote({ product, formula, supplies: page.supplies, terms: page.terms, vatIncluded: page.vatIncluded, scenario: props.scenario });
-  const layKey = layKeyOf(product.tile, product.rectified);
+  const layKey = layKeyOf(product.tile, product.rectified, props.mt.formula.sizes.smallMaxMm);
   // amounts as they were, by block and line (skirting is a supply and a labour line): a line whose amount moved, or
   // that is new, flashes once; never on the first showing
   const was = useRef<Map<string, number> | null>(null);
