@@ -5,7 +5,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { recolorWithoutPhotos } from './repo';
-import { addWalls } from './seed';
+import { addWalls, fillSettings } from './seed';
 
 /** A migration: SQL, or a step in code for what SQL cannot work out (`root`: the project's folder). */
 export type Migration = string | ((db: DatabaseSync, root: string) => void);
@@ -144,4 +144,13 @@ export const MIGRATIONS: Migration[] = [
   ALTER TABLE shop_supplies ADD COLUMN source TEXT;
   `,
   (db, root) => addWalls(db, root),
+  // 2026-12-21: SP's design settings: the platform's own numbers (how long a quote holds)
+  `
+  CREATE TABLE platform_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+  // and the numbers each kind's formula set now carries, where a row has not got them
+  (db) => fillSettings(db),
 ];

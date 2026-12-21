@@ -1,4 +1,5 @@
 import type { FormulaOverrides, MaterialType } from './formula';
+import type { PlatformSettings } from './settings';
 import type { Finish, Look, MaterialTypeId, PackUnit, Product, Relief, ShopTerms, Supplies, TextureRecipe, UsedOn } from './types';
 
 /*
@@ -112,3 +113,27 @@ export interface FormulaPage {
 }
 
 export type FormulaSave = Omit<FormulaPage, 'types'>;
+
+/** One value SP changed on the design settings page. */
+export interface SettingChange {
+  at: string;
+  /** The person's name. */
+  who: string;
+  /** A material type, or 'platform'. */
+  entityId: string;
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** SP's design settings page (spec 2026-12-14-design-settings-design.md). */
+export interface SettingsPage {
+  types: MaterialType[];
+  platform: PlatformSettings;
+  /** Shops with at least one product of the kind on sale. */
+  selling: Record<MaterialTypeId, number>;
+  /** Shops that set their own, by `sparePercent`, `labor.<key>`, `work.<key>`. */
+  overridden: Record<MaterialTypeId, Record<string, number>>;
+  /** The newest 20 changes, newest first. */
+  history: SettingChange[];
+}

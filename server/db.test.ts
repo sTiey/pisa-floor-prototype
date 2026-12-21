@@ -60,3 +60,45 @@ test('a database made before the colour step gets it once (migration 2)', () => 
   expect(t.base).toBe('#2f3033');
   expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(MIGRATIONS.length);
 });
+
+describe('design settings reach a database made before them (2026-12-21)', () => {
+  const OLD = MIGRATIONS.length - 2;
+  const before = () => {
+    const db = openDb(':memory:');
+    for (let v = 0; v < OLD; v++) {
+      const m = MIGRATIONS[v];
+      if (typeof m === 'string') db.exec(m);
+      else m(db, process.cwd());
+    }
+    db.exec(`PRAGMA user_version = ${OLD}`);
+    // a ceramic row as it was: no adhesive, grout, sizes; SP had set its spare to 8
+    const add = db.prepare('INSERT INTO material_types (id, name, used_on, formula, sort) VALUES (?, ?, ?, ?, ?)');
+    add.run('ceramic', 'กระเบื้องพื้น', 'floor', JSON.stringify({ sparePercent: 8, wastePercent: { straight: 10 }, diagonalExtraWaste: 5, labor: {} }), 0);
+    add.run('wall-coat', 'สีทาผนัง', 'wall', JSON.stringify({ sparePercent: 5, wastePercent: {}, diagonalExtraWaste: 5, labor: {}, work: {} }), 1);
+    return db;
+  };
+  const formula = (db: ReturnType<typeof openDb>, id: string) => JSON.parse((db.prepare('SELECT formula FROM material_types WHERE id = ?').get(id) as { formula: string }).formula);
+
+  test('the missing numbers are filled in; what SP set stays', () => {
+    const db = before();
+    migrate(db);
+    const c = formula(db, 'ceramic');
+    expect(c.sparePercent).toBe(8);
+    expect(c.adhesive.map((b: { kg: number }) => b.kg)).toEqual([3, 4, 5]);
+    expect(c.groutFactor).toBe(1.7);
+    expect(c.sizes.upturnMm).toBe(300);
+    expect(c.coats).toBeUndefined();
+    expect(formula(db, 'wall-coat').coats).toBe(2);
+    expect(db.prepare("SELECT value FROM platform_settings WHERE key = 'quoteValidDays'").get()).toEqual({ value: '7' });
+  });
+
+  test('filling again changes nothing', () => {
+    const db = before();
+    migrate(db);
+    const once = db.prepare('SELECT id, formula FROM material_types ORDER BY id').all();
+    db.prepare("UPDATE platform_settings SET value = '14'").run();
+    MIGRATIONS.slice(OLD).forEach((m) => (typeof m === 'string' ? undefined : m(db, process.cwd())));
+    expect(db.prepare('SELECT id, formula FROM material_types ORDER BY id').all()).toEqual(once);
+    expect(db.prepare("SELECT value FROM platform_settings WHERE key = 'quoteValidDays'").get()).toEqual({ value: '14' });
+  });
+});

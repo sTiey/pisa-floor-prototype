@@ -173,3 +173,6 @@ export function changedFields(before: SettingsSave, after: SettingsSave): FieldC
   diff('platform', before.platform, after.platform);
   return out;
 }
+
+/** The last day a quote made today holds its prices. */
+export const validUntil = (today: Date, days: number): Date => new Date(today.getTime() + days * 86400000);

@@ -6,10 +6,12 @@ import type { Person } from '../src/catalog/backoffice';
  * At the port, the person comes from Pisa's sign-in instead of the "acting as" cookie.
  */
 
-export type Action = 'shop:read' | 'shop:edit' | 'products:edit' | 'formulas:edit';
+/** `settings:edit`: SP's design settings, every shop's at once (no shop of its own). */
+export type Action = 'shop:read' | 'shop:edit' | 'products:edit' | 'formulas:edit' | 'settings:edit';
 
 export function can(p: Person, a: Action, shopId: string): boolean {
   if (p.role === 'sp') return true;
+  if (a === 'settings:edit') return false;
   if (p.shopId !== shopId) return false;
   if (p.role === 'owner') return true;
   return a === 'shop:read' || a === 'products:edit';

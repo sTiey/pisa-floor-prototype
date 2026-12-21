@@ -1,4 +1,5 @@
 import type { FormulaSet } from './formula';
+import type { PlatformSettings } from './settings';
 import type { PatternId, TileSize } from '../engine/types';
 
 export type Look = 'wood' | 'stone' | 'plain';
@@ -161,4 +162,6 @@ export interface Catalog {
   products: Product[];
   supplies: Supplies;
   formulas: Record<MaterialTypeId, FormulaSet>;
+  /** The platform's own numbers (SP's design settings). */
+  settings: PlatformSettings;
 }

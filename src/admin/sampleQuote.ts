@@ -76,6 +76,7 @@ function sampleWallQuote(a: SampleInput): SampleQuote {
     products: [product],
     supplies: a.supplies,
     formulas: { [product.materialType]: a.formula },
+    settings: demoCatalog.settings,
   });
   try {
     const tile = wallKindOf(product) === 'tile';

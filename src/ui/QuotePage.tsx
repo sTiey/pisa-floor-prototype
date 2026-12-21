@@ -1,6 +1,7 @@
 import { LoaderCircle, PhoneCall, Printer, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { brandOf, catalog, rulesOf } from '../catalog/active';
+import { validUntil } from '../catalog/settings';
 import { bbox } from '../engine/geometry';
 import type { Layout } from '../engine/types';
 import { sameFinish, transitions, type FloorGroup } from '../plan/floors';
@@ -208,7 +209,7 @@ export function QuotePage(props: { pq: PlanQuote; plan: Plan; floors: { group: F
     };
   }, []);
   const today = new Date();
-  const until = new Date(today.getTime() + 7 * 86400000);
+  const until = validUntil(today, catalog().settings.quoteValidDays);
   const d = (x: Date) => x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const { shop } = catalog();
   const rails = railPieces(plan).length > 0;

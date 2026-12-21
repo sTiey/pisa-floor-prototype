@@ -43,3 +43,9 @@ describe('who may do what (the server checks, not the buttons)', () => {
     expect(personFrom(db, 'tk-staff')).toEqual({ id: 'tk-staff', name: 'พนักงาน TK Homebase', role: 'staff', shopId: 'tk-homebase' });
   });
 });
+
+test('only SP staff set the design settings, whatever shop is named', () => {
+  expect(can(sp, 'settings:edit', '')).toBe(true);
+  expect(can(owner, 'settings:edit', 'tk')).toBe(false);
+  expect(can(staff, 'settings:edit', 'tk')).toBe(false);
+});

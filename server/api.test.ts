@@ -119,3 +119,27 @@ describe('importing through the API', () => {
     expect(await done.json()).toEqual({ added: 1, updated: 0, pulled: 0 });
   });
 });
+
+describe('SP\'s design settings (/api/sp/settings)', () => {
+  test('a shop owner can neither read nor set them, and nothing changes', async () => {
+    const go = await as('tk-owner');
+    expect((await go('/api/sp/settings')).status).toBe(403);
+    const sp = await as('sp');
+    const page = await (await sp('/api/sp/settings')).json();
+    const body = { types: { ceramic: { ...page.types[0].formula, sparePercent: 12 } }, platform: page.platform };
+    expect((await go('/api/sp/settings', put(body))).status).toBe(403);
+    expect((await (await sp('/api/sp/settings')).json()).types[0].formula.sparePercent).toBe(page.types[0].formula.sparePercent);
+  });
+
+  test('SP: a small tile bigger than a large one is refused with 400; a good value saves', async () => {
+    const sp = await as('sp');
+    const page = await (await sp('/api/sp/settings')).json();
+    const c = page.types.find((t: { id: string }) => t.id === 'ceramic').formula;
+    const bad = { types: { ceramic: { ...c, sizes: { ...c.sizes, smallMaxMm: 700 } } }, platform: page.platform };
+    expect((await sp('/api/sp/settings', put(bad))).status).toBe(400);
+    const good = { types: { ceramic: { ...c, groutFactor: 2 } }, platform: page.platform };
+    const res = await sp('/api/sp/settings', put(good));
+    expect(res.status).toBe(200);
+    expect((await res.json()).types.find((t: { id: string }) => t.id === 'ceramic').formula.groutFactor).toBe(2);
+  });
+});

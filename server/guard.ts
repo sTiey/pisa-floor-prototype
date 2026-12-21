@@ -21,7 +21,7 @@ export interface GuardReq {
 const NEVER = ['/data/', '/.superpowers/', '/docs/', '/server/', '/scripts/', '/mat/', '/node_modules/.vite-temp/'];
 const NEVER_FILES = ['/claude.md', '/backlog.md', '/.env', '/.env.local'];
 const BACK_OFFICE = ['/admin', '/admin/', '/admin.html', '/api/people', '/api/me'];
-const BACK_OFFICE_UNDER = ['/src/admin/', '/api/admin/'];
+const BACK_OFFICE_UNDER = ['/src/admin/', '/api/admin/', '/api/sp/'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 const hostName = (host: string | undefined) => (host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();

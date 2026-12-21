@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { MATERIAL_TYPES, type FormulaSet } from './formula';
-import { changedFields, checkFormula, checkPlatform, defaultsOf, mergeFormula, PLATFORM_DEFAULTS, type EditableFormula } from './settings';
+import { changedFields, checkFormula, checkPlatform, defaultsOf, mergeFormula, PLATFORM_DEFAULTS, validUntil, type EditableFormula } from './settings';
 
 const stored = (id: string): FormulaSet => MATERIAL_TYPES.find((t) => t.id === id)!.formula;
 const edit = (id: string, change: (f: EditableFormula) => void): EditableFormula => {
@@ -96,5 +96,13 @@ describe('changedFields: one history row a value', () => {
     const s = { types: { ceramic: defaultsOf('ceramic') }, platform: PLATFORM_DEFAULTS };
     expect(changedFields(s, s)).toEqual([]);
     expect(changedFields(s, { ...s, platform: { quoteValidDays: 14 } })).toEqual([{ entityId: 'platform', field: 'quoteValidDays', before: '7', after: '14' }]);
+  });
+});
+
+describe('validUntil', () => {
+  test('a quote made today holds the days set', () => {
+    const today = new Date(2026, 11, 21);
+    expect(validUntil(today, 7).getDate()).toBe(28);
+    expect(validUntil(today, 14).getMonth()).toBe(0);
   });
 });

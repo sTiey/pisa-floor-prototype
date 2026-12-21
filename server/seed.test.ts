@@ -61,6 +61,7 @@ describe('a back office from before walls (2026-12-19)', () => {
       DELETE FROM shop_supplies WHERE covers IS NOT NULL;
       ALTER TABLE products DROP COLUMN pack; ALTER TABLE products DROP COLUMN relief;
       ALTER TABLE shop_supplies DROP COLUMN covers; ALTER TABLE shop_supplies DROP COLUMN source;
+      DROP TABLE platform_settings;
       UPDATE listings SET price_thb = 1 WHERE product_id = 'lib-1264291';
       UPDATE shop_supplies SET price_thb = 7 WHERE shop_id = 'tk-homebase' AND kind = 'grout';
       INSERT INTO shop_formulas VALUES ('tk-homebase', 'wall-ceramic', '{"sparePercent":12}');

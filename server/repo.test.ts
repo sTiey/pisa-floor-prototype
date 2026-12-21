@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Person, ProductInput } from '../src/catalog/backoffice';
 import { migrate, openDb } from './db';
-import { catalogFor, getFormulas, listListings, listShops, patchListing, pullFromLibrary, recolorWithoutPhotos, saveFormulas, saveOwnProduct } from './repo';
+import { editableOf } from '../src/catalog/settings';
+import { catalogFor, getFormulas, getSettings, listListings, listShops, patchListing, pullFromLibrary, recolorWithoutPhotos, RepoError, saveFormulas, saveOwnProduct, saveSettings } from './repo';
 import { seedIfEmpty } from './seed';
 
 const fresh = () => {
@@ -196,5 +197,63 @@ describe('products with no photo get their drawn colour from their name (UX revi
     const before = (db.prepare("SELECT texture FROM products WHERE id = 'b-walnut-20120'").get() as { texture: string }).texture;
     recolorWithoutPhotos(db);
     expect((db.prepare("SELECT texture FROM products WHERE id = 'b-walnut-20120'").get() as { texture: string }).texture).toBe(before);
+  });
+});
+
+describe('design settings (SP, every shop at once)', () => {
+  const sp: Person = { id: 'sp', name: 'พนักงาน SP Empire', role: 'sp' };
+  const saveOf = (db: ReturnType<typeof fresh>) => {
+    const p = getSettings(db);
+    return { types: Object.fromEntries(p.types.map((t) => [t.id, editableOf(t.formula)])), platform: p.platform };
+  };
+
+  test('a middle adhesive band SP sets reaches every shop\'s catalogue, dated, with one history row', () => {
+    const db = fresh();
+    const s = saveOf(db);
+    s.types.ceramic!.adhesive[1].kg = 4.5;
+    saveSettings(db, sp, s);
+    const c = catalogFor(db, 'sample')!.formulas.ceramic;
+    expect(c.adhesive[1].kg).toBe(4.5);
+    expect(c.edited?.adhesive).toBe(new Date().toISOString().slice(0, 10));
+    const h = getSettings(db).history;
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ who: 'พนักงาน SP Empire', entityId: 'ceramic', field: 'adhesive.1.kg', before: '4', after: '4.5' });
+  });
+
+  test('one bad value among good ones: nothing is saved, nothing logged', () => {
+    const db = fresh();
+    const s = saveOf(db);
+    s.types.ceramic!.adhesive[1].kg = 4.5;
+    s.types['wall-roll']!.paperTiers = [10, 5];
+    expect(() => saveSettings(db, sp, s)).toThrow(RepoError);
+    expect(catalogFor(db, 'sample')!.formulas.ceramic.adhesive[1].kg).toBe(4);
+    expect(getSettings(db).history).toHaveLength(0);
+  });
+
+  test('a kind the database has not got is refused', () => {
+    const db = fresh();
+    const s = saveOf(db);
+    expect(() => saveSettings(db, sp, { ...s, types: { ...s.types, granite: s.types.ceramic } })).toThrow(RepoError);
+  });
+
+  test('a shop\'s own spare stays its own; the page counts it and the shops selling each kind', () => {
+    const db = fresh();
+    const page = getFormulas(db, TK);
+    saveFormulas(db, owner, TK, { overrides: { ceramic: { sparePercent: 9 } }, supplies: page.supplies, terms: page.terms, vatIncluded: page.vatIncluded });
+    const s = saveOf(db);
+    s.types.ceramic!.sparePercent = 7;
+    saveSettings(db, sp, s);
+    expect(catalogFor(db, TK)!.formulas.ceramic.sparePercent).toBe(9);
+    expect(catalogFor(db, 'sample')!.formulas.ceramic.sparePercent).toBe(7);
+    const p = getSettings(db);
+    expect(p.overridden.ceramic.sparePercent).toBe(1);
+    expect(p.selling.ceramic).toBe(2);
+  });
+
+  test('how long a quote holds goes to the catalogue', () => {
+    const db = fresh();
+    expect(catalogFor(db, 'sample')!.settings).toEqual({ quoteValidDays: 7 });
+    saveSettings(db, sp, { ...saveOf(db), platform: { quoteValidDays: 14 } });
+    expect(catalogFor(db, 'sample')!.settings).toEqual({ quoteValidDays: 14 });
   });
 });

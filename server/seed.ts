@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { demoCatalog } from '../src/catalog/demo';
 import { MATERIAL_TYPES } from '../src/catalog/formula';
+import { PLATFORM_DEFAULTS } from '../src/catalog/settings';
 import { asProduct, LIBRARY_CSV, libraryFromCsv } from './library';
 import { addWallSupplies, brandIdFor, insertListing, insertProduct, setSupplies } from './repo';
 
@@ -92,4 +93,24 @@ export function addWalls(db: DatabaseSync, root: string): void {
     insertProduct(db, 'sample', { ...p, brandId: brands.get(p.brandId)! }, { status: 'live', issues: [] });
     insertListing(db, 'sample', p.id, p.priceThb, 'live');
   }
+}
+
+/**
+ * The design settings for a back office that was there before them (2026-12-21), run by a migration: each kind's
+ * formula set gets the numbers it has not got yet (adhesive bands, grout factor, tile sizes, coats, roll tiers) as
+ * they come; a number already there stays. The platform's own get theirs if missing.
+ */
+export function fillSettings(db: DatabaseSync): void {
+  const rows = db.prepare('SELECT id, formula FROM material_types').all() as { id: string; formula: string }[];
+  const set = db.prepare('UPDATE material_types SET formula = ? WHERE id = ?');
+  for (const r of rows) {
+    const t = MATERIAL_TYPES.find((x) => x.id === r.id);
+    if (!t) continue;
+    const was = JSON.parse(r.formula) as Record<string, unknown>;
+    const next = { ...was };
+    for (const k of ['adhesive', 'groutFactor', 'sizes', 'coats', 'paperTiers'] as const) if (next[k] === undefined && t.formula[k] !== undefined) next[k] = t.formula[k];
+    if (JSON.stringify(next) !== JSON.stringify(was)) set.run(JSON.stringify(next), r.id);
+  }
+  const add = db.prepare('INSERT OR IGNORE INTO platform_settings (key, value) VALUES (?, ?)');
+  for (const [k, v] of Object.entries(PLATFORM_DEFAULTS)) add.run(k, String(v));
 }

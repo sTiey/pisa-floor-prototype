@@ -1,4 +1,5 @@
 import { MATERIAL_TYPES } from './formula';
+import { PLATFORM_DEFAULTS } from './settings';
 import type { Accessory, Brand, Catalog, GroutColor, Product, SurfaceMaps, WallSupply } from './types';
 
 /*
@@ -358,4 +359,5 @@ export const demoCatalog: Catalog = {
   products,
   supplies: { accessories: acc(250, 60, 149), groutColors: grout, walls: wallSupplies },
   formulas: Object.fromEntries(MATERIAL_TYPES.map((t) => [t.id, t.formula])),
+  settings: PLATFORM_DEFAULTS,
 };

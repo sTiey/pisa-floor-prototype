@@ -1,11 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FormulaSave, ListingPatch, Person, ProductInput, ShopEdit } from '../src/catalog/backoffice';
+import type { SettingsSave } from '../src/catalog/settings';
 import { actingShop, can, listPeople, personFrom, type Action } from './access';
 import type { ServerCtx } from './context';
 import { cookieOf, HttpError, match, readBytes, readJson, send } from './http';
 import {
   catalogFor,
   getFormulas,
+  getSettings,
   getShop,
   listLibrary,
   listListings,
@@ -15,6 +17,7 @@ import {
   pullFromLibrary,
   RepoError,
   saveFormulas,
+  saveSettings,
   saveOwnProduct,
   saveShop,
   setCard,
@@ -70,6 +73,13 @@ export async function handle(req: IncomingMessage, res: ServerResponse, ctx: Ser
     if (method === 'GET' && m) {
       const c = catalogFor(db, m.id);
       return c ? done(res, 200, c) : done(res, 404, { error: 'no such shop' });
+    }
+
+    // ---- SP's design settings: every shop's at once, no shop of their own
+    if (path === '/api/sp/settings') {
+      if (!can(me, 'settings:edit', '')) throw new HttpError(403, 'no right');
+      if (method === 'GET') return done(res, 200, getSettings(db));
+      if (method === 'PUT') return saveSettings(db, me, await readJson<SettingsSave>(req)), done(res, 200, getSettings(db));
     }
 
     // ---- the back office: everything works on one shop, the person's right to it checked first
@@ -143,7 +153,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, ctx: Ser
     return done(res, 404, { error: 'not found' });
   } catch (e) {
     if (e instanceof HttpError) return done(res, e.status, { error: e.message });
-    if (e instanceof RepoError) return done(res, e.code === 'forbidden' ? 403 : e.code === 'not-found' ? 404 : 409, { error: e.message, code: e.code });
+    if (e instanceof RepoError) return done(res, e.code === 'forbidden' ? 403 : e.code === 'not-found' ? 404 : e.code === 'invalid' ? 400 : 409, { error: e.message, code: e.code });
     throw e;
   }
 }

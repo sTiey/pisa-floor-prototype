@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { FormulaPage, FormulaSave, LibraryRow, ListingPatch, ListingRow, ListingStatus, Person, ProductInput, ShopCard, ShopEdit, Stock } from '../src/catalog/backoffice';
+import type { FormulaPage, FormulaSave, LibraryRow, SettingChange, SettingsPage, ListingPatch, ListingRow, ListingStatus, Person, ProductInput, ShopCard, ShopEdit, Stock } from '../src/catalog/backoffice';
 import { resolveFormula, type FormulaOverrides, type FormulaSet, type MaterialType } from '../src/catalog/formula';
 import { productFromInput } from '../src/catalog/productInput';
+import { changedFields, checkFormula, checkPlatform, editableOf, mergeFormula, PLATFORM_DEFAULTS, type PlatformSettings, type SettingsSave } from '../src/catalog/settings';
 import type { Accessory, Brand, Catalog, GroutColor, Product, ShopInfo, ShopTerms, Supplies, TextureRecipe, UsedOn, WallSupply, WallSupplyKind } from '../src/catalog/types';
 import { validateInput } from '../src/catalog/validate';
 import { tx } from './tx';
@@ -109,7 +110,7 @@ export function addWallSupplies(db: DatabaseSync, shopId: string, walls: WallSup
 /** A request the data says no to: the API turns it into 403 / 404 / 409. */
 export class RepoError extends Error {
   constructor(
-    public code: 'forbidden' | 'not-found' | 'conflict',
+    public code: 'forbidden' | 'not-found' | 'conflict' | 'invalid',
     message: string,
   ) {
     super(message);
@@ -309,7 +310,73 @@ export function catalogFor(db: DatabaseSync, shopId: string): Catalog | null {
     products,
     supplies: suppliesOf(db, shopId),
     formulas: Object.fromEntries(materialTypes(db).map((t) => [t.id, resolveFormula(t.formula, over[t.id], info.name)])),
+    settings: platformSettings(db),
   };
+}
+
+/** The platform's own numbers; any not stored yet as they come. */
+export function platformSettings(db: DatabaseSync): PlatformSettings {
+  const rows = db.prepare('SELECT key, value FROM platform_settings').all() as { key: string; value: string }[];
+  const out = { ...PLATFORM_DEFAULTS };
+  for (const r of rows) if (r.key in out) out[r.key as keyof PlatformSettings] = Number(r.value);
+  return out;
+}
+
+/** SP's design settings page: every kind's numbers, how many shops sell each and set their own, the latest changes. */
+export function getSettings(db: DatabaseSync): SettingsPage {
+  const types = materialTypes(db);
+  const selling = Object.fromEntries(types.map((t) => [t.id, 0]));
+  const sold = db
+    .prepare(
+      "SELECT p.material_type AS t, count(DISTINCT l.shop_id) AS n FROM listings l JOIN products p ON p.id = l.product_id WHERE l.status = 'live' AND p.status = 'live' GROUP BY p.material_type",
+    )
+    .all() as { t: string; n: number }[];
+  for (const r of sold) selling[r.t] = r.n;
+  const overridden: SettingsPage['overridden'] = Object.fromEntries(types.map((t) => [t.id, {}]));
+  for (const r of db.prepare('SELECT material_type, overrides FROM shop_formulas').all() as { material_type: string; overrides: string }[]) {
+    const o = JSON.parse(r.overrides) as FormulaOverrides;
+    const count = (key: string) => {
+      const c = (overridden[r.material_type] ??= {});
+      c[key] = (c[key] ?? 0) + 1;
+    };
+    if (o.sparePercent !== undefined) count('sparePercent');
+    for (const [k, v] of Object.entries(o.labor ?? {})) if (v !== undefined) count(`labor.${k}`);
+    for (const [k, v] of Object.entries(o.work ?? {})) if (v !== undefined) count(`work.${k}`);
+  }
+  const history = db
+    .prepare(
+      "SELECT c.at, coalesce(p.name, c.person_id) AS who, c.entity_id AS entityId, c.field, c.before, c.after FROM changes c LEFT JOIN persons p ON p.id = c.person_id WHERE c.entity = 'settings' ORDER BY c.id DESC LIMIT 20",
+    )
+    .all() as unknown as SettingChange[];
+  return { types, platform: platformSettings(db), selling, overridden, history: history.map((h) => ({ ...h })) };
+}
+
+function saveSettingsNow(db: DatabaseSync, who: Person, s: SettingsSave): void {
+  const types = materialTypes(db);
+  const today = now().slice(0, 10);
+  const why = checkPlatform(s.platform);
+  if (why) throw new RepoError('invalid', why);
+  const before: SettingsSave = { types: {}, platform: platformSettings(db) };
+  const after: SettingsSave = { types: {}, platform: s.platform };
+  const set = db.prepare('UPDATE material_types SET formula = ? WHERE id = ?');
+  for (const [id, next] of Object.entries(s.types ?? {})) {
+    const t = types.find((x) => x.id === id);
+    if (!t || !next) throw new RepoError('invalid', `no material type ${id}`);
+    const bad = checkFormula(next, t.formula);
+    if (bad) throw new RepoError('invalid', bad);
+    const merged = mergeFormula(t.formula, next, today);
+    before.types[id] = editableOf(t.formula);
+    after.types[id] = editableOf(merged);
+    set.run(JSON.stringify(merged), id);
+  }
+  db.prepare('INSERT INTO platform_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('quoteValidDays', String(s.platform.quoteValidDays));
+  const add = db.prepare("INSERT INTO changes (at, person_id, shop_id, entity, entity_id, field, before, after) VALUES (?, ?, NULL, 'settings', ?, ?, ?, ?)");
+  for (const c of changedFields(before, after)) add.run(now(), who.id, c.entityId, c.field, c.before, c.after);
+}
+
+/** saveSettings done together or not at all: one bad value and nothing is saved. */
+export function saveSettings(db: DatabaseSync, who: Person, s: SettingsSave): void {
+  return tx(db, () => saveSettingsNow(db, who, s));
 }
 
 function listingRow(db: DatabaseSync, l: ListingDb): ListingRow {

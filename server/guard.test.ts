@@ -42,3 +42,8 @@ describe('what the dev server lets through (real use on a shared Wi-Fi, no sign-
     expect(guard(local({ method: 'DELETE', path: '/api/admin/faces/p/1', headers: { host: 'localhost:5190' } }))).toBeNull();
   });
 });
+
+test('SP\'s design settings are the back office too: not from the Wi-Fi', () => {
+  expect(guard(lan({ path: '/api/sp/settings' }))?.status).toBe(403);
+  expect(guard(local({ path: '/api/sp/settings' }))).toBeNull();
+});
