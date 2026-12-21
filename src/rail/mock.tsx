@@ -34,7 +34,7 @@ function Mock() {
         <h1 className="pz-pill">{title}</h1>
         <span className="pz-spacer" />
       </header>
-      <main className="pz-scroll">
+      <main className="pz-stage">
         <div className="pz-col">
           <p className="mock-banner">
             <b>{T.railMock.banner}</b>
@@ -45,7 +45,7 @@ function Mock() {
               <h2>{T.railMock.pickOne}</h2>
               <p>{pick.name}</p>
             </div>
-            <div className="mock-grid">
+            <div className="mock-row">
               {choices.map((d, i) => (
                 <button key={d.id} type="button" className="rail-design" aria-pressed={i === at} onClick={() => setAt(i)}>
                   <span>
@@ -56,12 +56,7 @@ function Mock() {
                 </button>
               ))}
             </div>
-          </section>
-          <section className="pz-sheet">
-            <div className="pz-head">
-              <h2>{T.railMock.lengths}</h2>
-              <p className="num">{typed.map((v) => v || '–').join(' · ')}</p>
-            </div>
+            <h2 className="pz-sub">{T.railMock.lengths}</h2>
             <div className="mock-lengths">
               <span className="pz-icon">
                 <ShapePlan shape={pick.shape} />

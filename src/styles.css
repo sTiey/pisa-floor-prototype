@@ -172,7 +172,8 @@
   --r-pz-tray: var(--r-10);   /* 16 */
   --r-pz-value: var(--r-9);   /* 14 */
   --pz-track: -0.35px;        /* the step pill's tight letters */
-  --pz-col: 768px;            /* the designer's column on a wide screen (max-w-3xl) */
+  --pz-sheet-col: 560px;      /* the floating sheet at most */
+  --pz-card-w: 136px;         /* a card in the sheet's row: a long name still whole */
 
   /* Layers (2026-12-12, after the pattern deck showed over the fine settings: every layer here, nowhere a bare
      number). The screen, bottom to top: */
@@ -1253,16 +1254,20 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .pz-round svg { width: 20px; height: 20px; }
 .pz-spacer { flex: none; width: 44px; }
 .pz-pill { min-width: 0; max-width: 100%; height: 44px; display: grid; place-items: center; margin: 0; padding: 0 var(--sp-4); border: var(--pz-edge); border-radius: var(--r-pz-sheet); background: var(--pz-glass); box-shadow: var(--pz-shadow); backdrop-filter: var(--pz-blur); -webkit-backdrop-filter: var(--pz-blur); font-size: var(--fs-5); font-weight: var(--fw-bold); letter-spacing: var(--pz-track); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pz-scroll { position: absolute; inset: 0; overflow-y: auto; padding: calc(66px + env(safe-area-inset-top)) var(--sp-3) calc(88px + env(safe-area-inset-bottom)); }
-.pz-col { max-width: var(--pz-col); margin: 0 auto; display: grid; gap: 10px; }
+/* one sheet floating in the middle, between the top buttons and the bottom ones; if it is taller, the space scrolls */
+.pz-stage { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; padding: calc(66px + env(safe-area-inset-top)) var(--sp-4) calc(84px + env(safe-area-inset-bottom)); }
+.pz-col { width: 100%; max-width: var(--pz-sheet-col); margin: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .mock-banner { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-8); background: var(--c-amber-75); color: var(--c-amber-800); font-size: var(--fs-3); line-height: 1.5; }
 .mock-banner b { display: block; font-size: var(--fs-4); }
 .pz-sheet { border: var(--pz-edge-sheet); border-radius: var(--r-pz-sheet); background: var(--pz-glass-sheet); box-shadow: var(--pz-shadow-sheet); backdrop-filter: var(--pz-blur-sheet); -webkit-backdrop-filter: var(--pz-blur-sheet); }
 .pz-head { padding: var(--sp-3) 10px var(--sp-2) var(--sp-4); }
-.pz-head h1, .pz-head h2 { margin: 0; color: var(--c-gray-450); font-size: var(--fs-4); font-weight: var(--fw-semibold); line-height: 1.5; }
+.pz-sub { margin: 0; padding: var(--sp-1) var(--sp-4) 6px; color: var(--c-gray-450); font-size: var(--fs-4); font-weight: var(--fw-semibold); line-height: 1.5; }
+.pz-head h2 { margin: 0; color: var(--c-gray-450); font-size: var(--fs-4); font-weight: var(--fw-semibold); line-height: 1.5; }
 .pz-head p { margin: 0; font-size: var(--fs-6); font-weight: var(--fw-heavy); line-height: 1.5; color: var(--c-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 0 var(--sp-3) var(--sp-3); }
-.mock .rail-design { position: relative; width: 100%; overflow: hidden; border: var(--pz-edge-sheet); border-radius: var(--r-pz-card); background: var(--pz-glass-sheet); box-shadow: var(--pz-shadow-sheet); }
+/* the cards in a row that slides sideways, as Pisa's preset sets */
+.mock-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--sp-3); padding: 2px var(--sp-3) var(--sp-4); scrollbar-width: none; }
+.mock-row::-webkit-scrollbar { display: none; }
+.mock .rail-design { position: relative; flex: none; width: var(--pz-card-w); overflow: hidden; border: var(--pz-edge-sheet); border-radius: var(--r-pz-card); background: var(--pz-glass-sheet); box-shadow: var(--pz-shadow); }
 .mock .rail-design > span { width: 100%; height: 96px; margin: 0; border-radius: 0; background: var(--pz-pic); }
 .mock .rail-design[aria-pressed='true'] > span { box-shadow: none; }
 .mock .rail-design[aria-pressed='true']::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--c-navy); pointer-events: none; }
@@ -1276,7 +1281,7 @@ div.float-card-head.float-card-name { padding: 0 0 6px; }
 .mock-lengths label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-3); font-weight: var(--fw-semibold); color: var(--c-muted); }
 .mock-lengths input { width: 76px; min-height: 44px; padding: 0 14px; border: 1px solid var(--c-navy); border-radius: var(--r-pz-value); background: var(--c-surface); box-shadow: var(--pz-shadow-value); font: inherit; font-size: var(--fs-7); color: var(--c-navy); }
 .mock-go { position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-bar); padding: 0 var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom)); pointer-events: none; }
-.mock-go > div { max-width: var(--pz-col); margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.mock-go > div { max-width: var(--pz-sheet-col); margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .mock-go button { pointer-events: auto; }
 .pz-back { flex: none; min-height: 48px; padding: 0 14px; border: var(--pz-edge); border-radius: var(--r-pz-tray); background: var(--pz-glass); box-shadow: var(--pz-shadow); backdrop-filter: var(--pz-blur); -webkit-backdrop-filter: var(--pz-blur); color: var(--c-ink); font-size: var(--fs-5); font-weight: var(--fw-bold); transition: transform var(--dur-press) var(--ease-out); }
 .pz-go { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 14px var(--sp-5); border: 0; border-radius: var(--r-pill); background: var(--c-navy); box-shadow: var(--pz-shadow-go); color: var(--c-on-navy); font-size: var(--fs-6); font-weight: var(--fw-bold); line-height: 1.5; white-space: nowrap; transition: transform var(--dur-press) var(--ease-out); }
