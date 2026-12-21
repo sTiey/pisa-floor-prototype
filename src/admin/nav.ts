@@ -1,14 +1,15 @@
 import type { Person } from '../catalog/backoffice';
 
 /** The back office's pages, in menu order. */
-export type Page = 'products' | 'library' | 'import' | 'formulas' | 'shop';
-const PAGES: Page[] = ['products', 'library', 'import', 'formulas', 'shop'];
+export type Page = 'products' | 'library' | 'import' | 'formulas' | 'shop' | 'settings';
+const PAGES: Page[] = ['products', 'library', 'import', 'formulas', 'shop', 'settings'];
 
 /** The places in the menu: adding from the Library or a sheet is a way of adding products, not a place of its own. */
 const MENU: Page[] = ['products', 'formulas', 'shop'];
 
 /** What the person sees in the menu: shop staff do not set prices and formulas (the server says no as well). */
 export function menuFor(p: Person): Page[] {
+  if (p.role === 'sp') return [...MENU, 'settings'];
   return p.role === 'staff' ? MENU.filter((x) => x !== 'formulas') : MENU;
 }
 

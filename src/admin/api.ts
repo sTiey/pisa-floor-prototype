@@ -1,5 +1,6 @@
 import type { ImportPreview } from '../catalog/importPreview';
-import type { FormulaPage, FormulaSave, LibraryRow, ListingPatch, ListingRow, Person, ProductInput, ShopCard, ShopEdit } from '../catalog/backoffice';
+import type { FormulaPage, FormulaSave, LibraryRow, ListingPatch, ListingRow, Person, ProductInput, SettingsPage, ShopCard, ShopEdit } from '../catalog/backoffice';
+import type { SettingsSave } from '../catalog/settings';
 
 /*
  * The back office screens' calls to its server (server/api.ts). SP staff work for the shop they picked
@@ -56,3 +57,13 @@ export const commitImport = (rows: Record<string, string>[], useLibrary: string[
   call<{ added: number; updated: number; pulled: number }>('POST', '/api/admin/import/commit', { rows, useLibrary });
 export const formulas = () => call<FormulaPage>('GET', '/api/admin/formulas');
 export const saveFormulas = (s: FormulaSave) => call<FormulaPage>('PUT', '/api/admin/formulas', s);
+
+/** SP's design settings: every shop's at once, so never sent with a shop (`?shop=`). */
+async function bare<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, { method, headers: body === undefined ? undefined : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = res.headers.get('content-type')?.includes('application/json') ? await res.json() : null;
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText);
+  return data as T;
+}
+export const settings = () => bare<SettingsPage>('GET', '/api/sp/settings');
+export const saveSettings = (s: SettingsSave) => bare<SettingsPage>('PUT', '/api/sp/settings', s);

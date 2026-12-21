@@ -28,3 +28,8 @@ describe('what the back office tells a person when something goes wrong (what ha
     expect(explain(new ApiError(500, 'boom'))).toBe(T.admin.errors.other(500));
   });
 });
+
+test('a design setting refused: what is wrong with it, in Thai', () => {
+  expect(explain(new ApiError(400, 'small tiles must stay below large'))).toBe(T.admin.settings.why['small tiles must stay below large']);
+  expect(explain(new ApiError(400, 'small tiles must stay below large'))).toMatch(/แผ่นเล็ก/);
+});

@@ -9,6 +9,7 @@ export function explain(e: unknown): string {
     if (e.status === 413) return E.tooBig;
     if (e.status === 409) return E.conflict;
     if (e.status === 404) return E.notFound;
+    if (e.status === 400 && T.admin.settings.why[e.message]) return T.admin.settings.why[e.message];
     return E.other(e.status);
   }
   if (e instanceof TypeError) return E.offline;

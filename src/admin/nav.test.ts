@@ -9,7 +9,13 @@ const staff: Person = { id: 's', name: 'S', role: 'staff', shopId: 'tk' };
 describe('the back office menu (what each person sees, as after a Pisa sign-in)', () => {
   test('three places in the menu: adding from the Library or a sheet is a way of adding products, not a place', () => {
     expect(menuFor(owner)).toEqual(['products', 'formulas', 'shop']);
-    expect(menuFor(sp)).toEqual(['products', 'formulas', 'shop']);
+    expect(menuFor(sp)).toEqual(['products', 'formulas', 'shop', 'settings']);
+  });
+
+  test("the design settings are SP's alone, and have an address", () => {
+    expect(menuFor(owner)).not.toContain('settings');
+    expect(menuFor(staff)).not.toContain('settings');
+    expect(parseHash('#/settings')).toEqual({ page: 'settings' });
   });
 
   test('the Library and the import page belong to the products (the menu stays on products there)', () => {

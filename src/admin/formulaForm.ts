@@ -18,7 +18,7 @@ export interface RateRow<K extends string = LaborKey> {
 export function rowsFor(t: MaterialType, o?: FormulaOverrides): RateRow[] {
   return (Object.keys(t.formula.labor) as LaborKey[]).map((key) => {
     const base = t.formula.labor[key];
-    return { key, label: labelOf(key), unit: base.unit, base, ...(o?.labor?.[key] !== undefined ? { value: o.labor[key] } : {}) };
+    return { key, label: labelOf(key, t.formula.sizes?.smallMaxMm), unit: base.unit, base, ...(o?.labor?.[key] !== undefined ? { value: o.labor[key] } : {}) };
   });
 }
 
@@ -28,11 +28,11 @@ export function workRowsFor(t: MaterialType, o?: FormulaOverrides): RateRow<Wall
 }
 
 /** A labour line's name; a laying rate also says which tiles it is for (its cell in the grid). */
-function labelOf(key: LaborKey): string {
+export function labelOf(key: LaborKey, smallMaxMm = LABOR_SIZES.smallMaxMm): string {
   const F = T.admin.formulas;
   const cell = LAY_GRID.find((r) => r.small === key || r.big === key);
   if (!cell) return T.labor[key] ?? key;
-  return `${F.layTitle} ${F.layRows[cell.row]} ${cell.small === key ? F.layCols.small : F.layCols.big}`;
+  return `${F.layTitle} ${F.layRows[cell.row]} ${(cell.small === key ? F.layCols.small : F.layCols.big)(smallMaxMm / 10)}`;
 }
 
 /** The shop's rate for one line (undefined = back to the platform's); dated today. */

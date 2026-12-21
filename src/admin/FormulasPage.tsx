@@ -6,7 +6,7 @@ import { resolveFormula, type MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { AccessoryKind, GroutColor, MaterialTypeId, Product, WallSupplyKind } from '../catalog/types';
 import type { LaborKey } from '../engine/labor';
-import type { WallRate } from '../engine/wallWork';
+import { COATS, type WallRate } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
@@ -137,7 +137,7 @@ export function FormulasPage() {
   const rateRow = (k: LaborKey) => {
     const r = rowOf(k);
     return (
-      <Row key={k} id={k} art={<Art name={ART[k]} />} title={r.label} when={F.when[k]}>
+      <Row key={k} id={k} art={<Art name={ART[k]} />} title={r.label} when={k === 'waterproof' || k === 'waterproofMaterial' ? F.waterproofWhen(mt.formula.sizes.upturnMm / 10) : F.when[k]}>
         <Rate r={r} onSave={(v) => saveRate(r, v)} />
       </Row>
     );
@@ -343,14 +343,14 @@ export function FormulasPage() {
 
         <Section title={F.labor} note={F.laborNote}>
           {workRowsFor(mt, page.overrides[mt.id]).map((r) => (
-            <Row key={r.key} id={r.key} art={<Art name={WORK_ART[r.key]} />} title={r.label} when={F.workWhen[r.key]}>
+            <Row key={r.key} id={r.key} art={<Art name={WORK_ART[r.key]} />} title={r.label} when={r.key === 'paint' ? F.paintWhen(mt.formula.coats ?? COATS.paint) : F.workWhen[r.key]}>
               <Rate
                 r={r}
                 onSave={(v) => save(v === null ? r.label : `${r.label} ${fmt(v, v % 1 ? 2 : 0)}`, (s) => ({ ...s, overrides: { ...s.overrides, [mt.id]: setWork(s.overrides[mt.id], r.key, v ?? undefined, today()) } }))}
               />
             </Row>
           ))}
-          {kind === 'tile' && <LayGrid rowOf={rowOf} onSave={saveRate} />}
+          {kind === 'tile' && <LayGrid rowOf={rowOf} onSave={saveRate} smallCm={mt.formula.sizes.smallMaxMm / 10} />}
           {kind === 'tile' && ALWAYS.map(rateRow)}
           {kind === 'tile' && <div className={special ? 'adm-fx-special open' : 'adm-fx-special'}>
             <button type="button" className="adm-fx-special-head" aria-expanded={special} aria-controls="fx-special" onClick={() => setSpecial(!special)}>
@@ -447,7 +447,7 @@ function Rate(props: { r: RateRow<string>; onSave: (v: number | null) => Promise
 }
 
 /** The four laying rates as the 2 × 2 they are (Activebench): what the tile is, by how long it is. On a phone, rows. */
-function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: RateRow, v: number | null) => Promise<boolean> }) {
+export function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: RateRow, v: number | null) => Promise<boolean>; smallCm: number }) {
   return (
     <div className="adm-fx-lay" role="group" aria-label={F.layTitle}>
       <div className="adm-fx-lay-head">
@@ -459,7 +459,7 @@ function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: RateRow, 
         {(['small', 'big'] as const).map((size) => (
           <span key={size} className="adm-fx-lay-colhead" aria-hidden="true">
             <Art name={size === 'small' ? 'tileSmall' : 'tileBig'} small />
-            {F.layCols[size]}
+            {F.layCols[size](props.smallCm)}
           </span>
         ))}
       </div>
@@ -470,7 +470,7 @@ function LayGrid(props: { rowOf: (k: LaborKey) => RateRow; onSave: (r: RateRow, 
             <div key={size} className="adm-fx-lay-cell" id={`fx-${g[size]}`}>
               <span className="adm-fx-lay-col">
                 <Art name={size === 'small' ? 'tileSmall' : 'tileBig'} small />
-                {F.layCols[size]}
+                {F.layCols[size](props.smallCm)}
               </span>
               <Rate r={props.rowOf(g[size])} onSave={(v) => props.onSave(props.rowOf(g[size]), v)} />
             </div>

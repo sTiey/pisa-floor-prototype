@@ -1,4 +1,4 @@
-import { Calculator, ChevronsUpDown, Package, Store, type LucideIcon } from 'lucide-react';
+import { Calculator, ChevronsUpDown, Package, SlidersHorizontal, Store, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Person, ShopCard } from '../catalog/backoffice';
 import { T } from '../text';
@@ -12,7 +12,7 @@ import { ProductsPage } from './ProductsPage';
 import { ShopInfoPage } from './ShopInfoPage';
 
 const ACT_FOR = 'pisa-admin:shop';
-const MENU_ICON: Record<Page, LucideIcon> = { products: Package, library: Package, import: Package, formulas: Calculator, shop: Store };
+const MENU_ICON: Record<Page, LucideIcon> = { products: Package, library: Package, import: Package, formulas: Calculator, shop: Store, settings: SlidersHorizontal };
 
 /**
  * The back office around its pages: who is acting (the stand-in for Pisa's sign-in, spec 2026-12-12 §3),
