@@ -1,8 +1,8 @@
 import { demoCatalog } from '../catalog/demo';
-import type { FormulaOverrides, MaterialType } from '../catalog/formula';
+import type { FormulaOverrides, FormulaSet, MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { Accessory, AccessoryKind, MaterialTypeId, Supplies, WallSupply, WallSupplyKind } from '../catalog/types';
-import type { WallRate } from '../engine/wallWork';
+import { COATS, type WallRate } from '../engine/wallWork';
 import { LABOR_SIZES, type LaborKey, type LaborRate } from '../engine/labor';
 import { T } from '../text';
 
@@ -34,6 +34,13 @@ export function labelOf(key: LaborKey, smallMaxMm = LABOR_SIZES.smallMaxMm): str
   if (!cell) return T.labor[key] ?? key;
   return `${F.layTitle} ${F.layRows[cell.row]} ${(cell.small === key ? F.layCols.small : F.layCols.big)(smallMaxMm / 10)}`;
 }
+
+/** When the quote charges a labour line, in words; waterproofing names the upturn the set has. */
+export const whenOf = (k: LaborKey, f: FormulaSet): string =>
+  k === 'waterproof' || k === 'waterproofMaterial' ? T.admin.formulas.waterproofWhen(f.sizes.upturnMm / 10) : T.admin.formulas.when[k];
+
+/** What a fitting rate is charged by, in words; paint names the coats the set has. */
+export const workWhenOf = (k: WallRate, f: FormulaSet): string => (k === 'paint' ? T.admin.formulas.paintWhen(f.coats ?? COATS.paint) : T.admin.formulas.workWhen[k]);
 
 /** The shop's rate for one line (undefined = back to the platform's); dated today. */
 export function setRate(o: FormulaOverrides | undefined, key: LaborKey, v: number | undefined, today: string): FormulaOverrides {

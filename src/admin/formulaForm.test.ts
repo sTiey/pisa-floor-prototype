@@ -3,7 +3,7 @@ import { LABOR_RATES, type LaborKey } from '../engine/labor';
 import { demoCatalog } from '../catalog/demo';
 import { MATERIAL_TYPES } from '../catalog/formula';
 import { T } from '../text';
-import { coverChange, laborKeysOf, setWallSupply, setWork, removeWallSupply, suppliesFor, workRowsFor, LABOR_GROUPS, LAY_GRID, layKeyOf, lengthChange, removeAccessory, sizeClash, supplyPriceChange, moneyChange, nameChange, rateChange, rowsFor, setAccessory, setRate, setSpare, sizeChange } from './formulaForm';
+import { coverChange, LABOR_GROUPS, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, removeWallSupply, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, suppliesFor, supplyPriceChange, whenOf, workRowsFor, workWhenOf } from './formulaForm';
 
 const ceramic = MATERIAL_TYPES.find((t) => t.id === 'ceramic')!;
 
@@ -58,7 +58,8 @@ describe('the page lays every labour line out once', () => {
   });
 
   test('every line outside the grid says when the quote charges it', () => {
-    for (const k of LABOR_GROUPS.flatMap((g) => g.keys) as LaborKey[]) expect(T.admin.formulas.when[k], k).toBeTruthy();
+    for (const k of LABOR_GROUPS.flatMap((g) => g.keys) as LaborKey[]) expect(whenOf(k, MATERIAL_TYPES[0].formula), k).toBeTruthy();
+    expect(whenOf('waterproof', { ...MATERIAL_TYPES[0].formula, sizes: { ...MATERIAL_TYPES[0].formula.sizes, upturnMm: 500 } })).toContain('50 ซม.');
   });
 });
 
@@ -175,7 +176,7 @@ describe('wall finishes on the page (2026-12-19)', () => {
     for (const t of MATERIAL_TYPES.filter((x) => x.formula.work)) {
       const rows = workRowsFor(t);
       expect(rows.length).toBeGreaterThan(0);
-      for (const r of rows) expect([r.label, T.admin.formulas.workWhen[r.key], T.admin.formulas.perUnit[r.unit]].every(Boolean), r.key).toBe(true);
+      for (const r of rows) expect([r.label, workWhenOf(r.key, t.formula), T.admin.formulas.perUnit[r.unit]].every(Boolean), r.key).toBe(true);
     }
     expect(laborKeysOf('always', 'wall-ceramic')).toEqual(['grouting']);
     expect(laborKeysOf('special', 'wall-ceramic')).not.toContain('waterproof');

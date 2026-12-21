@@ -6,12 +6,12 @@ import { resolveFormula, type MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { AccessoryKind, GroutColor, MaterialTypeId, Product, WallSupplyKind } from '../catalog/types';
 import type { LaborKey } from '../engine/labor';
-import { COATS, type WallRate } from '../engine/wallWork';
+import type { WallRate } from '../engine/wallWork';
 import { fmt, T } from '../text';
 import * as api from './api';
 import { explain } from './explain';
 import { Art, type ArtName } from './FormulaArt';
-import { accessoryOf, coverChange, coverClash, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, removeWallSupply, suppliesFor, supplyPriceChange, wallSupplyOf, workRowsFor, type RateRow } from './formulaForm';
+import { accessoryOf, coverChange, coverClash, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, removeWallSupply, suppliesFor, supplyPriceChange, wallSupplyOf, workRowsFor, type RateRow, whenOf, workWhenOf } from './formulaForm';
 import { priceText } from './PriceEdit';
 import { KindPicker } from './ProductFields';
 import { sampleProduct, sampleQuote, scenariosFor, type Scenario } from './sampleQuote';
@@ -137,7 +137,7 @@ export function FormulasPage() {
   const rateRow = (k: LaborKey) => {
     const r = rowOf(k);
     return (
-      <Row key={k} id={k} art={<Art name={ART[k]} />} title={r.label} when={k === 'waterproof' || k === 'waterproofMaterial' ? F.waterproofWhen(mt.formula.sizes.upturnMm / 10) : F.when[k]}>
+      <Row key={k} id={k} art={<Art name={ART[k]} />} title={r.label} when={whenOf(k, mt.formula)}>
         <Rate r={r} onSave={(v) => saveRate(r, v)} />
       </Row>
     );
@@ -343,7 +343,7 @@ export function FormulasPage() {
 
         <Section title={F.labor} note={F.laborNote}>
           {workRowsFor(mt, page.overrides[mt.id]).map((r) => (
-            <Row key={r.key} id={r.key} art={<Art name={WORK_ART[r.key]} />} title={r.label} when={r.key === 'paint' ? F.paintWhen(mt.formula.coats ?? COATS.paint) : F.workWhen[r.key]}>
+            <Row key={r.key} id={r.key} art={<Art name={WORK_ART[r.key]} />} title={r.label} when={workWhenOf(r.key, mt.formula)}>
               <Rate
                 r={r}
                 onSave={(v) => save(v === null ? r.label : `${r.label} ${fmt(v, v % 1 ? 2 : 0)}`, (s) => ({ ...s, overrides: { ...s.overrides, [mt.id]: setWork(s.overrides[mt.id], r.key, v ?? undefined, today()) } }))}
