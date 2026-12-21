@@ -714,6 +714,7 @@ export const T = {
         skirting: 'ตามความยาวผนังที่มีบัว (ห้องเปียกไม่มีบัว)',
       } as Record<string, string>,
       waterproofWhen: (cm: number) => `ห้องน้ำและห้องเปียก คิดพื้นและขึ้นผนัง ${cm} ซม.`,
+      paperTier: (key: string, t1: number, t2: number) => (key === 'paperFew' ? `ติดวอลเปเปอร์ 1–${t1} ม้วน` : key === 'paperSome' ? `ติดวอลเปเปอร์ ${t1 + 1}–${t2} ม้วน` : `ติดวอลเปเปอร์เกิน ${t2} ม้วน`),
       paintWhen: (coats: number) => `ตามพื้นที่ผนัง รองพื้น 1 เที่ยว ทาสี ${coats} เที่ยว`,
       perUnit: { m2: 'บาท/ตร.ม.', m: 'บาท/ม.', percent: '% ของค่าปู', job: 'บาท/งาน', roll: 'บาท/ม้วน' } as Record<string, string>,
       typeOf: 'ค่าแรงของ',

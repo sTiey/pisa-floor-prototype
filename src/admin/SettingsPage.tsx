@@ -12,7 +12,7 @@ import * as api from './api';
 import { explain } from './explain';
 import { Art, type ArtName } from './FormulaArt';
 import { SampleQuote } from './FormulasPage';
-import { labelOf, laborKeysOf, LAY_GRID, whenOf, workWhenOf, type Change } from './formulaForm';
+import { labelOf, laborKeysOf, LAY_GRID, whenOf, workLabelOf, workWhenOf, type Change } from './formulaForm';
 import { priceText } from './PriceEdit';
 import { KindPicker } from './ProductFields';
 import { jumpTo, Row, Section } from './Rows';
@@ -268,7 +268,7 @@ export function SettingsPage() {
         {f.work && (
           <Section title={S.work} note={F.laborNote}>
             {(Object.entries(f.work) as [WallRate, LaborRate][]).map(([k, r]) =>
-              rateRow(`work.${k}`, F.work[k], WORK_ART[k], workWhenOf(k, mt.formula), r, base.work?.[k], overridden(`work.${k}`)),
+              rateRow(`work.${k}`, workLabelOf(k, mt.formula), WORK_ART[k], workWhenOf(k, mt.formula), r, base.work?.[k], overridden(`work.${k}`)),
             )}
           </Section>
         )}

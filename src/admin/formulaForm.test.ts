@@ -3,7 +3,7 @@ import { LABOR_RATES, type LaborKey } from '../engine/labor';
 import { demoCatalog } from '../catalog/demo';
 import { MATERIAL_TYPES } from '../catalog/formula';
 import { T } from '../text';
-import { coverChange, LABOR_GROUPS, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, removeWallSupply, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, suppliesFor, supplyPriceChange, whenOf, workRowsFor, workWhenOf } from './formulaForm';
+import { coverChange, LABOR_GROUPS, laborKeysOf, LAY_GRID, layKeyOf, lengthChange, moneyChange, nameChange, rateChange, removeAccessory, removeWallSupply, rowsFor, setAccessory, setRate, setSpare, setWallSupply, setWork, sizeChange, sizeClash, suppliesFor, supplyPriceChange, whenOf, workLabelOf, workRowsFor, workWhenOf } from './formulaForm';
 
 const ceramic = MATERIAL_TYPES.find((t) => t.id === 'ceramic')!;
 
@@ -195,4 +195,12 @@ describe('wall finishes on the page (2026-12-19)', () => {
     expect(coverChange('0', '30')).toEqual({ kind: 'bad' });
     expect(coverChange('25', '30')).toEqual({ kind: 'save', value: 25 });
   });
+});
+
+test('wallpaper rows name the roll tiers the set has', () => {
+  const roll = MATERIAL_TYPES.find((t) => t.id === 'wall-roll')!;
+  expect(workRowsFor(roll).map((r) => r.label)).toEqual(['ติดวอลเปเปอร์ 1–5 ม้วน', 'ติดวอลเปเปอร์ 6–10 ม้วน', 'ติดวอลเปเปอร์เกิน 10 ม้วน']);
+  const set = { ...roll, formula: { ...roll.formula, paperTiers: [4, 12] as [number, number] } };
+  expect(workRowsFor(set).map((r) => r.label)).toEqual(['ติดวอลเปเปอร์ 1–4 ม้วน', 'ติดวอลเปเปอร์ 5–12 ม้วน', 'ติดวอลเปเปอร์เกิน 12 ม้วน']);
+  expect(workLabelOf('paperSome', set.formula)).toBe('ติดวอลเปเปอร์ 5–12 ม้วน');
 });

@@ -2,7 +2,7 @@ import { demoCatalog } from '../catalog/demo';
 import type { FormulaOverrides, FormulaSet, MaterialType } from '../catalog/formula';
 import { formKindOf } from '../catalog/kindForm';
 import type { Accessory, AccessoryKind, MaterialTypeId, Supplies, WallSupply, WallSupplyKind } from '../catalog/types';
-import { COATS, type WallRate } from '../engine/wallWork';
+import { COATS, PAPER_TIERS, type WallRate } from '../engine/wallWork';
 import { LABOR_SIZES, type LaborKey, type LaborRate } from '../engine/labor';
 import { T } from '../text';
 
@@ -24,7 +24,7 @@ export function rowsFor(t: MaterialType, o?: FormulaOverrides): RateRow[] {
 
 /** Putting up a wall finish that is not tiles: what it is charged by, the shop's own if set. */
 export function workRowsFor(t: MaterialType, o?: FormulaOverrides): RateRow<WallRate>[] {
-  return (Object.entries(t.formula.work ?? {}) as [WallRate, LaborRate][]).map(([key, base]) => ({ key, label: T.admin.formulas.work[key], unit: base.unit, base, ...(o?.work?.[key] !== undefined ? { value: o.work[key] } : {}) }));
+  return (Object.entries(t.formula.work ?? {}) as [WallRate, LaborRate][]).map(([key, base]) => ({ key, label: workLabelOf(key, t.formula), unit: base.unit, base, ...(o?.work?.[key] !== undefined ? { value: o.work[key] } : {}) }));
 }
 
 /** A labour line's name; a laying rate also says which tiles it is for (its cell in the grid). */
@@ -38,6 +38,13 @@ export function labelOf(key: LaborKey, smallMaxMm = LABOR_SIZES.smallMaxMm): str
 /** When the quote charges a labour line, in words; waterproofing names the upturn the set has. */
 export const whenOf = (k: LaborKey, f: FormulaSet): string =>
   k === 'waterproof' || k === 'waterproofMaterial' ? T.admin.formulas.waterproofWhen(f.sizes.upturnMm / 10) : T.admin.formulas.when[k];
+
+/** A fitting rate's name; wallpaper's name the roll tiers the set has. */
+export function workLabelOf(k: WallRate, f: FormulaSet): string {
+  if (k !== 'paperFew' && k !== 'paperSome' && k !== 'paperMany') return T.admin.formulas.work[k];
+  const [t1, t2] = f.paperTiers ?? PAPER_TIERS;
+  return T.admin.formulas.paperTier(k, t1, t2);
+}
 
 /** What a fitting rate is charged by, in words; paint names the coats the set has. */
 export const workWhenOf = (k: WallRate, f: FormulaSet): string => (k === 'paint' ? T.admin.formulas.paintWhen(f.coats ?? COATS.paint) : T.admin.formulas.workWhen[k]);

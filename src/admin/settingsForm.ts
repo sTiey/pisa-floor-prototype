@@ -5,7 +5,7 @@ import { wallKindOf } from '../catalog/wallKinds';
 import type { LaborKey } from '../engine/labor';
 import type { WallRate } from '../engine/wallWork';
 import { T } from '../text';
-import { labelOf, type Change } from './formulaForm';
+import { labelOf, workLabelOf, type Change } from './formulaForm';
 
 /*
  * The design settings page's rows (spec 2026-12-14-design-settings-design.md §4): the numbers each kind's quote uses,
@@ -79,7 +79,7 @@ export function labelOfField(entityId: string, field: string): string {
   const [head, key, leaf] = field.split('.');
   let what: string;
   if (head === 'labor' || head === 'work') {
-    what = head === 'labor' ? labelOf(key as LaborKey) : T.admin.formulas.work[key as WallRate];
+    what = head === 'labor' ? labelOf(key as LaborKey) : t ? workLabelOf(key as WallRate, t.formula) : T.admin.formulas.work[key as WallRate];
     if (leaf === 'source') what = `${what} · ${S.source}`;
   } else {
     const row = t && rowsOf(t.id, defaultsOf(t.id)).find((r) => r.id === field);
